@@ -39,14 +39,14 @@ jobs:
       - name: Publication check regressions
         run: python3 -m unittest discover -s Tests/PublicationChecks
       - name: Swift tests
-        run: swift test
+        run: swift test --build-system swiftbuild
       - name: Application regressions without UI
         run: |
           for check in Tests/CatalogAppChecks/run_*.py; do
             python3 "$check" || exit 1
           done
       - name: Release compilation
-        run: swift build -c release --product NXLibrary
+        run: swift build -c release --build-system swiftbuild --product NXLibrary
       - name: Package and verify development app
         run: |
           bash scripts/build_app.sh "$RUNNER_TEMP/NXLibrary.app"

@@ -50,7 +50,7 @@ if [ "$PUBLISH" = "1" ]; then
     || fail "HEAD is not origin/main; merge the release into main and push it first"
 fi
 # Every release is tested from its own tree.
-DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" swift test --package-path "$ROOT" \
+DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" swift test --build-system swiftbuild --package-path "$ROOT" \
   || fail "swift test failed"
 for check in "$ROOT"/Tests/CatalogAppChecks/run_*.py; do
   DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" python3 "$check" \

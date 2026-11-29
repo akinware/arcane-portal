@@ -35,7 +35,8 @@ if [ -z "${DEVELOPER_DIR:-}" ]; then
 fi
 
 cd "$ROOT"
-swift build -c "$CONFIG" --product NXLibrary
+# Swift Build compiles Localizable.xcstrings into .lproj tables; the older native build system only copies it.
+swift build -c "$CONFIG" --build-system swiftbuild --product NXLibrary
 
 BIN="$ROOT/.build/$CONFIG/NXLibrary"
 DESTINATION="$APP"

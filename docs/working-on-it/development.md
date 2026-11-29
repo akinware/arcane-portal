@@ -54,11 +54,14 @@ Debug builds recognise `--show-setup` and `--preview-build` for manual inspectio
 
 ## Verification
 
+`--build-system swiftbuild` matters on Xcode 26: its default (native) build system copies `Localizable.xcstrings` without
+compiling it, so the app shows English everywhere and every translation test fails. Xcode 27 uses Swift Build by default.
+
 ~~~sh
 python3 scripts/check_publication.py
 python3 scripts/check_localizations.py
 python3 -m unittest discover -s Tests/PublicationChecks
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --build-system swiftbuild
 for check in Tests/CatalogAppChecks/run_*.py; do DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 "$check" || break; done
 bash scripts/build_app.sh
 codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
