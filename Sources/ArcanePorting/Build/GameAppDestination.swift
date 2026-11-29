@@ -12,6 +12,17 @@ public enum GameAppDestination {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     }
 
+    /// A folder macOS empties (`/tmp`, `/var/folders`): never kept as the place for game apps, which would be gone
+    /// after a restart. Such a choice can only come from a run with a test home folder.
+    public static func isTemporary(_ folder: URL, temporaryDirectory: URL = FileManager.default.temporaryDirectory) -> Bool {
+        func normal(_ url: URL) -> String {
+            let path = url.standardizedFileURL.path
+            return path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+        }
+        let path = normal(folder) + "/"
+        return ["/tmp/", "/var/folders/", "/var/tmp/", normal(temporaryDirectory) + "/"].contains { path.hasPrefix($0) }
+    }
+
     public static func url(for game: PortedGame, in folder: URL) -> URL {
         if game.status != .notBuilt, game.canDeleteAppBundle(),
            FileManager.default.fileExists(atPath: game.url.path) {

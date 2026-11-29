@@ -264,7 +264,9 @@ final class AppViewModel: ObservableObject {
         // The launcher's old ~/Games default is not a Mac-app library.
         let oldGamesDefault = root.appendingPathComponent("Games").standardized.path
         if let savedLib = AppData.preferences.string(forKey: StorageKeys.savedLibraryFolder),
-           savedLib != oldGamesDefault, !savedLib.isEmpty, savedLib != "/" {
+           savedLib != oldGamesDefault, !savedLib.isEmpty, savedLib != "/",
+           // A folder in /tmp (left by a run with a test home folder) would lose the games at the next restart.
+           !GameAppDestination.isTemporary(URL(fileURLWithPath: savedLib)) {
             self.libraryFolder = URL(fileURLWithPath: savedLib)
         } else {
             self.libraryFolder = root.appendingPathComponent("Applications")

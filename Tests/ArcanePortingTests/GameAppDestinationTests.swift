@@ -146,4 +146,15 @@ final class GameAppDestinationTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: chosen.path)
         XCTAssertNil(GameAppDestination.folderProblem(at: chosen))
     }
+
+    func testATemporaryFolderIsNeverKeptForGameApps() {
+        let temporary = URL(fileURLWithPath: "/var/folders/ab/T/", isDirectory: true)
+        for path in ["/tmp/claude/scratchpad/hbhome/Applications", "/private/tmp/x/Applications",
+                     "/var/folders/q2/p1/T/run/Applications", "/private/var/folders/q2/p1/T/Applications", "/var/folders/ab/T/Games"] {
+            XCTAssertTrue(GameAppDestination.isTemporary(URL(fileURLWithPath: path), temporaryDirectory: temporary), path)
+        }
+        for path in ["/Users/me/Applications", "/Volumes/Games/Applications", "/Users/me/tmp/Games", "/tmpgames"] {
+            XCTAssertFalse(GameAppDestination.isTemporary(URL(fileURLWithPath: path), temporaryDirectory: temporary), path)
+        }
+    }
 }
