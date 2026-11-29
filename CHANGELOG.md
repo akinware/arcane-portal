@@ -4,7 +4,9 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
-## 0.3.6 — 2026-11-29
+## 0.3.7 — 2026-11-30
+
+There is no 0.3.6: it was never published, and its changes are part of this release.
 
 ### Added
 
@@ -23,6 +25,8 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 - Builds again with Xcode 26.6, translations included: every build now uses Swift Build, which compiles the string
   catalog (the older build system only copied it, and the app showed English).
+- A game apps folder saved inside a temporary folder (`/tmp`, `/var/folders`) is no longer kept: Add Game would have
+  installed ported games where macOS deletes them at the next restart. Arcane Portal goes back to `~/Applications`.
 
 ## 0.3.5 — 2026-11-29
 
