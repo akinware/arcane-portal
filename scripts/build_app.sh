@@ -38,7 +38,14 @@ cd "$ROOT"
 # Swift Build compiles Localizable.xcstrings into .lproj tables; the older native build system only copies it.
 swift build -c "$CONFIG" --build-system swiftbuild --product NXLibrary
 
-BIN="$ROOT/.build/$CONFIG/NXLibrary"
+# Where the products are: Xcode 27 links .build/<config> to Swift Build's folder, Xcode 26 does not.
+PRODUCTS="$(swift build -c "$CONFIG" --build-system swiftbuild --show-bin-path)"
+if [ ! -x "$PRODUCTS/NXLibrary" ]; then
+  CONFIG_NAME="$(printf '%s' "${CONFIG:0:1}" | tr '[:lower:]' '[:upper:]')${CONFIG:1}"
+  PRODUCTS="$ROOT/.build/out/Products/$CONFIG_NAME"
+fi
+[ -x "$PRODUCTS/NXLibrary" ] || { echo "error: no NXLibrary in $PRODUCTS" >&2; exit 1; }
+BIN="$PRODUCTS/NXLibrary"
 DESTINATION="$APP"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp/}nxlibrary-build.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -46,7 +53,7 @@ APP="$STAGE/NXLibrary.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$BIN" "$APP/Contents/MacOS/NXLibrary"
-LOCALIZATION_BUNDLE="$ROOT/.build/$CONFIG/NXLibrary_NXLibraryCore.bundle"
+LOCALIZATION_BUNDLE="$PRODUCTS/NXLibrary_NXLibraryCore.bundle"
 [ -d "$LOCALIZATION_BUNDLE" ] || { echo "error: compiled localization bundle missing" >&2; exit 1; }
 cp -R "$LOCALIZATION_BUNDLE" "$APP/Contents/Resources/"
 
@@ -105,14 +112,14 @@ PLIST
 PROFILE_PROBE="$STAGE/ProfileCheck.app"
 mkdir -p "$PROFILE_PROBE/Contents/MacOS"
 cp "$APP/Contents/Info.plist" "$PROFILE_PROBE/Contents/Info.plist"
-swiftc -I "$ROOT/.build/$CONFIG" "$ROOT/scripts/check_app_profile.swift" \
-  "$ROOT/.build/$CONFIG/NXLibraryCore.o" -o "$PROFILE_PROBE/Contents/MacOS/NXLibrary"
+swiftc -I "$PRODUCTS" "$ROOT/scripts/check_app_profile.swift" \
+  "$PRODUCTS/NXLibraryCore.o" -o "$PROFILE_PROBE/Contents/MacOS/NXLibrary"
 "$PROFILE_PROBE/Contents/MacOS/NXLibrary"
 
 python3 "$ROOT/scripts/check_localizations.py" --app "$APP"
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
-swiftc -I "$ROOT/.build/$CONFIG" "$ROOT/scripts/install_built_app.swift" \
-  "$ROOT/.build/$CONFIG/NXLibraryCore.o" "$ROOT/.build/$CONFIG/ArcanePorting.o" -o "$STAGE/install-app"
+swiftc -I "$PRODUCTS" "$ROOT/scripts/install_built_app.swift" \
+  "$PRODUCTS/NXLibraryCore.o" "$PRODUCTS/ArcanePorting.o" -o "$STAGE/install-app"
 "$STAGE/install-app" "$APP" "$DESTINATION"
 echo "Built $DESTINATION"
