@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-LIBRARY = ROOT / '.build/debug'
+from products import BIN as LIBRARY
 SLOTS = ['account', 'device', *[f'user{i}' for i in range(2, 9)], 'users']
 CRASH = 86
 

@@ -15,7 +15,7 @@ import zlib
 import argparse
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / '.build/debug'
+from products import BIN
 parser = argparse.ArgumentParser()
 parser.add_argument('--source-root', type=Path, default=ROOT,
                     help='Optional source snapshot for regression checks; Core stays in the main checkout.')

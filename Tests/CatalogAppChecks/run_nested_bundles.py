@@ -16,7 +16,7 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / '.build/debug'
+from products import BIN
 
 
 def run(*args):

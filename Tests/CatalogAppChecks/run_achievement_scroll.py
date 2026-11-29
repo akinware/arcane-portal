@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / '.build/debug'
+from products import BIN
 source = (ROOT / 'Sources/NXLibrary/Views/Spotlight/AchievementsScreen.swift').read_text()
 start = source.index('private struct AchievementsList: View')
 end = source.index('\n/// The trophies,', start)

@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / '.build/debug'
+from products import BIN
 
 host = r'''
 import AppKit

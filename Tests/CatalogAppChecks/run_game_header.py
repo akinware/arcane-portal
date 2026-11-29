@@ -3,7 +3,7 @@
 from pathlib import Path
 import subprocess,tempfile,os
 ROOT=Path(__file__).resolve().parents[2]
-BIN=ROOT/'.build/debug'
+from products import BIN
 files=[ROOT/'Sources/NXLibrary/Views/Components/GameLogoArea.swift', ROOT/'Sources/NXLibrary/Views/Components/GamePrimaryActions.swift']
 actual='\n'.join(p.read_text() for p in files)
 host='''import SwiftUI

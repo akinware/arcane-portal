@@ -83,7 +83,7 @@ print("NUP probe → real UI converters → persisted sources → rebuild progra
                           declaration('    static func detectedSource(from file:', source=porting_source)))
     main = scratch / 'main.swift'
     main.write_text(host.replace('// CONVERTERS', methods))
-    library = ROOT / '.build/debug'
+    from products import BIN as library
     executable = scratch / 'nup-check'
     subprocess.run(['xcrun', 'swiftc', '-I', str(library), str(main),
                     str(ROOT / 'Sources/NXLibrary/Models/SelectableGame.swift'),

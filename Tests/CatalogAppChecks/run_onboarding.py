@@ -225,7 +225,7 @@ with tempfile.TemporaryDirectory(prefix='arcane-onboarding-check-') as scratch:
     main = scratch / 'main.swift'
     main.write_text(host)
     binary = scratch / 'onboarding'
-    library = ROOT / '.build/debug'
+    from products import BIN as library
     subprocess.run(['xcrun', 'swiftc', '-I', str(library), str(main),
                     str(library / 'NXLibraryCore.o'), str(library / 'ArcanePorting.o'), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(library)), check=True)
