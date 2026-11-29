@@ -149,7 +149,7 @@ public enum SteamGridDBArt {
         }
         guard let id else { return nil }
         let wanted = listings(gameID: id).filter { slot == nil || $0.0 == slot }
-        let candidates = await withTaskGroup(of: (Int, [ArtworkCandidate]).self) { group in
+        let found = await withTaskGroup(of: (Int, [ArtworkCandidate]).self) { group in
             for (index, listing) in wanted.enumerated() {
                 group.addTask {
                     guard let url = URL(string: listing.1, relativeTo: api)?.absoluteURL,
@@ -162,6 +162,6 @@ public enum SteamGridDBArt {
             for await part in group { parts.append(part) }
             return parts.sorted { $0.0 < $1.0 }.flatMap(\.1)
         }
-        return Game(page: page(gameID: id), candidates: candidates)
+        return Game(page: page(gameID: id), candidates: found)
     }
 }
