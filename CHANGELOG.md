@@ -8,6 +8,8 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Fixed
 
+- A Windows game's critic score no longer names Nintendo Switch as its platform in its hover text and for VoiceOver:
+  it names the release the score is for (Windows, macOS, Nintendo Switch or Switch 2). The score itself was right.
 - Change Artwork's Icon tab no longer says "The Mac app's own icon" for a Windows game: Automatic is LaunchBox's
   square icon, else the cover.
 

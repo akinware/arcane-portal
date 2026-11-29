@@ -210,6 +210,18 @@ final class CriticRatingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
     }
 
+    func testPlatformNameIsTheRequestedReleaseNeverAGuessedSwitch() throws {
+        let windows = CriticRatingQuery(name: "Fixture", platform: .windows, steamAppID: 42)
+        let pc = try XCTUnwrap(WikidataRatings.rating(in: payload([score(platform: "Q1406")]), ids: ["Q10"], query: windows))
+        XCTAssertEqual(pc.platformName(requested: .windows), "Windows")
+        XCTAssertEqual(pc.platformName(requested: nil), "Windows")
+        let several = CriticRating(score: 85, source: .criticDB, platforms: ["Q1406", "Q19610114"])
+        XCTAssertEqual(several.platformName(requested: .switch), "Nintendo Switch")
+        XCTAssertEqual(several.platformName(requested: .windows), "Windows")
+        XCTAssertEqual(CriticRating(score: 80, source: .metacritic, platforms: ["Q14116"]).platformName(requested: nil), "macOS")
+        XCTAssertNil(CriticRating(score: 80, source: .openCritic).platformName(requested: .windows))
+    }
+
     func testZeroIsARealScoreAndFormattingUsesTheRequestedRegion() throws {
         let zero = try XCTUnwrap(WikidataRatings.rating(in: payload([score("0/100")]), ids: ["Q10"], query: query))
         XCTAssertEqual(zero.starFills, [0, 0, 0, 0, 0])

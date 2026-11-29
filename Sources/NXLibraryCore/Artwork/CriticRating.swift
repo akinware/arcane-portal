@@ -21,6 +21,15 @@ public struct CriticRatingQuery: Hashable, Codable, Sendable {
             case .windows: return 6
             }
         }
+        /// The platform's own name, not translated.
+        public var displayName: String {
+            switch self {
+            case .mac: return "macOS"
+            case .switch: return "Nintendo Switch"
+            case .switch2: return "Nintendo Switch 2"
+            case .windows: return "Windows"
+            }
+        }
     }
     public let name: String
     public let platform: Platform
@@ -74,6 +83,18 @@ public struct CriticRating: Equatable, Codable, Sendable {
         self.referenceURLs = referenceURLs; self.referenceItems = referenceItems; self.scoreDate = scoreDate
         self.platforms = platforms; self.igdbID = igdbID; self.igdbURL = igdbURL; self.reviewCount = reviewCount
         self.audience = audience
+    }
+
+    /// Which release the score is for: the requested platform when the statement names it (a score can name several),
+    /// else the first platform it names that Arcane knows. Nil when the source gave no platform.
+    public func platformName(requested: CriticRatingQuery.Platform?) -> String? {
+        guard !platforms.isEmpty else { return nil }
+        if let requested, platforms.contains(requested.wikidataID) { return requested.displayName }
+        let known: [CriticRatingQuery.Platform] = [.windows, .mac, .switch2, .switch]
+        for id in platforms {
+            if let platform = known.first(where: { $0.wikidataID == id }) { return platform.displayName }
+        }
+        return requested?.displayName
     }
 
     public var isCommunity: Bool { audience == .users }

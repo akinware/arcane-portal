@@ -150,7 +150,7 @@ struct DetailsPanel: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     label(symbol: "star", text: L10n.text(currentRatingResult?.rating?.labelKey ?? "Critic score"))
-                    CriticRatingValue(result: currentRatingResult)
+                    CriticRatingValue(result: currentRatingResult, platform: ratingQuery?.platform)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, canvas.u(9))

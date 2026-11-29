@@ -6,6 +6,8 @@ struct CriticRatingValue: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.nxAppLocale) private var localization
     let result: CriticRatingResult?
+    /// The release the score was asked for, so a score that names several platforms is labelled with this one.
+    var platform: CriticRatingQuery.Platform? = nil
 
     var body: some View {
         Group {
@@ -54,9 +56,7 @@ struct CriticRatingValue: View {
     private func provenance(_ rating: CriticRating) -> String {
         var lines = [L10n.text(rating.labelKey), rating.number(locale: localization.formatLocale),
                      rating.attribution(context: localization),
-                     rating.platforms.isEmpty ? L10n.text("Platform not specified")
-                        : (rating.platforms.contains("Q14116") ? "macOS"
-                           : (rating.platforms.contains("Q122761124") ? "Nintendo Switch 2" : "Nintendo Switch"))]
+                     rating.platformName(requested: platform) ?? L10n.text("Platform not specified")]
         if let count = rating.reviewCount {
             lines.append(L10n.format(rating.isCommunity ? "User ratings: %d" : "Critic reviews: %d", [count]))
         }
