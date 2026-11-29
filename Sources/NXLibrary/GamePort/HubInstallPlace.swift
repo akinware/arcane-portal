@@ -12,7 +12,7 @@ struct HubInstallPlace: Equatable {
 
 extension GamePortConsoleModel {
     /// The game's folder when GamePort knows it without reading the disk at length: the Windows version in Mac
-    /// Steam's library, a store's install, a game in Highball's library, or GamePort's downloaded copy. Profiles and CrossOver bottles keep
+    /// Steam's library, a store's install, a game in Highball's library, a game added by hand, or GamePort's downloaded copy. Profiles and CrossOver bottles keep
     /// the game inside a Windows drive with everything else, so they show no place.
     func installPlace(for game: UnifiedHubGame) -> HubInstallPlace? {
         if case .highball(let item) = game.kind {
@@ -20,6 +20,11 @@ extension GamePortConsoleModel {
         }
         if case .storefront(let store) = game.kind, let path = store.installPath {
             return HubInstallPlace(folder: path, sizeBytes: store.sizeBytes, installer: game.storeBadge)
+        }
+        // A game added by hand: the folder of the program Play starts, on the C: drive or where it was added from.
+        if case .profile(let profile, nil) = game.kind, let program = profile.program {
+            return HubInstallPlace(folder: program.file(prefix: gameport.profiles.prefix(profile.id)).deletingLastPathComponent(),
+                                   sizeBytes: nil, installer: nil)
         }
         guard let appID = game.steamAppID else { return nil }
         if let install = externalEnv.macSteamWindowsGame(appID: appID), let folder = install.folder {

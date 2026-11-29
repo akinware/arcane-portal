@@ -388,6 +388,24 @@ struct HubGameOptionsSheet: View {
                 }
                 Button("Stop") { gp.job("Stopping") { k, _ in try k.stop(profile.id); return "Stopped" } }
             }
+            if recipe == nil {
+                // A game added by hand: Play starts its own program, which the player can change.
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Program").fontWeight(.medium)
+                        // The profile as saved now: Choose Program changes it while this sheet is open.
+                        Text((gp.profiles.first { $0.id == profile.id } ?? profile).program.map { $0.file(prefix: gp.gameport.profiles.prefix(profile.id)).path }
+                             ?? "None yet: choose the .exe that starts the game.")
+                            .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                            .lineLimit(2).truncationMode(.middle)
+                    }
+                    Spacer()
+                    Button("Choose Program…") { gp.chooseProgram(for: profile) }
+                        .help("The .exe Play starts in this game's Windows environment.")
+                    Button("Run Installer…") { gp.runInstaller(in: profile) }
+                        .help("Installs an update, a patch or DLC into this game's Windows environment.")
+                }
+            }
         }
     }
 

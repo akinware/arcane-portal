@@ -591,6 +591,7 @@ Cartelle `Sources/ArcanePorting/Mods/` e `ArcanePorting/Mods/GameBanana/`.
 |---|---|
 | [Sources/NXLibrary/Views/AddGame/AddGameView.swift](../../Sources/NXLibrary/Views/AddGame/AddGameView.swift) | Compone il wizard Choose/Review/Porting e gestisce ingresso, chiusura e navigazione. |
 | [Sources/NXLibrary/Views/AddGame/AddGameView+Rows.swift](../../Sources/NXLibrary/Views/AddGame/AddGameView+Rows.swift) | Definisce righe, focus, conferme e input dei passaggi del wizard. |
+| [Sources/NXLibrary/Views/AddGame/AddGameView+Windows.swift](../../Sources/NXLibrary/Views/AddGame/AddGameView+Windows.swift) | Righe di Add a Windows game nel primo passaggio: installer (`.exe`, `.msi`) o `.exe` del gioco, nome, cosa fa il file e stato dell'aggiunta. |
 | [Sources/NXLibrary/Views/AddGame/AddGameRows.swift](../../Sources/NXLibrary/Views/AddGame/AddGameRows.swift) | Rende le righe riutilizzabili per sorgenti e azioni di Add Game. |
 | [Sources/NXLibrary/Views/AddGame/AddGameAction.swift](../../Sources/NXLibrary/Views/AddGame/AddGameAction.swift) | Identifica le azioni navigabili dei passaggi del wizard. |
 | [Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift](../../Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift) | Mostra progresso, log, cancellazione ed esito del porting, con nuovo tentativo d’installazione per una build già pronta. |
@@ -797,6 +798,7 @@ Cartelle `Sources/ArcanePorting/Mods/` e `ArcanePorting/Mods/GameBanana/`.
 | [Sources/NXLibrary/GamePort/UnifiedHubGame.swift](../../Sources/NXLibrary/GamePort/UnifiedHubGame.swift) | Voce unificata di un gioco PC/Mac per la riga Spotlight: unisce profili GamePort, bottiglie CrossOver, giochi Epic/GOG/Heroic e giochi Steam posseduti con UUID deterministico e artwork. |
 | [Sources/NXLibrary/GamePort/UnifiedHubSpotlightInfo.swift](../../Sources/NXLibrary/GamePort/UnifiedHubSpotlightInfo.swift) | Testata Selene e riquadro artwork (`UnifiedHubTileArtwork`) di un `UnifiedHubGame` in Spotlight: logo, Play/Options/preferito, statistiche, percorso scelto e stato dell'avvio o del download. |
 | [Sources/NXLibrary/GamePort/WindowsGamesConsoleView.swift](../../Sources/NXLibrary/GamePort/WindowsGamesConsoleView.swift) | Schermata dedicata ai giochi Windows (`GamePortKit`): catalogo delle ricette, filtri per store, configurazione dei profili, Steam Bridge, Lab FPS, snapshot APFS e collegamento a Epic, GOG e CrossOver. |
+| [Sources/NXLibrary/GamePort/WindowsGameAdd.swift](../../Sources/NXLibrary/GamePort/WindowsGameAdd.swift) | Aggiunge un gioco Windows a mano in un ambiente Windows tutto suo (`GamePort.installWindowsGame`/`addWindowsGame`); Choose Program e Run Installer nelle Opzioni. |
 
 ## UI · achievement
 

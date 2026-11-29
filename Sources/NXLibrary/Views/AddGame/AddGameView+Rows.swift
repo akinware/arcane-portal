@@ -16,7 +16,9 @@ extension AddGameView {
     /// The row a step opens on.
     func defaultRowID(for step: Int) -> String {
         switch step {
-        case 1: return porting.canAddSelectedGame ? "continue" : "chooseFiles"
+        case 1:
+            if windowsDraft != nil { return "windowsAdd" }
+            return porting.canAddSelectedGame ? "continue" : "chooseFiles"
         case 2: return porting.canStartBuild ? "build" : "library"
         default: return portingRows.first(where: \.focusable)?.id ?? ""
         }
@@ -33,6 +35,7 @@ extension AddGameView {
                                icon: .folder, title: folder == nil ? L10n.text("Choose folder") : L10n.text("Change folder"),
                                about: folder.map { ($0.path as NSString).abbreviatingWithTildeInPath }
                                    ?? L10n.text("Game packages or an extracted game folder. You can also drop them here.")))
+        rows += windowsRows
         if let game = porting.selectedGame {
             rows.append(AddGameRow(id: "continue", kind: .action(goToReview), icon: .chevron,
                                    title: L10n.text("Continue"),

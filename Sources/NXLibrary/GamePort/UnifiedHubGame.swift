@@ -134,7 +134,8 @@ struct UnifiedHubGame: Identifiable, Equatable {
             let remote = steamRemoteURLs(appID)
             let ac = recipe.flatMap { AntiCheatDB.bundled.entry(for: $0) } ?? appID.flatMap { AntiCheatDB.bundled.entry(steamAppID: $0) }
             let runner = profile.engineID == CrossOverInstallation.engineID ? cxLabel : "PowerKit"
-            let store = recipe?.launch == .battlenet ? "Battle.net" : "Steam"
+            // A game added by hand (Add Game → Add a Windows game) comes from no store.
+            let store = recipe?.launch == .battlenet ? "Battle.net" : (recipe == nil && profile.program != nil ? "Windows" : "Steam")
             items.append(UnifiedHubGame(
                 id: stableUUID(for: "hub:profile:\(profile.id)"),
                 title: recipe?.title ?? profile.title,

@@ -31,10 +31,15 @@ struct AddGameView: View {
     /// The porting step's actions, published by its view.
     @State var actions: [AddGameAction] = []
     @State var actionsStep = 0
-    @State private var focusedID: String?
+    /// A Windows game's installer or program picked on the first step, until it is added.
+    @State var windowsDraft: WindowsGameDraft?
+    /// The job adding it, while GamePort runs it and after it failed.
+    @State var windowsJob: String?
+    @ObservedObject var hub = GamePortConsoleModel.shared
+    @State var focusedID: String?
     @State private var keyMonitor: Any?
     @State private var dropTargeted = false
-    @FocusState private var editing: String?
+    @FocusState var editing: String?
 
     init(viewModel: AppViewModel, router: AppRouter, artwork: ArtworkStore? = nil, showsHints: Bool = true,
                 reviewSelectionID: UUID? = nil) {
@@ -319,7 +324,7 @@ struct AddGameView: View {
     }
 
     /// During a porting the home selects the porting tile as the column fades.
-    private func close(then finish: () -> Void) {
+    func close(then finish: () -> Void) {
         editing = nil
         if let id = viewModel.portingGameID { router.requestSpotlightSelect(id) }
         finish()
@@ -443,7 +448,7 @@ struct AddGameView: View {
         confirmFocus = .cancel
     }
 
-    private func leave() {
+    func leave() {
         porting.addGameDidLeave()
         router.back()
     }
@@ -457,7 +462,7 @@ struct AddGameView: View {
     }
 
     private func drop(_ providers: [NSItemProvider]) -> Bool {
-        guard porting.buildWizardStep == 1, !viewModel.isBuilding else { return false }
+        guard porting.buildWizardStep == 1 else { return false }
         var urls: [URL] = []
         let group = DispatchGroup()
         for provider in providers {
@@ -467,7 +472,12 @@ struct AddGameView: View {
             }
         }
         group.notify(queue: .main) {
-            if !urls.isEmpty { viewModel.handleDroppedURLs(urls) }
+            // One Windows installer or program: a Windows game, the way Add a Windows game takes it.
+            if urls.count == 1, let file = urls.first, WindowsGameDraft.accepts(file) {
+                pickWindowsFile(file)
+            } else if !urls.isEmpty, !viewModel.isBuilding {
+                viewModel.handleDroppedURLs(urls)
+            }
         }
         return true
     }

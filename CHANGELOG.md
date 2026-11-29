@@ -4,7 +4,7 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
-## Unreleased
+## 0.3.6 — 2026-11-29
 
 ### Added
 
@@ -13,6 +13,16 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
   on the welcome screen. Play asks Highball to start them, so they run with the environment, graphics mode and fixes
   set up there; Options says so and has Show in Finder. Games hidden in Highball stay hidden, and Highball's files
   are only read, never changed.
+- **Add a Windows game.** Add Game takes a Windows game's installer (`.exe` or `.msi`) or the game's own `.exe`,
+  picked or dropped there. The game gets a Windows environment of its own: an installer runs in it and, once it
+  closes, the game it installed is what Play starts; a game that needs no installing is played where it is. It
+  lands in the library like any other Windows game. Options shows the program, with Choose Program and Run
+  Installer (for an update, a patch or DLC).
+
+### Fixed
+
+- Builds again with Xcode 26.6, translations included: every build now uses Swift Build, which compiles the string
+  catalog (the older build system only copied it, and the app showed English).
 
 ## 0.3.5 — 2026-11-29
 
