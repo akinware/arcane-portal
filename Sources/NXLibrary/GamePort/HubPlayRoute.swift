@@ -34,6 +34,8 @@ enum HubPlayRoute: Equatable {
     /// Run a CrossOver bottle's game with GamePort's own Wine: the bottle is APFS-cloned into a profile once
     /// (seconds, no extra space; the bottle is never changed), then the game starts.
     case gamePortWine(CrossOverBottleLaunchItem)
+    /// A game in Highball's library: Highball starts it with the environment and settings set up there.
+    case highball(HighballGame)
     case storefront(StorefrontGame)
     case epicDownload(StorefrontGame)
     case storesSetup
@@ -43,7 +45,7 @@ enum HubPlayRoute: Equatable {
     /// The pill's title.
     var title: String {
         switch self {
-        case .macSteam, .macSteamWindows, .bridge, .windowsSteam, .profile, .crossOverBottle, .storefront, .gamePortWine: return "Play"
+        case .macSteam, .macSteamWindows, .bridge, .windowsSteam, .profile, .crossOverBottle, .highball, .storefront, .gamePortWine: return "Play"
         case .installMac: return "Install"
         case .battleNet: return "Open Battle.net"
         case .download, .epicDownload: return "Download"
@@ -71,6 +73,7 @@ enum HubPlayRoute: Equatable {
         case .addToWindowsSteam: return "Add this download to Windows Steam"
         case .crossOverBottle(let item): return "Play in CrossOver (\(item.bottleName))"
         case .gamePortWine: return "Play with GamePort's Wine instead of CrossOver"
+        case .highball(let game): return "Play in Highball (\(game.environment))"
         case .obelisk: return "Open Obelisk"
         case .siliconium: return "Open Siliconium"
         default: return title
@@ -103,6 +106,7 @@ enum HubPlayRoute: Equatable {
         case .crossOverBottle(let item): return "Installed in your CrossOver bottle \u{201C}\(item.bottleName)\u{201D} · runs with CrossOver"
         case .gamePortWine(let item):
             return "From your CrossOver bottle \u{201C}\(item.bottleName)\u{201D} · runs with GamePort's Wine, the bottle stays as it is"
+        case .highball(let game): return "Installed in your Highball environment \u{201C}\(game.environment)\u{201D} · runs with Highball"
         case .storefront(let game): return "Windows version · runs with \(engine) · \(game.store.displayName)"
         case .epicDownload: return "Not downloaded yet · Epic Games"
         case .storesSetup: return "Sign in to the store to download it"
@@ -183,6 +187,8 @@ extension GamePortConsoleModel {
     func playRoute(for game: UnifiedHubGame) -> HubPlayRoute {
         let appID = game.steamAppID
         if let appID, externalEnv.macSteamNativeGame(appID: appID) != nil { return .macSteam(appID: appID) }
+        // A game in Highball's library plays the way it was set up there.
+        if case .highball(let item) = game.kind { return .highball(item) }
         // A Windows version Mac Steam installed itself runs the way the player set Mac Steam up (NotProton or
         // similar), unless that did not work this time. A GamePort profile for the game keeps its own way.
         let gamePort = usesGamePort(game)
@@ -205,6 +211,8 @@ extension GamePortConsoleModel {
         let bridgeReady = bridgeStatus.isReadyToLaunch
 
         switch game.kind {
+        case .highball(let item):
+            return .highball(item)
         case .crossOverBottle(let item):
             // Without a working CrossOver the bottle's Steam games still play, on GamePort's Wine.
             if crossOverInstallation?.hasExecutableWine != true || gamePort, case .steam = item.kind { return .gamePortWine(item) }
@@ -355,6 +363,8 @@ extension GamePortConsoleModel {
                 _ = try k.adoptCrossOverBottleGame(item, progress: p)
                 return "\(title) runs with GamePort's Wine now. Your CrossOver bottle is unchanged."
             }
+        case .highball(let item):
+            launchHighballGame(item, title: title)
         case .storefront(let store):
             launchStorefrontGame(store)
         case .epicDownload(let store):
@@ -460,6 +470,8 @@ extension GamePortConsoleModel {
     func ownRunnerRoute(for game: UnifiedHubGame) -> HubPlayRoute? {
         let crossOver = crossOverInstallation?.hasExecutableWine == true
         if case .crossOverBottle(let item) = game.kind { return crossOver ? .crossOverBottle(item) : nil }
+        // Highball's games have no GamePort way to switch to here: Highball always runs them.
+        if case .highball = game.kind { return nil }
         if let appID = game.steamAppID, !macSteamStartFailed.contains(appID), let route = macSteamWindowsRoute(appID) {
             return route
         }
@@ -511,7 +523,7 @@ extension UnifiedHubGame.Kind {
         switch self {
         case .profile(_, let recipe): return recipe?.launch != .battlenet
         case .ownedSteam: return true
-        case .crossOverBottle, .storefront: return false
+        case .crossOverBottle, .highball, .storefront: return false
         }
     }
 }

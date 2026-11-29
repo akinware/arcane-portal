@@ -84955,7 +84955,7 @@
         }
       }
     },
-    "%lld found in CrossOver, Mac Steam or GamePort. They're in your library.": {
+    "%lld found in CrossOver, Mac Steam, Highball or GamePort. They're in your library.": {
       "comment": "Quantity-sensitive UI message; preserve %lld count and other placeholders.",
       "localizations": {
         "en": {
@@ -84964,13 +84964,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld found in CrossOver, Mac Steam or GamePort. It's in your library."
+                  "value": "%lld found in CrossOver, Mac Steam, Highball or GamePort. It's in your library."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld found in CrossOver, Mac Steam or GamePort. They're in your library."
+                  "value": "%lld found in CrossOver, Mac Steam, Highball or GamePort. They're in your library."
                 }
               }
             }
@@ -84982,13 +84982,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld trovato in CrossOver, Steam per Mac o GamePort. È nella tua libreria."
+                  "value": "%lld trovato in CrossOver, Steam per Mac, Highball o GamePort. È nella tua libreria."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld trovati in CrossOver, Steam per Mac o GamePort. Sono nella tua libreria."
+                  "value": "%lld trovati in CrossOver, Steam per Mac, Highball o GamePort. Sono nella tua libreria."
                 }
               }
             }
@@ -85000,13 +85000,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld trouvé dans CrossOver, Steam pour Mac ou GamePort. Il est dans votre bibliothèque."
+                  "value": "%lld trouvé dans CrossOver, Steam pour Mac, Highball ou GamePort. Il est dans votre bibliothèque."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld trouvés dans CrossOver, Steam pour Mac ou GamePort. Ils sont dans votre bibliothèque."
+                  "value": "%lld trouvés dans CrossOver, Steam pour Mac, Highball ou GamePort. Ils sont dans votre bibliothèque."
                 }
               }
             }
@@ -85018,13 +85018,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld in CrossOver, Mac-Steam oder GamePort gefunden. Es ist in deiner Mediathek."
+                  "value": "%lld in CrossOver, Mac-Steam, Highball oder GamePort gefunden. Es ist in deiner Mediathek."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld in CrossOver, Mac-Steam oder GamePort gefunden. Sie sind in deiner Mediathek."
+                  "value": "%lld in CrossOver, Mac-Steam, Highball oder GamePort gefunden. Sie sind in deiner Mediathek."
                 }
               }
             }
@@ -85036,13 +85036,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld encontrado en CrossOver, Steam para Mac o GamePort. Está en tu biblioteca."
+                  "value": "%lld encontrado en CrossOver, Steam para Mac, Highball o GamePort. Está en tu biblioteca."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld encontrados en CrossOver, Steam para Mac o GamePort. Están en tu biblioteca."
+                  "value": "%lld encontrados en CrossOver, Steam para Mac, Highball o GamePort. Están en tu biblioteca."
                 }
               }
             }
@@ -85054,13 +85054,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld encontrado no CrossOver, no Steam para Mac ou no GamePort. Ele está na sua biblioteca."
+                  "value": "%lld encontrado no CrossOver, no Steam para Mac, no Highball ou no GamePort. Ele está na sua biblioteca."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld encontrados no CrossOver, no Steam para Mac ou no GamePort. Eles estão na sua biblioteca."
+                  "value": "%lld encontrados no CrossOver, no Steam para Mac, no Highball ou no GamePort. Eles estão na sua biblioteca."
                 }
               }
             }
@@ -85072,13 +85072,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "在 CrossOver、Mac 版 Steam 或 GamePort 中找到 %lld 个。已在你的游戏库中。"
+                  "value": "在 CrossOver、Mac 版 Steam、Highball 或 GamePort 中找到 %lld 个。已在你的游戏库中。"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "在 CrossOver、Mac 版 Steam 或 GamePort 中找到 %lld 个。已在你的游戏库中。"
+                  "value": "在 CrossOver、Mac 版 Steam、Highball 或 GamePort 中找到 %lld 个。已在你的游戏库中。"
                 }
               }
             }

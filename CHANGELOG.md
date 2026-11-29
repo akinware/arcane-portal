@@ -4,6 +4,16 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## Unreleased
+
+### Added
+
+- **Games in Highball's library.** With [Highball](https://github.com/gauthierpiarrette/highball) installed, the
+  Windows Steam games in its environments and the programs added to them show up next to your other games, counted
+  on the welcome screen. Play asks Highball to start them, so they run with the environment, graphics mode and fixes
+  set up there; Options says so and has Show in Finder. Games hidden in Highball stay hidden, and Highball's files
+  are only read, never changed.
+
 ## 0.3.5 — 2026-11-29
 
 ### Fixed

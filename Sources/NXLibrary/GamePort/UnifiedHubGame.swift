@@ -12,6 +12,8 @@ struct UnifiedHubGame: Identifiable, Equatable {
         case profile(Profile, Recipe?)
         case ownedSteam(OwnedSteamGame, Recipe?)
         case crossOverBottle(CrossOverBottleLaunchItem)
+        /// A game in Highball's library, started by Highball with its own settings.
+        case highball(HighballGame)
         case storefront(StorefrontGame)
     }
 
@@ -181,6 +183,36 @@ struct UnifiedHubGame: Identifiable, Equatable {
                 antiCheat: ac,
                 kind: .crossOverBottle(cxItem)
             ))
+        }
+
+        // 2b. Games in Highball's library (Play asks Highball to start them)
+        if externalEnv.highballApp != nil {
+            for game in externalEnv.highballGames {
+                let appID = game.steamAppID
+                if let appID {
+                    if seenAppIDs.contains(appID) { continue }
+                    seenAppIDs.insert(appID)
+                }
+                let owned = appID.flatMap { ownedByAppID[$0] }
+                let remote = steamRemoteURLs(appID)
+                items.append(UnifiedHubGame(
+                    id: stableUUID(for: "hub:highball:\(game.id)"),
+                    title: game.title,
+                    runnerBadge: "Highball",
+                    storeBadge: appID == nil ? "Highball · \(game.environment)" : "Steam",
+                    isReady: true,
+                    supportsMacOS: owned?.supportsMacOS ?? false,
+                    playtimeMinutes: owned?.playtimeMinutes ?? 0,
+                    lastPlayed: owned?.lastPlayed,
+                    steamAppID: appID,
+                    localArtwork: appID.map { ExternalDiscovery.localSteamArtwork(appID: $0) },
+                    remotePosterURL: remote.poster,
+                    remoteHeroURL: remote.hero,
+                    remoteLogoURL: remote.logo,
+                    antiCheat: appID.flatMap { AntiCheatDB.bundled.entry(steamAppID: $0) },
+                    kind: .highball(game)
+                ))
+            }
         }
 
         // 3. Installed Epic / GOG / Heroic games + owned Epic games

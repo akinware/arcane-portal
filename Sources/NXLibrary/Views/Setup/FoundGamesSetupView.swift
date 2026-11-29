@@ -61,7 +61,7 @@ struct FoundGamesSetupView: View {
                     }
                     if let windows = findings?.windowsGameCount, windows > 0 {
                         SetupCardRow(title: L10n.text("Windows games"),
-                                     detail: L10n.count("%lld found in CrossOver, Mac Steam or GamePort. They're in your library.", windows),
+                                     detail: L10n.count("%lld found in CrossOver, Mac Steam, Highball or GamePort. They're in your library.", windows),
                                      icon: .gamepad, trailing: .none, height: 84, focused: false) {}
                             .allowsHitTesting(false)
                     }

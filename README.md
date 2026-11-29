@@ -46,8 +46,8 @@
 
 - **Windows games, no Wine tinkering.** Each game gets its own Windows environment (Wine prefix, Windows Steam and
   home folder), so a fix for one game never breaks another. A new game's Windows Steam is an APFS copy made in seconds.
-- **Every way you already play.** Windows games installed in CrossOver bottles and Windows games that Mac Steam
-  installed through NotProton show up in the same library; Play starts them the way they were installed.
+- **Every way you already play.** Windows games installed in CrossOver bottles, in Highball and by Mac Steam
+  through NotProton show up in the same library; Play starts them the way they were installed.
 - **Download without Windows Steam.** Sign in once with the Steam Mobile App's QR code and download a Windows game
   straight into the library.
 - **Measured, not guessed.** The Lab runs a game, reads the Metal HUD's frame rate and detects crashes and black
@@ -169,6 +169,7 @@ Spotlight beside your other games, with a **Play** pill that says how the game w
 |---|---|
 | **Downloaded in Arcane Portal** (Steam QR sign-in) or a GamePort profile | Starts it in its own Windows environment: its own Wine prefix, Windows Steam (or the Steam Bridge to your Mac Steam) and home folder. |
 | **In a CrossOver bottle** | Starts it in that bottle with CrossOver; nothing is copied. |
+| **In Highball** (a Steam game in one of its environments, or a program added there) | Asks Highball to start it, with that environment's settings; Highball's files are only read. |
 | **By Mac Steam with NotProton** (Steam Play forced to CrossOver) | Asks Mac Steam to start it. If the game has not started after 90 seconds, Arcane Portal offers the other ways to play it. |
 
 ![Spotlight with Windows games beside Mac games, Forza Horizon 6 selected with its square icon](docs/media/windows-spotlight-icons.webp)
@@ -426,7 +427,7 @@ the app as built from both repositories may be used, changed and shared for any 
 Arcane uses upstream [nxnative](https://github.com/seedds/nxnative). It began from the MIT nxnative_Launcher codebase, which has been rewritten since; that repository is no longer available and its notice stays in [NOTICE](NOTICE). Adaptations from [NX2Apple](https://github.com/LNPANDY/NX2Apple) cover key checks, failure explanations, diagnostics and updates.
 
 GamePort downloads Wine, DXMT, DXVK and other engine parts on demand and runs them as separate programs, each under
-its own licence. CrossOver, NotProton, Steam and Apple's D3DMetal are never bundled; Arcane Portal uses the copies
+its own licence. CrossOver, Highball, NotProton, Steam and Apple's D3DMetal are never bundled; Arcane Portal uses the copies
 you installed.
 
 The interface draws from the MIT [Selene](https://github.com/mattxslv/Selene) theme. Bundled fonts, sounds, palettes and runtime components retain their own licences; see [NOTICE](NOTICE), [media notices](Resources/Selene/NOTICE.txt) and [palette notices](Resources/Selene/NOTICE-palettes.txt).

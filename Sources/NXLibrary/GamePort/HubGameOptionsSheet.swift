@@ -20,7 +20,7 @@ struct HubGameOptionsSheet: View {
     private var recipe: Recipe? {
         switch game.kind {
         case .profile(_, let recipe), .ownedSteam(_, let recipe): return recipe
-        case .crossOverBottle, .storefront: return nil
+        case .crossOverBottle, .highball, .storefront: return nil
         }
     }
 
@@ -186,7 +186,7 @@ struct HubGameOptionsSheet: View {
     /// sessions, recipe and Wine settings do not apply, so Options shows only what does.
     static func runsOutsideGamePort(_ route: HubPlayRoute) -> Bool {
         switch route {
-        case .macSteam, .macSteamWindows, .crossOverBottle: return true
+        case .macSteam, .macSteamWindows, .crossOverBottle, .highball: return true
         default: return false
         }
     }
@@ -248,6 +248,9 @@ struct HubGameOptionsSheet: View {
                     .font(.callout)
             } else if case .crossOverBottle(let item) = route {
                 Text("CrossOver runs this game from your bottle \u{201C}\(item.bottleName)\u{201D} with the settings you chose in CrossOver.")
+                    .font(.callout)
+            } else if case .highball(let item) = route {
+                Text("Highball runs this game in your environment \u{201C}\(item.environment)\u{201D} with the engine, graphics mode and fixes set up there. Change them in Highball.")
                     .font(.callout)
             } else {
                 Text("GamePort has no recipe for this game yet. It starts with safe defaults: \(GameSetup.rendererName(.dxmt)) graphics and MSync.")
@@ -430,7 +433,7 @@ struct HubGameOptionsSheet: View {
         switch game.kind {
         case .profile(let profile, let recipe): return recipe?.id ?? profile.recipeID
         case .ownedSteam(_, let recipe): return recipe?.id
-        case .crossOverBottle, .storefront: return nil
+        case .crossOverBottle, .highball, .storefront: return nil
         }
     }
 
@@ -439,6 +442,7 @@ struct HubGameOptionsSheet: View {
     /// Who runs the game when GamePort's settings are off.
     private var ownRunnerName: String {
         if case .crossOverBottle = game.kind { return "CrossOver" }
+        if case .highball = game.kind { return "Highball" }
         if let appID = game.steamAppID, gp.externalEnv.macSteamWindowsGame(appID: appID) != nil {
             return gp.externalEnv.notProtonInstalled ? "Mac Steam with NotProton" : "Mac Steam"
         }

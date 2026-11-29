@@ -197,7 +197,7 @@ final class HubPlayWatch {
 /// (Steam, CrossOver, stores) and Arcane's own are left out.
 enum HubWindowProbe {
     /// Window owners that are launchers or the system, never the game (lowercased, matched as substrings).
-    static let notTheGame = ["steam", "crossover", "battle.net", "epic games", "epicgameslauncher", "galaxy",
+    static let notTheGame = ["steam", "crossover", "highball", "battle.net", "epic games", "epicgameslauncher", "galaxy",
                              "heroic", "launcher", "arcane portal", "nxlibrary", "finder", "dock", "window server",
                              "windowserver", "control center", "notification", "loginwindow", "systemuiserver",
                              "screencapture", "spotlight"]
