@@ -193,7 +193,7 @@ final class CatalogSourcesModelTests: XCTestCase {
     private func settled(_ model: CatalogSourcesModel) async {
         for _ in 0..<200 where model.status == .scanning || model.status == .idle { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
-    private func watching(delay: TimeInterval = 0, extraLibraries: [URL] = []) async throws -> (CatalogSourcesModel, SourceCallCounter, URL) {
+    private func watching(delay: TimeInterval = 0, quiet: TimeInterval = 0.05, extraLibraries: [URL] = []) async throws -> (CatalogSourcesModel, SourceCallCounter, URL) {
         let (f, repository, initial) = try prepared()
         let calls = SourceCallCounter()
         let base = snapshot(f.root)
@@ -204,7 +204,7 @@ final class CatalogSourcesModelTests: XCTestCase {
         } else { scan = base }
         let model = CatalogSourcesModel(repository: repository, initialConfiguration: initial,
                                         scanner: { _, _ in calls.increment(); if delay > 0 { Thread.sleep(forTimeInterval: delay) }; return scan },
-                                        rescanQuiet: 0.05, rescanSpacing: Self.rescanSpacing) { _ in }
+                                        rescanQuiet: quiet, rescanSpacing: Self.rescanSpacing) { _ in }
         model.configure(enabled: true, root: f.root)
         await settled(model)
         return (model, calls, f.root)
@@ -217,10 +217,11 @@ final class CatalogSourcesModelTests: XCTestCase {
     }
 
     func testBurstOfChangesRescansOnce() async throws {
-        let (model, calls, _) = try await watching()
+        // A quiet time far above the burst's gaps: a busy CI runner oversleeps a 10 ms sleep several times over.
+        let (model, calls, _) = try await watching(quiet: 0.5)
         XCTAssertEqual(calls.value, 1)
         for _ in 0..<5 { model.steamFilesChanged(); try await Task.sleep(nanoseconds: 10_000_000) }
-        try await Task.sleep(nanoseconds: 600_000_000)
+        try await Task.sleep(nanoseconds: 1_100_000_000)
         await settled(model)
         XCTAssertEqual(calls.value, 2)
     }
