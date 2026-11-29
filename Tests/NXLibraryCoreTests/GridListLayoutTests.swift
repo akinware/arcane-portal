@@ -7,7 +7,8 @@ final class GridListLayoutTests: XCTestCase {
 
     func testContentHeightCountsWholeLinesAndTheRoomAfterThem() {
         XCTAssertEqual(layout.lines(count: 5), 3)
-        XCTAssertEqual(layout.contentHeight(count: 5), 6 + 3 * 100 + 2 * 20 + 130)
+        let expected: CGFloat = 6 + 3 * 100 + 2 * 20 + 130
+        XCTAssertEqual(layout.contentHeight(count: 5), expected)
         XCTAssertEqual(layout.contentHeight(count: 0), 6 + 130)
     }
 

@@ -55,9 +55,9 @@ extension AppViewModel {
             i.cheats = cheats.cheatDiagnostics(for: game)
         }
         i.lastCommand = porting.lastPortingCommand
-        let logURL = buildLogURL ?? (lastBuildGameID.flatMap { id in libraryGames.first { $0.id == id } }
-            .flatMap { logURL(for: $0) })
-        if let logURL, let text = try? String(contentsOf: logURL, encoding: .utf8) {
+        let lastLog = buildLogURL ?? (lastBuildGameID.flatMap { id in libraryGames.first { $0.id == id } }
+            .flatMap { self.logURL(for: $0) })
+        if let lastLog, let text = try? String(contentsOf: lastLog, encoding: .utf8) {
             i.log = text.split(separator: "\n", omittingEmptySubsequences: false).suffix(60).map(String.init)
         } else {
             i.log = logs.suffix(60).map(\.message)
