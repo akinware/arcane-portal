@@ -4,6 +4,14 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## 0.3.8 — 2026-12-01
+
+### Added
+
+- **Names from Highball.** A game you renamed in Highball now has that name in Arcane Portal too, in the library,
+  search and Details. Arcane Portal still finds the game's files by its own name, and a game keeps its place,
+  artwork and play history when it is renamed.
+
 ## 0.3.7 — 2026-11-30
 
 There is no 0.3.6: it was never published, and its changes are part of this release.
