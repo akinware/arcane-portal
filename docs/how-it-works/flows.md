@@ -103,6 +103,10 @@ Arcane Portal legge le domande dal log di Steam. Durante `ShowInterstitials` l'a
 
 Nella pagina Spotlight di un titolo Steam, Giù porta anche a **More like this** quando la fascia è presente. Invio, A o doppio clic selezionano la copertina sulla riga della libreria. Se il filtro la esclude, la libreria passa a **All games** come per Switch.
 
+### Play di un gioco Highball
+
+Play passa da `HubPlayRoute` a `HighballStart`, che invia un solo link `highball://play` alla copia di Highball rilevata. Se la copia è il gestore registrato, macOS apre il link come una scorciatoia di Highball. Con il token, l'invio avviene in background. Senza token, Highball viene in primo piano per chiedere conferma.
+
 ## 5. Costruire un gioco Switch (Add Game)
 
 ```mermaid

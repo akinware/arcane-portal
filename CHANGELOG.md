@@ -4,6 +4,14 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## 0.3.9 — 2026-12-01
+
+### Fixed
+
+- **Highball launch handoff.** Play uses the same macOS URL handler as Highball’s own shortcuts when the discovered
+  copy is registered. This change addresses a report that Play opened two identical Highball library windows.
+  The window count still needs a live check with Highball quit and with its library already open.
+
 ## 0.3.8 — 2026-12-01
 
 ### Added

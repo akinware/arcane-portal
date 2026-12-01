@@ -7,6 +7,12 @@ Come si aggiorna:
 - Ogni lavoro nuovo aggiunge la sua riga **in attesa**, con le prove manuali da fare.
 - Le guide ([architecture.md](../how-it-works/architecture.md), [steam.md](../how-it-works/steam.md)) descrivono come funziona; lo stato sta solo qui.
 
+## Build di sviluppo
+
+| Parte | Stato | Prove ancora da fare |
+|---|---|---|
+| Play di un gioco Highball | in attesa | Da Arcane Portal Dev avviare un gioco dopo aver chiuso Highball, poi ripetere con la libreria di Highball già aperta. Il gioco parte e si vede una sola finestra della libreria. Senza un token di avvio, Highball si porta in primo piano per una sola conferma. |
+
 ## 0.2.1 (pubblicata il 20 nov 2026)
 
 | Parte | Stato | Prove ancora da fare |
