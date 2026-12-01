@@ -105,7 +105,7 @@ Nella pagina Spotlight di un titolo Steam, Giù porta anche a **More like this**
 
 ### Play di un gioco Highball
 
-Play passa da `HubPlayRoute` a `HighballStart`, che invia un solo link `highball://play` alla copia di Highball rilevata. Se la copia è il gestore registrato, macOS apre il link come una scorciatoia di Highball. Con il token, l'invio avviene in background. Senza token, Highball viene in primo piano per chiedere conferma.
+Play passa da `HubPlayRoute` a `HighballStart`, che invia un solo link `highball://play` alla copia di Highball rilevata. Se Highball è già aperto con una finestra visibile, il link parte subito; se invece è chiuso o senza finestre, `HighballStart` apre prima `Highball.app`, attende che la finestra unica sia visibile (`HubWindowProbe.hasVisibleWindow`) con un breve assestamento, e solo allora invia il link. Se la copia è il gestore registrato, macOS apre il link come una scorciatoia di Highball. Con il token, l'invio avviene in background. Senza token, Highball viene in primo piano per chiedere conferma.
 
 ## 5. Costruire un gioco Switch (Add Game)
 

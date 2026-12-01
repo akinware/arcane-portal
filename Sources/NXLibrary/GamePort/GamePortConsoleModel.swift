@@ -79,6 +79,7 @@ final class GamePortConsoleModel: ObservableObject {
     private var playSessionCache: [String: (modified: Date, sessions: [PlayRecord])] = [:]
     private var launchMonitorTask: Task<Void, Never>?
     var macSteamStartTask: Task<Void, Never>?
+    var highballStartTask: Task<Void, Never>?
     private var steamDownloadTask: Task<Void, Never>?
     /// Watchdog that stops the launched game's Wine session if Arcane is force quit.
     private var launchGuard: Process?
