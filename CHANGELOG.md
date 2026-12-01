@@ -4,6 +4,14 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## 0.3.10 — 2026-12-01
+
+### Fixed
+
+- **Highball duplicate window on cold launch.** When Highball is closed or has no library window open, Play now opens
+  or reopens Highball first, waits until its single library window is up, and then sends the `highball://play` link.
+  When a Highball window is already open, Play sends the link immediately.
+
 ## 0.3.9 — 2026-12-01
 
 ### Fixed
