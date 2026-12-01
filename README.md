@@ -169,7 +169,7 @@ Spotlight beside your other games, with a **Play** pill that says how the game w
 |---|---|
 | **Downloaded in Arcane Portal** (Steam QR sign-in) or a GamePort profile | Starts it in its own Windows environment: its own Wine prefix, Windows Steam (or the Steam Bridge to your Mac Steam) and home folder. |
 | **In a CrossOver bottle** | Starts it in that bottle with CrossOver; nothing is copied. |
-| **In Highball** (a Steam game in one of its environments, or a program added there) | Asks Highball to start it, with that environment's settings; Highball's files are only read. |
+| **In Highball** (a Steam game in one of its environments, or a program added there) | Asks Highball to start it, with that environment's settings, under the name you gave it there; Highball's files are only read. |
 | **By Mac Steam with NotProton** (Steam Play forced to CrossOver) | Asks Mac Steam to start it. If the game has not started after 90 seconds, Arcane Portal offers the other ways to play it. |
 
 ![Spotlight with Windows games beside Mac games, Forza Horizon 6 selected with its square icon](docs/media/windows-spotlight-icons.webp)

@@ -132,10 +132,10 @@ extension GamePortConsoleModel {
     /// program inside the profile's Windows Steam library.
     func downloadedExecutable(for game: UnifiedHubGame) -> URL? {
         guard let appID = game.steamAppID else { return nil }
-        if let depot = gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: game.title) { return depot }
+        if let depot = gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: game.filesTitle) { return depot }
         guard case .profile(let profile, _) = game.kind,
               let steam = try? gameport.steam(for: profile.id), steam.isGameInstalled(appID: appID) else {
-            return macSteamWindowsExecutable(appID: appID, title: game.title)
+            return macSteamWindowsExecutable(appID: appID, title: game.filesTitle)
         }
         let manifest = steam.steamapps.appendingPathComponent("appmanifest_\(appID).acf")
         guard let text = try? String(contentsOf: manifest, encoding: .utf8),
@@ -143,7 +143,7 @@ extension GamePortConsoleModel {
         let line = String(text[range])
         guard let last = line.lastIndex(of: "\""), let previous = line[..<last].lastIndex(of: "\"") else { return nil }
         let folder = steam.steamapps.appendingPathComponent("common/\(line[line.index(after: previous)..<last])", isDirectory: true)
-        return SteamDepotManager.discoverMainExecutable(in: folder, preferredName: game.title)
+        return SteamDepotManager.discoverMainExecutable(in: folder, preferredName: game.filesTitle)
     }
 
     /// The program of the Windows version Mac Steam installed, so the Bridge can run the same files
@@ -237,7 +237,7 @@ extension GamePortConsoleModel {
             }
             // A profile without a copy of its own (no GamePort download, nothing in its Windows Steam) plays the
             // copy Mac Steam installed, the way Mac Steam was set up, unless that did not work this time.
-            let ownCopy = win.hasGame || gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: game.title) != nil
+            let ownCopy = win.hasGame || gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: game.filesTitle) != nil
             if !ownCopy, !gamePort, let route = macSteamWindowsRoute(appID), !macSteamStartFailed.contains(appID) {
                 return route
             }
@@ -282,7 +282,7 @@ extension GamePortConsoleModel {
         if case .profile(let profile, let recipe) = game.kind, recipe?.launch != .battlenet, appID != nil {
             let win = windowsSteamHas(game, profileID: profile.id)
             if win.hasGame { routes.append(.windowsSteam(profileID: profile.id)) }
-            else if win.hasSteam, gameport.steamDepot.downloadedExecutable(appID: appID!, preferredName: game.title) != nil {
+            else if win.hasSteam, gameport.steamDepot.downloadedExecutable(appID: appID!, preferredName: game.filesTitle) != nil {
                 routes.append(.addToWindowsSteam(profileID: profile.id))
             }
             if win.hasSteam { routes.append(.openWindowsSteam(profileID: profile.id)) }

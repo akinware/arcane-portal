@@ -378,7 +378,7 @@ struct HubGameOptionsSheet: View {
                         }
                     }
                 }
-                if let appID = game.steamAppID, gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: game.title) != nil {
+                if let appID = game.steamAppID, gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: game.filesTitle) != nil {
                     Button("Update Game") {
                         dismiss()
                         gp.startSteamDownload(appID: appID, title: game.title, origin: .spotlight,

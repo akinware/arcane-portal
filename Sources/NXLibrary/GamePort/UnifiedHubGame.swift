@@ -32,6 +32,11 @@ struct UnifiedHubGame: Identifiable, Equatable {
     let remoteLogoURL: URL?
     let antiCheat: AntiCheatEntry?
     let kind: Kind
+    /// The game's own name when `title` is one the player gave it (in Highball): the `.exe` is looked for by this one.
+    var ownTitle: String? = nil
+
+    /// The name the game's files go by: a hint for finding its program among the others in its folder.
+    var filesTitle: String { ownTitle ?? title }
 
     /// Deterministic UUID derived from a canonical string key so Spotlight's selection and saved
     /// row order remain stable across restarts.
@@ -198,7 +203,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
                 let remote = steamRemoteURLs(appID)
                 items.append(UnifiedHubGame(
                     id: stableUUID(for: "hub:highball:\(game.id)"),
-                    title: game.title,
+                    title: game.displayTitle,
                     runnerBadge: "Highball",
                     storeBadge: appID == nil ? "Highball · \(game.environment)" : "Steam",
                     isReady: true,
@@ -211,7 +216,8 @@ struct UnifiedHubGame: Identifiable, Equatable {
                     remoteHeroURL: remote.hero,
                     remoteLogoURL: remote.logo,
                     antiCheat: appID.flatMap { AntiCheatDB.bundled.entry(steamAppID: $0) },
-                    kind: .highball(game)
+                    kind: .highball(game),
+                    ownTitle: game.customName == nil ? nil : game.title
                 ))
             }
         }
