@@ -17,6 +17,7 @@ extension AppShellView {
         viewModel.refreshBoxArtIndex()
         if settings.settings.checkEngineAtLaunch && !AppData.profile.isDevelopment { SetupCheckModel.checkAtLaunch(viewModel: viewModel) }
         runningGames.start(sessions: playSessions)
+        GamePortConsoleModel.shared.playHistory = playSessions
         runningGames.setGames(viewModel.libraryGames)
         // Steam's playtime first: a Steam game already running starts a session at once, and trimming needs Steam's last values.
         SteamPlaytimeCoordinator.shared.setGames(viewModel.catalogGames, sources: viewModel.catalogSourceConfigurations)

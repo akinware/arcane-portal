@@ -55,12 +55,21 @@ final class HubPlayWatch {
     /// This long after the game's window appears, Steam or Arcane coming in front of it is not the player's doing
     /// (Steam shows its library as it hands over, Arcane's screen fades): the game is put back in front.
     static let frontGuard: TimeInterval = 20
+    /// How often a running game's session is saved: a quit or crash of Arcane loses at most this much of it.
+    static let heartbeatInterval: TimeInterval = 30
 
     private var task: Task<Void, Never>?
+    /// The game whose session is open in the play history, while it is followed.
+    private var recording: (id: UUID, sessions: PlaySessionStore)?
 
     /// Starts following `start`, replacing any game followed before (one launch at a time, as for Arcane's games).
-    func watch(_ start: HubPlayStart, model: GamePortConsoleModel, report: @escaping (Event) -> Void) {
+    /// Its session goes into `sessions`, Arcane's play history, from the moment it runs to its quit.
+    func watch(_ start: HubPlayStart, model: GamePortConsoleModel, sessions: PlaySessionStore?,
+               report: @escaping (Event) -> Void) {
         task?.cancel()
+        // The game followed before is no longer watched: its session ends here rather than counting on.
+        if let recording { recording.sessions.end(gameID: recording.id) }
+        recording = nil
         let game = start.game
         let signal = Self.signal(for: start.route)
         task = Task { @MainActor in
@@ -75,6 +84,7 @@ final class HubPlayWatch {
             // Steam was out of view before Play (Keep Steam in the background): out of view again with the game.
             var hidesSteam = false
             var markers: [String] = []
+            var lastBeat: Date?
             while !Task.isCancelled {
                 let guarding = windowSince.map { Date().timeIntervalSince($0) < Self.frontGuard } ?? false
                 try? await Task.sleep(for: .seconds(runningSince == nil || guarding ? 1 : 3))
@@ -144,17 +154,40 @@ final class HubPlayWatch {
                         let now = Date()
                         let session = PlaySession(gameID: game.id, titleID: "", bundleID: nil, startedAt: since,
                                                   endedAt: now, lastHeartbeatAt: now)
-                        let before = TimeInterval(game.playtimeMinutes * 60)
+                        var total = TimeInterval(game.playtimeMinutes * 60) + now.timeIntervalSince(since)
+                        if let sessions, recording?.id == game.id {
+                            sessions.end(gameID: game.id)
+                            recording = nil
+                            total = max(total, sessions.totalDuration(for: game.id))
+                            model.refreshPlaytime()
+                        }
                         if let summary = SessionSummary(session: session, gameID: game.id, gameName: game.title,
-                                                        total: before + now.timeIntervalSince(since)) {
+                                                        total: total) {
                             report(.ended(summary))
                         }
                         return
                     }
                     if guarding, let pid { await Self.keepInFront(pid, hidesSteam: hidesSteam) }
                 }
+                // The game runs: its session is in the play history, saved now and then while it lasts.
+                if runningSince != nil, let sessions {
+                    if recording?.id != game.id {
+                        sessions.start(gameID: game.id, sourceID: Self.sourceID(for: game))
+                        recording = (game.id, sessions)
+                        lastBeat = Date()
+                        model.rebuildUnifiedGames()
+                    } else if Date().timeIntervalSince(lastBeat ?? .distantPast) >= Self.heartbeatInterval {
+                        sessions.heartbeat(for: game.id)
+                        lastBeat = Date()
+                    }
+                }
             }
         }
+    }
+
+    /// The play history's name for where a Windows game comes from: its Steam app, else its tile.
+    static func sourceID(for game: UnifiedHubGame) -> String {
+        game.steamAppID.map { "windows-steam-\($0)" } ?? "windows-\(game.id.uuidString)"
     }
 
     /// While the game starts, Steam showing its library or Arcane coming back is put right: Steam out of view

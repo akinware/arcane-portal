@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import GamePortKit
+import NXLibraryCore
 import SwiftUI
 
 /// Shared bridge connecting Arcane's Console UI to `GamePortKit`.
@@ -55,6 +56,14 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var matchedOwnedSteamRecipes: [Recipe] = []
     @Published var unifiedGames: [UnifiedHubGame] = []
     @Published var unifiedGamesByID: [UUID: UnifiedHubGame] = [:]
+    /// Arcane's play history: the Windows games' own sessions count in their play time and last played.
+    weak var playHistory: PlaySessionStore? {
+        didSet { rebuildUnifiedGames() }
+    }
+    /// Steam's count of each game in the Windows Steams GamePort can see (profiles, CrossOver bottles, Highball).
+    private var windowsSteamPlaytime: [Int: LauncherPlaytime] = [:]
+    /// Highball's own count of its games, by library id.
+    private var highballPlaytime: [String: LauncherPlaytime] = [:]
     @Published var externalEnv: ExternalEnvironment = .empty
     @Published var communityVerdicts: [Int: [CommunityVerdict]] = [:]
     @Published var launchState: LaunchState = .idle
@@ -176,7 +185,7 @@ final class GamePortConsoleModel: ObservableObject {
         externalEnv = ExternalDiscovery.scan()
         let recipeByAppID = Dictionary(recipes.compactMap { r in r.steamAppID.map { ($0, r) } }, uniquingKeysWith: { first, _ in first })
         matchedOwnedSteamRecipes = externalEnv.macSteamOwnedGames.compactMap { recipeByAppID[$0.appID] }
-        rebuildUnifiedGames()
+        refreshPlaytime()
         if epicInstalled && epicSignedIn {
             refreshEpicLibrary()
         } else {
@@ -186,7 +195,7 @@ final class GamePortConsoleModel: ObservableObject {
     }
 
     func rebuildUnifiedGames() {
-        let list = UnifiedHubGame.buildAll(
+        var list = UnifiedHubGame.buildAll(
             profiles: profiles,
             recipes: recipes,
             externalEnv: externalEnv,
@@ -196,8 +205,33 @@ final class GamePortConsoleModel: ObservableObject {
             epicLibrary: epicLibrary,
             steamDepot: gameport.steamDepot
         )
+        list = list.map { $0.counting(launcherPlaytime(for: $0), history: playHistory) }
         unifiedGames = list
         unifiedGamesByID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Reads again what the launchers counted (a game just quit: its Steam or Highball wrote its time), then the tiles.
+    func refreshPlaytime() {
+        var prefixes = profiles.map { gameport.profiles.prefix($0.id) } + crossOverGames.map(\.bottlePath)
+        if let home = externalEnv.highballHome {
+            let bottles = home.appendingPathComponent("bottles", isDirectory: true)
+            prefixes += Set(externalEnv.highballGames.map(\.environment)).map { bottles.appendingPathComponent($0, isDirectory: true) }
+        }
+        let folders = Set(prefixes.map { $0.standardizedFileURL }).map(LauncherPlaytimes.windowsSteamFolder(prefix:))
+        windowsSteamPlaytime = LauncherPlaytimes.steam(folders: folders)
+        highballPlaytime = externalEnv.highballHome.map { LauncherPlaytimes.highball(home: $0, games: externalEnv.highballGames) } ?? [:]
+        rebuildUnifiedGames()
+    }
+
+    /// The count of the launcher that runs `game`: its Steam's, Highball's, or GamePort's own plays.
+    private func launcherPlaytime(for game: UnifiedHubGame) -> LauncherPlaytime? {
+        var count = game.steamAppID.flatMap { windowsSteamPlaytime[$0] }
+        switch game.kind {
+        case .highball(let item): count = highballPlaytime[item.id]?.combined(with: count) ?? count
+        case .profile(let profile, _): count = LauncherPlaytimes.gamePort(playSessions(profile.id))?.combined(with: count) ?? count
+        default: break
+        }
+        return count
     }
 
     /// Prefers user's installed CrossOver.app (0 MB) when available unless another default is explicitly pinned.

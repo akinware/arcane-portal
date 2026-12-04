@@ -130,6 +130,27 @@ final class PlaySessionStoreTests: XCTestCase {
         XCTAssertEqual(second.totalDuration(for: game.id), 120, accuracy: 0.001)
     }
 
+    /// A Windows game's sessions (HubPlayWatch: no bundle ID) are still there after Arcane restarts; one Arcane
+    /// quit during ends at its last heartbeat when the next start reconciles.
+    func testWindowsGameSessionsSurviveARestart() {
+        let id = UUID()
+        let first = store()
+        XCTAssertTrue(first.start(gameID: id, sourceID: "windows-steam-1623730"))
+        now = now.addingTimeInterval(300)
+        first.end(gameID: id)
+        now = now.addingTimeInterval(60)
+        XCTAssertTrue(first.start(gameID: id, sourceID: "windows-steam-1623730"))
+        now = now.addingTimeInterval(30)
+        first.heartbeat(for: id)
+        now = now.addingTimeInterval(600)
+
+        let second = store()
+        second.reconcile(runningBundleIDs: [])
+        XCTAssertFalse(second.isRunning(gameID: id))
+        XCTAssertEqual(second.totalDuration(for: id), 330, accuracy: 0.001)
+        XCTAssertEqual(second.lastPlayed(for: id), Date(timeIntervalSince1970: 1_360))
+    }
+
     func testCorruptFileFallsBackToEmpty() throws {
         try Data("nope".utf8).write(to: url)
         let store = store()

@@ -23,8 +23,9 @@ struct UnifiedHubGame: Identifiable, Equatable {
     let storeBadge: String
     let isReady: Bool
     let supportsMacOS: Bool
-    let playtimeMinutes: Int
-    let lastPlayed: Date?
+    /// Every count of the game's play combined (`counting`).
+    var playtimeMinutes: Int
+    var lastPlayed: Date?
     let steamAppID: Int?
     let localArtwork: LocalSteamArtwork?
     let remotePosterURL: URL?
@@ -37,6 +38,22 @@ struct UnifiedHubGame: Identifiable, Equatable {
 
     /// The name the game's files go by: a hint for finding its program among the others in its folder.
     var filesTitle: String { ownTitle ?? title }
+
+    /// The game's play time from every count of it: Mac Steam's (already in), the count of the launcher that runs
+    /// it (a Windows Steam, Highball, GamePort), and Arcane's own sessions (`HubPlayWatch`). They count the same
+    /// play, so the largest total and the latest date win, never their sum. Arcane's own covers a game no launcher
+    /// counts (CrossOver, Epic, GOG) and a session its launcher has not written yet.
+    func counting(_ launcher: LauncherPlaytime?, history: PlaySessionStore?) -> UnifiedHubGame {
+        var count = LauncherPlaytime(seconds: TimeInterval(playtimeMinutes * 60), lastPlayed: lastPlayed).combined(with: launcher)
+        if let history {
+            count = count.combined(with: LauncherPlaytime(seconds: history.totalDuration(for: id),
+                                                          lastPlayed: history.lastPlayed(for: id)))
+        }
+        var game = self
+        game.playtimeMinutes = count.minutes
+        game.lastPlayed = count.lastPlayed
+        return game
+    }
 
     /// Deterministic UUID derived from a canonical string key so Spotlight's selection and saved
     /// row order remain stable across restarts.

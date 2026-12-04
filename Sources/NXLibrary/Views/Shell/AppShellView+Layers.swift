@@ -393,7 +393,7 @@ extension AppShellView {
         if viewModel.launchOverlay == nil {
             viewModel.launchOverlay = LaunchOverlayState(game: .windows(start.game))
         }
-        HubPlayWatch.shared.watch(start, model: GamePortConsoleModel.shared) { event in
+        HubPlayWatch.shared.watch(start, model: GamePortConsoleModel.shared, sessions: playSessions) { event in
             switch event {
             case .ready(let gameID):
                 guard viewModel.launchOverlay?.game.id == gameID else { return }
