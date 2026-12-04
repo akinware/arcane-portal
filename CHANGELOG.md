@@ -4,6 +4,18 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## 0.3.11 — 2026-12-04
+
+### Fixed
+
+- **Play time of Windows games.** Windows games no longer show as never played after Arcane restarts. Their
+  play time and last played now come from the launcher that runs each one: the Windows Steam inside a GamePort
+  profile, a CrossOver bottle or a Highball environment, Highball's own session log, and GamePort's record of the
+  games it starts. A Windows Steam game's time no longer waits for Mac Steam to sync it. Arcane also keeps its own
+  sessions of these games, so a game no launcher counts (Epic, GOG, CrossOver programs) gets its time too. Counts
+  of the same play are never added together: the larger total and the later date win. Time played before this
+  update in a game no launcher counts was not kept and cannot come back.
+
 ## 0.3.10 — 2026-12-01
 
 ### Fixed
