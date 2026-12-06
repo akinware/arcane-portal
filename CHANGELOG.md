@@ -4,6 +4,15 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## 0.3.12 — 2026-12-06
+
+### Added
+
+- **Your whole Steam library.** All games now lists every game in your Steam library, the ones you own but never
+  played too; before, only played games showed up. They come from Mac Steam's own library cache, so no Steam API key
+  or sign-in is needed. Installed leaves them out, and Play installs them as for any game not installed. Settings → Games
+  → Uninstalled Steam games turns them off, leaving only the Steam games on this Mac.
+
 ## 0.3.11 — 2026-12-04
 
 ### Fixed
