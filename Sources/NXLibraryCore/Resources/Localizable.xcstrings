@@ -86025,6 +86025,147 @@
           }
         }
       }
+    },
+    "Uninstalled Steam games": {
+      "comment": "SettingsLibraryGamesSection.swift",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstalled Steam games"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giochi Steam non installati"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeux Steam non installés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht installierte Steam-Spiele"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juegos de Steam no instalados"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jogos da Steam não instalados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装的 Steam 游戏"
+          }
+        }
+      }
+    },
+    "Your whole Steam library": {
+      "comment": "SettingsLibraryGamesSection.swift",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your whole Steam library"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutta la tua libreria Steam"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toute votre bibliothèque Steam"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine ganze Steam-Bibliothek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toda tu biblioteca de Steam"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toda a sua biblioteca da Steam"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的全部 Steam 游戏库"
+          }
+        }
+      }
+    },
+    "Every game in your Steam library is in All games, installed or not. Off: only the Steam games on this Mac.": {
+      "comment": "SettingsLibraryGamesSection.swift",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every game in your Steam library is in All games, installed or not. Off: only the Steam games on this Mac."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i giochi della tua libreria Steam sono in Tutti i giochi, installati o no. Disattivato: solo i giochi Steam su questo Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les jeux de votre bibliothèque Steam sont dans Tous les jeux, installés ou non. Désactivé : seulement les jeux Steam de ce Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Spiel deiner Steam-Bibliothek steht unter Alle Spiele, installiert oder nicht. Aus: nur die Steam-Spiele auf diesem Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los juegos de tu biblioteca de Steam están en Todos los juegos, instalados o no. Desactivado: solo los juegos de Steam de este Mac."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os jogos da sua biblioteca da Steam ficam em Todos os jogos, instalados ou não. Desativado: só os jogos da Steam deste Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你 Steam 游戏库中的每款游戏都会出现在“全部游戏”中，无论是否已安装。关闭后：只显示这台 Mac 上的 Steam 游戏。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

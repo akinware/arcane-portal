@@ -53,7 +53,8 @@ struct CollectionView: View {
     /// The Windows games this tab shows, besides Steam games the library already has.
     var hubGames: [UnifiedHubGame] {
         let existing = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existing)
+        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existing,
+                                   uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
     /// Every cover's ID, in row order: the library's games, then the Windows games.

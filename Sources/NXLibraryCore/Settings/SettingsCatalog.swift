@@ -125,6 +125,8 @@ public enum SettingsCatalog {
             "Which games Surprise me picks from.") { $0.surprisePool },
         row("showsSessionCard", .libraryGames, "Session card",
             "When you close a game, a card shows how long you played this time and in total.") { $0.showsSessionCard },
+        row("showsUninstalledSteamGames", .libraryGames, "Uninstalled Steam games",
+            "Every game in your Steam library is in All games, installed or not. Off: only the Steam games on this Mac.") { $0.showsUninstalledSteamGames },
         action("hiddenGames", .libraryGames, "Hidden games",
                "Games you hid from Game options; Show puts one back in your lists."),
 

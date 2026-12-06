@@ -174,6 +174,8 @@ public struct AppSettings: Codable, Equatable {
     public var keepWallpaperOnGames = false
     /// A card with this session's and the total playtime when a game closes.
     public var showsSessionCard = true
+    /// Spotlight, Collection and search list the whole Steam library, the games not installed too.
+    public var showsUninstalledSteamGames = true
     /// Steam starts silently and stays out of sight while a Steam game starts; it comes back if it needs the player.
     public var steamInBackground = true
     /// The one-time "Welcome to Arcane Portal" screen was shown, or a first setup finished (new installs never see it).
@@ -266,7 +268,7 @@ public struct AppSettings: Codable, Equatable {
         case introAnimation, viewButtonSwitches, interfaceSounds, soundVolume, quietLaunch
         case wallpaperID, backgroundSizing, animatedBackground, wallpaperBrightness, launchStyle, launchMotion, launchShade
         case notifyPortingEnds, checkAppUpdatesAtLaunch
-        case settingsWallpaperID, keepWallpaperOnGames, showsSessionCard
+        case settingsWallpaperID, keepWallpaperOnGames, showsSessionCard, showsUninstalledSteamGames
         case steamInBackground
         case welcomeArcaneShown
     }
@@ -314,6 +316,7 @@ public struct AppSettings: Codable, Equatable {
         self.settingsWallpaperID = try container.decodeIfPresent(String.self, forKey: .settingsWallpaperID)
         self.keepWallpaperOnGames = try container.decodeIfPresent(Bool.self, forKey: .keepWallpaperOnGames) ?? false
         self.showsSessionCard = try container.decodeIfPresent(Bool.self, forKey: .showsSessionCard) ?? true
+        self.showsUninstalledSteamGames = try container.decodeIfPresent(Bool.self, forKey: .showsUninstalledSteamGames) ?? true
         self.steamInBackground = try container.decodeIfPresent(Bool.self, forKey: .steamInBackground) ?? true
         self.welcomeArcaneShown = try container.decodeIfPresent(Bool.self, forKey: .welcomeArcaneShown) ?? false
         let others = try decoder.container(keyedBy: ModuleKey.self)
@@ -363,6 +366,7 @@ public struct AppSettings: Codable, Equatable {
         try c.encodeIfPresent(settingsWallpaperID, forKey: .settingsWallpaperID)
         try c.encode(keepWallpaperOnGames, forKey: .keepWallpaperOnGames)
         try c.encode(showsSessionCard, forKey: .showsSessionCard)
+        try c.encode(showsUninstalledSteamGames, forKey: .showsUninstalledSteamGames)
         try c.encode(steamInBackground, forKey: .steamInBackground)
         try c.encode(welcomeArcaneShown, forKey: .welcomeArcaneShown)
         var others = encoder.container(keyedBy: ModuleKey.self)

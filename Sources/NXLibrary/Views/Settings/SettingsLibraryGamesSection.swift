@@ -59,6 +59,11 @@ struct SettingsLibraryGamesSection: View {
                             info: "When you close a game, a card shows how long you played this time and in total. Sessions under 10 seconds show none.",
                             isOn: $settings.settings.showsSessionCard)
 
+            SeleneToggleRow("Uninstalled Steam games",
+                            subtitle: "Your whole Steam library",
+                            info: "Every game in your Steam library is in All games, installed or not. Off: only the Steam games on this Mac.",
+                            isOn: $settings.settings.showsUninstalledSteamGames)
+
             SeleneCycleRow("Surprise me pool",
                            subtitle: "Which games Surprise me picks from.",
                            value: surprisePoolTitle) { step in
@@ -115,6 +120,9 @@ struct SettingsLibraryGamesSection: View {
             },
             .init(id: "showsSessionCard", title: L10n.text("Session card"), rowID: "Session card") {
                 settings.settings.showsSessionCard.toggle()
+            },
+            .init(id: "showsUninstalledSteamGames", title: L10n.text("Uninstalled Steam games"), rowID: "Uninstalled Steam games") {
+                settings.settings.showsUninstalledSteamGames.toggle()
             },
             .value("surprisePool", "Surprise me pool") { step in
                 settings.settings.surprisePool = settings.settings.surprisePool.stepped(step)

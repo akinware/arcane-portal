@@ -496,18 +496,21 @@ extension GamePortConsoleModel {
     }
 
     /// The Windows games Spotlight, Collection and search show: not hidden, and not already in the library as a Steam game.
-    func visibleHubGames(besidesSteamAppIDs existing: Set<Int>) -> [UnifiedHubGame] {
+    /// `uninstalledSteam` false (Settings → Uninstalled Steam games) leaves out the Steam games not on this Mac.
+    func visibleHubGames(besidesSteamAppIDs existing: Set<Int>, uninstalledSteam: Bool = true) -> [UnifiedHubGame] {
         let hidden = hubHidden
         return unifiedGames.filter { game in
             if hidden.contains(game.id) { return false }
             if let appID = game.steamAppID, existing.contains(appID) { return false }
+            if !uninstalledSteam, case .ownedSteam = game.kind, !game.isReady { return false }
             return true
         }
     }
 
     /// The Windows games a home tab (Spotlight's or Collection's) shows, after the library's own games.
-    func visibleHubGames(filter: LibraryFilter, besidesSteamAppIDs existing: Set<Int>) -> [UnifiedHubGame] {
-        let base = visibleHubGames(besidesSteamAppIDs: existing)
+    func visibleHubGames(filter: LibraryFilter, besidesSteamAppIDs existing: Set<Int>,
+                         uninstalledSteam: Bool = true) -> [UnifiedHubGame] {
+        let base = visibleHubGames(besidesSteamAppIDs: existing, uninstalledSteam: uninstalledSteam)
         switch filter {
         case .all: return base
         case .installed: return base.filter(\.isReady)

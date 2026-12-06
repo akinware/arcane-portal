@@ -144,7 +144,8 @@ struct SpotlightView: View {
 
     var filteredHubGames: [UnifiedHubGame] {
         let existingSteamAppIDs = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existingSteamAppIDs)
+        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existingSteamAppIDs,
+                                   uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
     var selectedCatalogGame: CatalogGame? {

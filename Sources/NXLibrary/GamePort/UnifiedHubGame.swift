@@ -261,8 +261,9 @@ struct UnifiedHubGame: Identifiable, Equatable {
             ))
         }
 
-        // 4. All signed-in Mac Steam owned games (enriched with appinfo.vdf titles & OS support)
-        for owned in externalEnv.macSteamOwnedGames {
+        // 4. The Mac Steam library: played games (localconfig.vdf, with Steam's play time), then the never-played rest
+        // (Steam's library cache), enriched with appinfo.vdf titles & OS support
+        for owned in externalEnv.macSteamOwnedGames + externalEnv.macSteamLibraryGames {
             guard !seenAppIDs.contains(owned.appID) else { continue }
             let recipe = recipeByAppID[owned.appID]
             guard let title = owned.title ?? recipe?.title, !title.isEmpty else { continue }

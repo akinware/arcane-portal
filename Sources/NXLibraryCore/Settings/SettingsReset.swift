@@ -57,6 +57,7 @@ public enum SettingsReset {
             next.launchMotion = defaults.launchMotion
             next.launchShade = defaults.launchShade
             next.showsSessionCard = defaults.showsSessionCard
+            next.showsUninstalledSteamGames = defaults.showsUninstalledSteamGames
             next.surprisePool = defaults.surprisePool
         case .library:
             next.refreshLibraryAtLaunch = defaults.refreshLibraryAtLaunch

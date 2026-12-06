@@ -34,7 +34,7 @@ final class SettingsCatalogTests: XCTestCase {
         "wallpaperBrightness", "animatedBackground", "keepWallpaperOnGames", "backgroundShade", "readableText",
         "showClock", "reduceMotion", "iconAppearance", "boxCovers", "igdb", "steamGridDB", "launchStyle",
         "launchMotion", "launchShade", "surprisePool", "cloudSaves", "cloudSavesPickedFolder", "showsSessionCard",
-        "hiddenGames", "gameDefaults.fullscreen", "gameDefaults.enable60FPS", "gameDefaults.isDockedMode",
+        "showsUninstalledSteamGames", "hiddenGames", "gameDefaults.fullscreen", "gameDefaults.enable60FPS", "gameDefaults.isDockedMode",
         "gameDefaults.enableMetalFXUpscale", "gameDefaults.enableMetalHUD", "gameDefaults.language",
         "gameDefaults.renderScale", "controllerStatus", "buttonLayout", "controllerDeadzone", "gameDefaults.rumble",
         "gameDefaults.rumbleGain", "gameFolder", "libraryFolder", "libraryRefresh", "notifyPortingEnds",
@@ -51,7 +51,8 @@ final class SettingsCatalogTests: XCTestCase {
 
     func testEveryRowSitsInItsNewSection() {
         let groups = Dictionary(uniqueKeysWithValues: SettingsCatalog.all.map { ($0.id, $0.group) })
-        for id in ["launchStyle", "launchMotion", "launchShade", "surprisePool", "showsSessionCard", "hiddenGames"] {
+        for id in ["launchStyle", "launchMotion", "launchShade", "surprisePool", "showsSessionCard",
+                   "showsUninstalledSteamGames", "hiddenGames"] {
             XCTAssertEqual(groups[id], .libraryGames, id)
         }
         XCTAssertEqual(groups["cloudSaves"], .cloudSaves)
@@ -127,7 +128,7 @@ final class SettingsCatalogTests: XCTestCase {
         "keepWallpaperOnGames", "backgroundShade", "readableText", "showClock", "reduceMotion", "iconAppearance",
         "controllerStatus", "buttonLayout", "controllerDeadzone", "igdb", "steamGridDB", "steamSource",
         "steamRefresh", "steamFolder", "steamInBackground", "launchStyle", "launchMotion", "launchShade",
-        "surprisePool", "showsSessionCard", "hiddenGames", "storageUsage", "logs", "metadataCache", "artworkCache",
+        "surprisePool", "showsSessionCard", "showsUninstalledSteamGames", "hiddenGames", "storageUsage", "logs", "metadataCache", "artworkCache",
         "saveBackups", "gamePort", "checkEngineAtLaunch", "engineFolder", "engineStatus", "toolchainOverride", "upstream",
         "newestEngine", "compare", "setup", "keys", "refreshLibraryAtLaunch", "boxCovers", "gameFolder",
         "libraryFolder", "libraryRefresh", "notifyPortingEnds", "gameDefaults.fullscreen",
