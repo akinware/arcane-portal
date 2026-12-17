@@ -347,6 +347,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func openURL(_ url: URL) {
+        guard BackgroundSourceID.isHTTPS(url) else { return }
         NSWorkspace.shared.open(url)
     }
 
