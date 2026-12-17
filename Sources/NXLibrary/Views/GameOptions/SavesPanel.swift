@@ -76,7 +76,27 @@ struct SavesPanel: View {
             .zIndex(2)
         }
         .onAppear { model.refresh(); installKeyMonitor() }
-        .onDisappear { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }; keyMonitor = nil; model.close() }
+        .onDisappear {
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            keyMonitor = nil
+            model.close()
+            SeleneAnnouncer.shared.reset(key: "saves.status")
+            SeleneAnnouncer.shared.reset(key: "saves.issue")
+        }
+        .onChange(of: model.message) { _, message in
+            if let message, !message.isEmpty {
+                SeleneAnnouncer.shared.announce(message, priority: .medium, key: "saves.status")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "saves.status")
+            }
+        }
+        .onChange(of: issueAnnouncement) { _, issueText in
+            if let issueText, !issueText.isEmpty {
+                SeleneAnnouncer.shared.announce(issueText, priority: .high, key: "saves.issue")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "saves.issue")
+            }
+        }
         .onChange(of: model.preview) { confirmFocus = .cancel }
         .onChange(of: model.restorePreview) { confirmFocus = .cancel }
         .task(id: model.importSuccess) {
@@ -124,6 +144,10 @@ struct SavesPanel: View {
             }
         }
     }
+    private var issueAnnouncement: String? {
+        model.issue.map { "\($0.title). \($0.message)" }
+    }
+
     private var statusLine: some View {
         Text(model.message ?? " ")
             .seleneFont(15).foregroundColor(SeleneTheme.ink60)

@@ -47,12 +47,36 @@ struct SettingsSearchSection: View {
             SettingsDescriptorList(rows: results, onOpenGroup: onOpenGroup)
         }
         .onAppear(perform: publishActions)
+        .onDisappear {
+            SeleneAnnouncer.shared.cancel(key: "search.settings")
+            SeleneAnnouncer.shared.reset(key: "search.settings")
+        }
         .onChange(of: fieldRequest) { fieldFocused = true }
-        .onChange(of: query) { publishActions() }
+        .onChange(of: query) {
+            publishActions()
+            announceSearchResults()
+        }
     }
 
     private func publishActions() {
         onActions(SettingsDescriptorList.actions(results, onOpenGroup: onOpenGroup))
+    }
+
+    private func announceSearchResults() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            SeleneAnnouncer.shared.cancel(key: "search.settings")
+            SeleneAnnouncer.shared.reset(key: "search.settings")
+            return
+        }
+        let count = results.count
+        let message = count == 0 ? L10n.text("No settings match.") : L10n.count("%lld settings found.", count)
+        SeleneAnnouncer.shared.announce(
+            message,
+            priority: .low,
+            key: "search.settings",
+            debounce: SeleneAnnouncer.searchDebounce
+        )
     }
 }
 

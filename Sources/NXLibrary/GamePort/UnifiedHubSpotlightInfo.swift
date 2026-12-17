@@ -59,7 +59,12 @@ struct UnifiedHubSpotlightInfo: View {
             .opacity(restShown ? 1 : 0)
         }
         .frame(width: canvas.u(900), alignment: .leading)
-        .onAppear { reveal() }
+        .onAppear {
+            reveal()
+            announceActivity()
+        }
+        .onChange(of: activityAnnouncement) { _, _ in announceActivity() }
+        .onDisappear { resetActivityAnnouncements() }
         .task(id: "\(game.id)|\(game.preferredLogoURL?.absoluteString ?? "")") { await loadLogo() }
         .sheet(isPresented: optionsPresented) {
             HubGameOptionsSheet(game: game, onOpenCatalog: onOpenCatalog)
@@ -140,6 +145,51 @@ struct UnifiedHubSpotlightInfo: View {
     }
 
     private var engineName: String { gp.engineName(for: game) }
+
+    private struct ActivityAnnouncement: Equatable {
+        let key: String
+        let message: String
+        let priority: SeleneAnnouncer.Priority
+    }
+
+    private var activityAnnouncement: ActivityAnnouncement? {
+        if let profile, gp.launchState.profileID == profile.id {
+            return nil
+        }
+        if let start = macSteamStart {
+            return ActivityAnnouncement(
+                key: "spotlight.\(game.id).macSteam",
+                message: start.running ? "Running · started by Mac Steam" : "Waiting for Mac Steam to start it",
+                priority: .medium
+            )
+        }
+        if let busy = gp.busy {
+            return ActivityAnnouncement(
+                key: "spotlight.busy",
+                message: busy,
+                priority: .medium
+            )
+        }
+        if let last = gp.statusLog.last, last.hasPrefix("✗") {
+            return ActivityAnnouncement(
+                key: "spotlight.error",
+                message: String(last.dropFirst(2)),
+                priority: .high
+            )
+        }
+        return nil
+    }
+
+    private func announceActivity() {
+        guard let state = activityAnnouncement else { return }
+        SeleneAnnouncer.shared.announce(state.message, priority: state.priority, key: state.key)
+    }
+
+    private func resetActivityAnnouncements() {
+        SeleneAnnouncer.shared.reset(key: "spotlight.\(game.id).macSteam")
+        SeleneAnnouncer.shared.reset(key: "spotlight.busy")
+        SeleneAnnouncer.shared.reset(key: "spotlight.error")
+    }
 
     /// Launch progress, a running job, or the last message.
     @ViewBuilder

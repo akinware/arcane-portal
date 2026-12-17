@@ -99,8 +99,35 @@ struct ModsPanel: View {
         .onAppear {
             sync()
             installKeyMonitor()
+            announceInitialNotices()
         }
-        .onDisappear(perform: removeKeyMonitor)
+        .onDisappear {
+            removeKeyMonitor()
+            SeleneAnnouncer.shared.reset(key: "mods.error")
+            SeleneAnnouncer.shared.reset(key: "mods.conflicts")
+            SeleneAnnouncer.shared.reset(key: "mods.running")
+        }
+        .onChange(of: message) { _, next in
+            if let next, !next.isEmpty {
+                SeleneAnnouncer.shared.announce(next, priority: .high, key: "mods.error")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "mods.error")
+            }
+        }
+        .onChange(of: conflicts) { _, next in
+            if !next.isEmpty {
+                SeleneAnnouncer.shared.announce(next.map(\.message).joined(separator: " "), priority: .high, key: "mods.conflicts")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "mods.conflicts")
+            }
+        }
+        .onChange(of: running) { _, isRunning in
+            if isRunning {
+                SeleneAnnouncer.shared.announce(ModsCopy.running(gameName: game.name), priority: .medium, key: "mods.running")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "mods.running")
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
@@ -222,6 +249,18 @@ struct ModsPanel: View {
     }
 
     // MARK: - Actions
+
+    private func announceInitialNotices() {
+        if let message, !message.isEmpty {
+            SeleneAnnouncer.shared.announce(message, priority: .high, key: "mods.error")
+        }
+        if !conflicts.isEmpty {
+            SeleneAnnouncer.shared.announce(conflicts.map(\.message).joined(separator: " "), priority: .high, key: "mods.conflicts")
+        }
+        if running {
+            SeleneAnnouncer.shared.announce(ModsCopy.running(gameName: game.name), priority: .medium, key: "mods.running")
+        }
+    }
 
     private func reload() {
         running = RunningGameMonitor.runningApplication(for: game) != nil

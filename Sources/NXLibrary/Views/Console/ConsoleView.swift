@@ -126,7 +126,13 @@ struct ConsoleView: View {
         }
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirmClear)
         .onAppear(perform: appear)
-        .onDisappear(perform: removeKeyMonitor)
+        .onDisappear {
+            removeKeyMonitor()
+            SeleneAnnouncer.shared.cancel(key: "console.filter")
+            SeleneAnnouncer.shared.reset(key: "console.filter")
+        }
+        .onChange(of: filter) { announceFilteredCount(debounce: 0) }
+        .onChange(of: searchText) { announceFilteredCount(debounce: SeleneAnnouncer.searchDebounce) }
         .onReceive(NotificationCenter.default.publisher(for: .nxConsoleGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
@@ -435,6 +441,7 @@ struct ConsoleView: View {
         case .diagnostics:
             viewModel.copyDiagnostics()
             didCopyDiagnostics = true
+            SeleneAnnouncer.shared.announce(L10n.text("Copied"), priority: .medium)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { didCopyDiagnostics = false }
         case .reveal:
             SoundEffectService.shared.play(.click)
@@ -486,9 +493,26 @@ struct ConsoleView: View {
         pasteboard.setString(DiagnosticsReport.scrub(text, home: NSHomeDirectory()), forType: .string)
         SoundEffectService.shared.play(.success)
         didCopy = true
+        SeleneAnnouncer.shared.announce(L10n.text("Copied"), priority: .medium)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             didCopy = false
         }
+    }
+
+    private func announceFilteredCount(debounce: TimeInterval) {
+        let logs = filteredLogs
+        let message: String
+        if logs.isEmpty {
+            message = viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match")
+        } else {
+            message = countLine(logs)
+        }
+        SeleneAnnouncer.shared.announce(
+            message,
+            priority: .low,
+            key: "console.filter",
+            debounce: debounce
+        )
     }
 
     private func leave() {

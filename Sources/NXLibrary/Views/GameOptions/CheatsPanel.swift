@@ -181,8 +181,31 @@ struct CheatsPanel: View {
         }
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirm)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted, perform: drop)
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear(perform: removeKeyMonitor)
+        .onAppear {
+            installKeyMonitor()
+            if !notices.isEmpty {
+                SeleneAnnouncer.shared.announce(notices.joined(separator: " "), priority: .medium, key: "cheats.notice")
+            }
+        }
+        .onDisappear {
+            removeKeyMonitor()
+            SeleneAnnouncer.shared.reset(key: "cheats.error")
+            SeleneAnnouncer.shared.reset(key: "cheats.notice")
+        }
+        .onChange(of: message) { _, next in
+            if let next, !next.isEmpty {
+                SeleneAnnouncer.shared.announce(next, priority: .high, key: "cheats.error")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "cheats.error")
+            }
+        }
+        .onChange(of: notices) { _, next in
+            if !next.isEmpty {
+                SeleneAnnouncer.shared.announce(next.joined(separator: " "), priority: .medium, key: "cheats.notice")
+            } else {
+                SeleneAnnouncer.shared.reset(key: "cheats.notice")
+            }
+        }
         .task {
             guard context == nil else { return }
             await viewModel.cheats.prepare(for: game)
