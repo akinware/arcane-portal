@@ -7,6 +7,7 @@ struct SettingsControllersSection: View {
     let onViewControls: () -> Void
 
     @ObservedObject private var controller = GameControllerService.shared
+    @Environment(\.nxAppLocale) private var localization
 
     var body: some View {
         VStack(spacing: 9) {
@@ -35,13 +36,16 @@ struct SettingsControllersSection: View {
             SeleneRow("Stick navigation deadzone",
                       subtitle: "Library navigation",
                       info: "Adjusts minimum thumbstick deflection needed to trigger menu navigation. Increase if your analog stick has slight drift causing unintended scrolling.") {
+                let deadzoneText = String(format: "%.2f", controller.deadzone)
                 HStack(spacing: 10) {
                     Slider(value: Binding(
                         get: { Double(controller.deadzone) },
                         set: { controller.deadzone = Float($0) }
                     ), in: 0.10...0.80, step: 0.01)
                     .frame(width: 170)
-                    Text(String(format: "%.2f", controller.deadzone))
+                    .accessibilityLabel(L10n.text("Stick navigation deadzone", context: localization))
+                    .accessibilityValue(deadzoneText)
+                    Text(deadzoneText)
                         .seleneFont(13, .semibold, design: .monospaced)
                         .foregroundColor(SeleneTheme.glyph)
                         .frame(width: 38, alignment: .trailing)

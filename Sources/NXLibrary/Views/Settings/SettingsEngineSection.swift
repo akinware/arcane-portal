@@ -11,6 +11,7 @@ struct SettingsEngineSection: View {
 
     @Environment(\.seleneFocusedRowID) private var focusedRowTitle
     @Environment(\.seleneFocusedButton) private var focusedButton
+    @Environment(\.nxAppLocale) private var localization
     private var configurationLocked: Bool { viewModel.isBuilding || viewModel.isUpdatingApp }
 
     var body: some View {
@@ -110,11 +111,12 @@ struct SettingsEngineSection: View {
             SeleneRow("Untested toolchain override",
                       subtitle: overrideSubtitle,
                       info: "Permits building games when the toolchain differs from the certified engine and Metal combination shown above. Passes --allow-other-metal to nxnative. Builds are recorded as unverified.") {
-                Toggle("", isOn: overrideBinding)
+                let overrideTitle = L10n.text("Untested toolchain override", context: localization)
+                Toggle(overrideTitle, isOn: overrideBinding)
                     .labelsHidden()
-                    .toggleStyle(SeleneToggleStyle())
+                    .toggleStyle(SeleneToggleStyle(label: overrideTitle))
                     .disabled(!canChangeOverride)
-                    .accessibilityValue(setup.allowUntestedToolchain ? L10n.text("On") : L10n.text("Off"))
+                    .accessibilityValue(setup.allowUntestedToolchain ? L10n.text("On", context: localization) : L10n.text("Off", context: localization))
             }
 
             SeleneButtonRow("Upstream",

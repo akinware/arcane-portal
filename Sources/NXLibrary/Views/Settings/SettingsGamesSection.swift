@@ -7,6 +7,7 @@ struct SettingsGamesSection: View {
     @ObservedObject var settings: AppSettingsStore
     let onActions: ([SettingsRowAction]) -> Void
     @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.nxAppLocale) private var localization
 
     private var languageOptions: [(code: String, label: String)] {
         var options = viewModel.availableLanguages
@@ -46,7 +47,7 @@ struct SettingsGamesSection: View {
             SeleneRow("Game language",
                       subtitle: "Starting language",
                       info: "Game Default uses the language supplied by the game's build.") {
-                Picker("", selection: $settings.settings.gameDefaults.language) {
+                Picker(L10n.text("Game language", context: localization), selection: $settings.settings.gameDefaults.language) {
                     ForEach(languageOptions, id: \.code) { option in
                         Text(option.label).tag(option.code)
                     }
@@ -54,16 +55,20 @@ struct SettingsGamesSection: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .frame(width: 180)
+                .accessibilityLabel(L10n.text("Game language", context: localization))
             }
 
             SeleneRow("Render scale",
                       subtitle: "Internal resolution",
                       info: "Scales the internal 3D rendering buffer relative to native target (50% to 100%). Lowering this reduces GPU heat on battery; UI remains full resolution.") {
+                let renderScalePercent = "\(Int((settings.settings.gameDefaults.renderScale * 100).rounded()))%"
                 HStack(spacing: 10) {
                     Slider(value: $settings.settings.gameDefaults.renderScale,
                            in: 0.5...1.0, step: 0.05)
                         .frame(width: 170)
-                    Text("\(Int((settings.settings.gameDefaults.renderScale * 100).rounded()))%")
+                        .accessibilityLabel(L10n.text("Render scale", context: localization))
+                        .accessibilityValue(renderScalePercent)
+                    Text(renderScalePercent)
                         .seleneFont(13, .semibold, design: .monospaced)
                         .foregroundColor(SeleneTheme.glyph)
                         .frame(width: 36, alignment: .trailing)
@@ -84,6 +89,8 @@ struct SettingsGamesSection: View {
                         .frame(width: 20, alignment: .trailing)
                 }
                 .fixedSize()
+                .accessibilityLabel(L10n.text("Rumble strength", context: localization))
+                .accessibilityValue("\(settings.settings.gameDefaults.rumbleGain)")
             }
         }
         .onAppear(perform: publishActions)

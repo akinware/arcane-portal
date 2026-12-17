@@ -52,6 +52,7 @@ struct SelenePillButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 }
 

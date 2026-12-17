@@ -263,6 +263,7 @@ struct WindowsGamesConsoleView: View {
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
                         .foregroundStyle(.white)
+                        .accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 14)
