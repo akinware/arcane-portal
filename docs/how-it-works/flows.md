@@ -150,7 +150,7 @@ flowchart TD
     B --> C["AvailableModsFinder + ModSupport<br/>solo mod RomFS che funzionano"]
     C --> D["ModDetailPanel: Install"]
     D --> E["ModDownload (host GameBanana) · dimensione e MD5"]
-    E --> F["ModInstaller: bsdtar, niente .. / link"]
+    E --> F["ModInstaller: bsdtar, limiti dimensione/voci, solo file e cartelle"]
     F --> G["ModStore.adopt: ordine e stato in mods/TID.json"]
     G --> H["EnvFileEditor scrive DM_ROMFS_OVERLAY in env.txt"]
     H --> I["L'engine legge le mod al prossimo avvio del gioco"]
