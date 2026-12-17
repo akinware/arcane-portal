@@ -25,319 +25,380 @@ struct SettingsGamePortSection: View {
 
     var body: some View {
         VStack(spacing: 9) {
-            SeleneButtonRow(
-                "1-Click Guided Setup",
-                id: "gp-setup",
-                subtitle: gp.installedEngines.isEmpty || gp.steamBase == nil
-                    ? L10n.text("Installs the default Windows engine and prepares the shared Steam base.")
-                    : L10n.format("Ready · %lld engine(s) installed, Steam base ready.", [Int64(gp.installedEngines.count)]),
-                buttonTitle: gp.busy != nil ? "Working…" : "Run Setup"
-            ) {
-                runGuidedSetup()
-            }.disabled(gp.busy != nil)
-
-            SettingsSubheading("Storage & External APFS SSD")
-            SeleneValueRow(
-                "GamePort data folder",
-                id: "gp-storage-move",
-                subtitle: storageSubtitle,
-                value: gp.storageInfo.root.path,
-                actionTitle: "Move to Another Drive…"
-            ) {
-                gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
-            }.disabled(gp.busy != nil)
-
-            if gp.isMovingStorage {
-                SeleneButtonRow(
-                    gp.storageMoveProgressTitle,
-                    id: "gp-storage-move-progress",
-                    subtitle: gp.storageMoveProgressSubtitle,
-                    verbatimTitle: true,
-                    buttonTitle: gp.storageMoveCancelRequested ? "Cancelling…" : "Cancel"
-                ) {
-                    gp.cancelStorageMove()
-                }.disabled(gp.storageMoveCancelRequested)
-            }
-
-            if gp.storageInfo.isCustom && gp.storageOffline == nil {
-                SeleneButtonRow(
-                    "Move Back to Internal SSD",
-                    id: "gp-storage-move-internal",
-                    subtitle: L10n.text("Moves your games, engines and Windows copies back to ~/Library/Application Support/GamePort."),
-                    buttonTitle: "Move Back to Internal SSD"
-                ) {
-                    gp.planMoveToInternalStorage(onError: settingsErrorHandler)
-                }.disabled(gp.busy != nil)
-            }
-
-            SeleneButtonRow(
-                "Use Another Folder…",
-                id: "gp-storage",
-                subtitle: L10n.text("Switches to another GamePort folder without moving anything."),
-                buttonTitle: "Use Another Folder…"
-            ) {
-                gp.chooseUseAnotherStorageFolder(onError: settingsErrorHandler)
-            }.disabled(gp.busy != nil)
-
-            if let offline = gp.storageOffline {
-                SeleneButtonRow(
-                    "Drive not connected",
-                    id: "gp-storage-offline",
-                    subtitle: L10n.format("Your chosen folder %@ is on a drive that is not connected. GamePort uses the internal folder until you connect it, then switches back by itself.", [offline.path]),
-                    buttonTitle: "Check Again"
-                ) {
-                    gp.storageMayHaveChanged()
-                }.disabled(gp.busy != nil)
-            }
-
-            if gp.storageInfo.isCustom || gp.storageOffline != nil {
-                SeleneButtonRow(
-                    "Use the internal SSD again",
-                    id: "gp-storage-internal",
-                    subtitle: L10n.text("GamePort goes back to ~/Library/Application Support/GamePort. Nothing is moved or deleted: games on the drive stay there and come back if you choose the drive again."),
-                    buttonTitle: "Use Internal"
-                ) {
-                    gp.useInternalStorageWithoutMoving(onError: settingsErrorHandler)
-                }.disabled(gp.busy != nil)
-            }
-
-            SettingsSubheading("Windows Engines (SHA-256 Verified)")
-            ForEach(gp.engineCatalog) { entry in
-                let rowID = "gp-engine-\(entry.id)"
-                let rowFocused = focusedRowID == rowID
-                let status = [
-                    entry.isInstalled ? L10n.text("Installed") : L10n.text("Available"),
-                    entry.isDefault ? L10n.text("Default") : nil,
-                    entry.manifest.arch.label,
-                    "~\(entry.manifest.downloadSizeLabel)",
-                ].compactMap { $0 }.joined(separator: " · ")
-
-                let canInstall = entry.isBundled
-                let canSetDefault = entry.isInstalled && !entry.isDefault
-                let hasBoth = canInstall && canSetDefault
-
-                SeleneRow(entry.manifest.displayName, id: rowID, subtitle: status, verbatimTitle: true) {
-                    HStack(spacing: 10) {
-                        if canInstall {
-                            let focused = hasBoth && gp.busy == nil && rowFocused && focusedButton == 0
-                            Button(entry.isInstalled ? L10n.text("Reinstall") : L10n.text("Install")) {
-                                installEngine(entry.manifest)
-                            }
-                            .buttonStyle(.plain)
-                            .seleneFont(15, .semibold)
-                            .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .overlay {
-                                Capsule()
-                                    .strokeBorder(SeleneTheme.focus, lineWidth: 2)
-                                    .opacity(focused ? 1 : 0)
-                            }
-                            .animation(SeleneTheme.focusIn, value: focused)
-                            .disabled(gp.busy != nil)
-                        }
-                        if canSetDefault {
-                            let focused = hasBoth && gp.busy == nil && rowFocused && focusedButton == 1
-                            Button(L10n.text("Set Default")) {
-                                setDefaultEngine(entry)
-                            }
-                            .buttonStyle(.plain)
-                            .seleneFont(15, .semibold)
-                            .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .overlay {
-                                Capsule()
-                                    .strokeBorder(SeleneTheme.focus, lineWidth: 2)
-                                    .opacity(focused ? 1 : 0)
-                            }
-                            .animation(SeleneTheme.focusIn, value: focused)
-                            .disabled(gp.busy != nil)
-                        }
-                    }
-                }
-            }
-
-            SeleneButtonRow(
-                "Import engine manifest…",
-                id: "gp-import-engine",
-                subtitle: L10n.text("Install a custom CrossOver, WineHQ, or ARM64/FEX JSON manifest."),
-                buttonTitle: "Import"
-            ) {
-                importEngineManifest()
-            }.disabled(gp.busy != nil)
-
-            SettingsSubheading("Apple D3DMetal & Performance Tools")
-            SeleneToggleRow(
-                "Apple D3DMetal Licence (DirectX 12)",
-                subtitle: "Required to use Apple's Game Porting Toolkit D3DMetal renderer for DirectX 12 games.",
-                info: "D3DMetal belongs to Apple and allows non-commercial evaluation on Apple hardware.",
-                isOn: Binding(
-                    get: { gp.gptkAccepted },
-                    set: { setD3DMetalLicense(accepted: $0) }
-                )
-            )
-
-            SeleneButtonRow(
-                "x87sidecar (Rosetta x87 JIT · 182 KB, MIT)",
-                id: "gp-x87",
-                subtitle: gp.x87Installed
-                    ? L10n.format("Installed (%@) — accelerates 32-bit/DX9 games under Rosetta.", [gp.x87Version ?? L10n.text("ready")])
-                    : L10n.text("Not installed."),
-                buttonTitle: gp.x87Installed ? "Remove" : "Install"
-            ) {
-                if gp.x87Installed {
-                    removeX87Sidecar()
-                } else {
-                    installX87Sidecar()
-                }
-            }.disabled(gp.busy != nil)
-
-            SeleneButtonRow(
-                "AArchX (No-Rosetta Runner · 7.7 MB, LGPL-2.1)",
-                id: "gp-aarchx",
-                subtitle: gp.aarchxInstalled
-                    ? L10n.format("Installed (%@) — experimental macOS 26+ runner.", [gp.aarchxVersion ?? L10n.text("ready")])
-                    : L10n.text("Not installed."),
-                buttonTitle: gp.aarchxInstalled ? "Remove" : "Install"
-            ) {
-                if gp.aarchxInstalled {
-                    removeAArchX()
-                } else {
-                    installAArchX()
-                }
-            }.disabled(gp.busy != nil)
-
-            SettingsSubheading("External Launchers Detected")
-            SeleneValueRow(
-                "Obelisk",
-                id: "gp-obelisk",
-                subtitle: "Optional Linux anti-cheat runner (Rocket League, Elden Ring online).",
-                value: gp.externalEnv.hasObelisk ? L10n.text("Installed") : L10n.text("Not installed"),
-                actionTitle: gp.externalEnv.hasObelisk ? "Open" : "Website"
-            ) {
-                openObelisk()
-            }
-
-            SeleneValueRow(
-                "Siliconium",
-                id: "gp-siliconium",
-                subtitle: "Optional dedicated classic Call of Duty / Plutonium / IW4X app.",
-                value: gp.externalEnv.hasSiliconium ? L10n.text("Installed") : L10n.text("Not installed"),
-                actionTitle: gp.externalEnv.hasSiliconium ? "Open" : "Website"
-            ) {
-                openSiliconium()
-            }
-
-            SeleneValueRow(
-                "CrossOver (0 MB System Engine)",
-                id: "gp-crossover",
-                subtitle: gp.crossOverInstallation != nil
-                    ? L10n.format("Detected CrossOver %@ · %lld 1-click bottle game(s).", [gp.crossOverInstallation?.version ?? "", Int64(gp.crossOverGames.count)])
-                    : L10n.text("Optional: if installed in /Applications, GamePort uses CrossOver directly with 0 MB engine download."),
-                value: gp.crossOverInstallation != nil
-                    ? L10n.format("Connected (%lld)", [Int64(gp.crossOverGames.count)])
-                    : L10n.text("Not installed"),
-                actionTitle: "Refresh"
-            ) {
-                gp.refresh()
-            }
-
-            SettingsSubheading("Epic Games, GOG & Heroic (Zero Store Launcher)")
-            SeleneValueRow(
-                L10n.format("Epic Games (legendary %@)", [EpicStorefront.version]),
-                id: "gp-epic",
-                subtitle: gp.epicSignedIn
-                    ? (gp.epicAccount.map { L10n.format("Connected as %@ · %lld Windows titles available.", [$0, Int64(gp.epicLibrary.count)]) }
-                       ?? L10n.format("Connected · %lld Windows titles available.", [Int64(gp.epicLibrary.count)]))
-                    : L10n.text("Native arm64 downloader & launcher — runs straight on CrossOver.app or PowerKit with zero Epic Launcher in RAM."),
-                verbatimTitle: true,
-                value: gp.epicInstalled ? (gp.epicSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
-                actionTitle: gp.epicInstalled ? (gp.epicSignedIn ? "Sign Out" : "Sign In") : "Install"
-            ) {
-                if !gp.epicInstalled {
-                    installEpicLegendary()
-                } else if !gp.epicSignedIn {
-                    NSWorkspace.shared.open(EpicStorefront.loginURL)
-                    gp.authPrompt = .epic
-                } else {
-                    signOutEpic()
-                }
-            }
-
-            SeleneValueRow(
-                L10n.format("GOG (gogdl %@ · DRM-Free)", [GOGStorefront.version]),
-                id: "gp-gog",
-                subtitle: L10n.text("Native arm64 DRM-free GOG downloader — launches directly with zero GOG Galaxy."),
-                verbatimTitle: true,
-                value: gp.gogInstalled ? (gp.gogSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
-                actionTitle: gp.gogInstalled ? (gp.gogSignedIn ? "Sign Out" : "Sign In") : "Install"
-            ) {
-                if !gp.gogInstalled {
-                    installGOGTool()
-                } else if !gp.gogSignedIn {
-                    NSWorkspace.shared.open(GOGStorefront.loginURL)
-                    gp.authPrompt = .gog
-                } else {
-                    gp.gameport.gog.signOut()
-                    gp.refresh()
-                }
-            }
-
-            SettingsSubheading("GamePort Steam Bridge (Zero Windows Steam)")
-            SeleneValueRow(
-                "Clean-Room Mac Steam Bridge",
-                id: "gp-bridge",
-                subtitle: gp.bridgeStatus.readinessSummary,
-                value: gp.bridgeStatus.isReadyToLaunch
-                    ? L10n.text("Ready")
-                    : (gp.bridgeStatus.overlayInstalled ? L10n.text("Needs Mac Steam") : L10n.text("Not Built")),
-                actionTitle: gp.bridgeStatus.overlayInstalled && !gp.installedEngines.isEmpty ? "Self-Test" : "Refresh"
-            ) {
-                if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
-                    probeSteamBridge(engine: engine)
-                } else {
-                    gp.refresh()
-                }
-            }
-
-            SeleneValueRow(
-                "Stop All Windows Apps",
-                id: "gp-stop-all",
-                subtitle: "Quits Windows Steam, games and any Wine processes still running in the background, in every profile and CrossOver bottle.",
-                value: "",
-                actionTitle: "Stop All"
-            ) {
-                gp.stopAllWindowsApps()
-            }
-
-            SeleneValueRow(
-                L10n.format("In-App Steam Downloads (DepotDownloader %@)", [DepotDownloaderTool.version]),
-                id: "gp-steam-downloads",
-                subtitle: L10n.text("Downloads Windows Steam games inside Arcane Portal. Sign in once with the Steam Mobile App QR code — no password, no Windows Steam."),
-                verbatimTitle: true,
-                value: steamDownloadAccountSummary,
-                actionTitle: gp.gameport.steamQRDownloader.tool.rememberedAccounts().isEmpty ? "Refresh" : "Sign Out"
-            ) {
-                handleSteamDownloadsAction()
-            }
-
-            SettingsSubheading("Community Compatibility Sharing")
-            SeleneToggleRow(
-                "Share anonymous RAM-tier FPS results",
-                subtitle: "Sends anonymous chip, RAM tier, renderer, and FPS verdicts — never Steam ID, username, or paths.",
-                info: "Helps GamePort recommend the fastest renderer for M1–M5 Macs.",
-                isOn: Binding(
-                    get: { gp.telemetryEnabled },
-                    set: { setTelemetryEnabled($0) }
-                )
-            )
+            setupSection
+            storageSection
+            enginesSection
+            performanceToolsSection
+            externalLaunchersSection
+            storefrontsSection
+            bridgeAndDownloadsSection
+            telemetrySection
         }
         .onAppear {
             gp.refresh()
             publishActions()
         }
         .onChange(of: actionsSignature) { _, _ in publishActions() }
+    }
+
+    @ViewBuilder
+    private var setupSection: some View {
+        SeleneButtonRow(
+            "1-Click Guided Setup",
+            id: "gp-setup",
+            subtitle: gp.installedEngines.isEmpty || gp.steamBase == nil
+                ? L10n.text("Installs the default Windows engine and prepares the shared Steam base.")
+                : L10n.format("Ready · %lld engine(s) installed, Steam base ready.", [Int64(gp.installedEngines.count)]),
+            buttonTitle: gp.busy != nil ? "Working…" : "Run Setup"
+        ) {
+            runGuidedSetup()
+        }.disabled(gp.busy != nil)
+    }
+
+    @ViewBuilder
+    private var storageSection: some View {
+        SettingsSubheading("Storage & External APFS SSD")
+        SeleneValueRow(
+            "GamePort data folder",
+            id: "gp-storage-move",
+            subtitle: storageSubtitle,
+            value: gp.storageInfo.root.path,
+            actionTitle: "Move to Another Drive…"
+        ) {
+            gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
+        }.disabled(gp.busy != nil)
+
+        if gp.isMovingStorage {
+            SeleneButtonRow(
+                gp.storageMoveProgressTitle,
+                id: "gp-storage-move-progress",
+                subtitle: gp.storageMoveProgressSubtitle,
+                verbatimTitle: true,
+                buttonTitle: gp.storageMoveCancelRequested ? "Cancelling…" : "Cancel"
+            ) {
+                gp.cancelStorageMove()
+            }.disabled(gp.storageMoveCancelRequested)
+        }
+
+        if gp.storageInfo.isCustom && gp.storageOffline == nil {
+            SeleneButtonRow(
+                "Move Back to Internal SSD",
+                id: "gp-storage-move-internal",
+                subtitle: L10n.text("Moves your games, engines and Windows copies back to ~/Library/Application Support/GamePort."),
+                buttonTitle: "Move Back to Internal SSD"
+            ) {
+                gp.planMoveToInternalStorage(onError: settingsErrorHandler)
+            }.disabled(gp.busy != nil)
+        }
+
+        SeleneButtonRow(
+            "Use Another Folder…",
+            id: "gp-storage",
+            subtitle: L10n.text("Switches to another GamePort folder without moving anything."),
+            buttonTitle: "Use Another Folder…"
+        ) {
+            gp.chooseUseAnotherStorageFolder(onError: settingsErrorHandler)
+        }.disabled(gp.busy != nil)
+
+        if let offline = gp.storageOffline {
+            SeleneButtonRow(
+                "Drive not connected",
+                id: "gp-storage-offline",
+                subtitle: L10n.format("Your chosen folder %@ is on a drive that is not connected. GamePort uses the internal folder until you connect it, then switches back by itself.", [offline.path]),
+                buttonTitle: "Check Again"
+            ) {
+                gp.storageMayHaveChanged()
+            }.disabled(gp.busy != nil)
+        }
+
+        if gp.storageInfo.isCustom || gp.storageOffline != nil {
+            SeleneButtonRow(
+                "Use the internal SSD again",
+                id: "gp-storage-internal",
+                subtitle: L10n.text("GamePort goes back to ~/Library/Application Support/GamePort. Nothing is moved or deleted: games on the drive stay there and come back if you choose the drive again."),
+                buttonTitle: "Use Internal"
+            ) {
+                gp.useInternalStorageWithoutMoving(onError: settingsErrorHandler)
+            }.disabled(gp.busy != nil)
+        }
+    }
+
+    @ViewBuilder
+    private var enginesSection: some View {
+        SettingsSubheading("Windows Engines (SHA-256 Verified)")
+        ForEach(gp.engineCatalog) { entry in
+            engineRow(for: entry)
+        }
+
+        SeleneButtonRow(
+            "Import engine manifest…",
+            id: "gp-import-engine",
+            subtitle: L10n.text("Install a custom CrossOver, WineHQ, or ARM64/FEX JSON manifest."),
+            buttonTitle: "Import"
+        ) {
+            importEngineManifest()
+        }.disabled(gp.busy != nil)
+    }
+
+    private func engineRow(for entry: EngineCatalogEntry) -> some View {
+        let rowID = "gp-engine-\(entry.id)"
+        let rowFocused = focusedRowID == rowID
+        let status = [
+            entry.isInstalled ? L10n.text("Installed") : L10n.text("Available"),
+            entry.isDefault ? L10n.text("Default") : nil,
+            entry.manifest.arch.label,
+            "~\(entry.manifest.downloadSizeLabel)",
+        ].compactMap { $0 }.joined(separator: " · ")
+
+        let canInstall = entry.isBundled
+        let canSetDefault = entry.isInstalled && !entry.isDefault
+        let hasBoth = canInstall && canSetDefault
+
+        return SeleneRow(entry.manifest.displayName, id: rowID, subtitle: status, verbatimTitle: true) {
+            HStack(spacing: 10) {
+                if canInstall {
+                    let focused = hasBoth && gp.busy == nil && rowFocused && focusedButton == 0
+                    Button(entry.isInstalled ? L10n.text("Reinstall") : L10n.text("Install")) {
+                        installEngine(entry.manifest)
+                    }
+                    .buttonStyle(.plain)
+                    .seleneFont(15, .semibold)
+                    .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                            .opacity(focused ? 1 : 0)
+                    }
+                    .animation(SeleneTheme.focusIn, value: focused)
+                    .disabled(gp.busy != nil)
+                }
+                if canSetDefault {
+                    let focused = hasBoth && gp.busy == nil && rowFocused && focusedButton == 1
+                    Button(L10n.text("Set Default")) {
+                        setDefaultEngine(entry)
+                    }
+                    .buttonStyle(.plain)
+                    .seleneFont(15, .semibold)
+                    .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                            .opacity(focused ? 1 : 0)
+                    }
+                    .animation(SeleneTheme.focusIn, value: focused)
+                    .disabled(gp.busy != nil)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var performanceToolsSection: some View {
+        SettingsSubheading("Apple D3DMetal & Performance Tools")
+        SeleneToggleRow(
+            "Apple D3DMetal Licence (DirectX 12)",
+            subtitle: "Required to use Apple's Game Porting Toolkit D3DMetal renderer for DirectX 12 games.",
+            info: "D3DMetal belongs to Apple and allows non-commercial evaluation on Apple hardware.",
+            isOn: Binding(
+                get: { gp.gptkAccepted },
+                set: { setD3DMetalLicense(accepted: $0) }
+            )
+        )
+
+        SeleneButtonRow(
+            "x87sidecar (Rosetta x87 JIT · 182 KB, MIT)",
+            id: "gp-x87",
+            subtitle: gp.x87Installed
+                ? L10n.format("Installed (%@) — accelerates 32-bit/DX9 games under Rosetta.", [gp.x87Version ?? L10n.text("ready")])
+                : L10n.text("Not installed."),
+            buttonTitle: gp.x87Installed ? "Remove" : "Install"
+        ) {
+            if gp.x87Installed {
+                removeX87Sidecar()
+            } else {
+                installX87Sidecar()
+            }
+        }.disabled(gp.busy != nil)
+
+        SeleneButtonRow(
+            "AArchX (No-Rosetta Runner · 7.7 MB, LGPL-2.1)",
+            id: "gp-aarchx",
+            subtitle: gp.aarchxInstalled
+                ? L10n.format("Installed (%@) — experimental macOS 26+ runner.", [gp.aarchxVersion ?? L10n.text("ready")])
+                : L10n.text("Not installed."),
+            buttonTitle: gp.aarchxInstalled ? "Remove" : "Install"
+        ) {
+            if gp.aarchxInstalled {
+                removeAArchX()
+            } else {
+                installAArchX()
+            }
+        }.disabled(gp.busy != nil)
+    }
+
+    @ViewBuilder
+    private var externalLaunchersSection: some View {
+        SettingsSubheading("External Launchers Detected")
+        SeleneValueRow(
+            "Obelisk",
+            id: "gp-obelisk",
+            subtitle: "Optional Linux anti-cheat runner (Rocket League, Elden Ring online).",
+            value: gp.externalEnv.hasObelisk ? L10n.text("Installed") : L10n.text("Not installed"),
+            actionTitle: gp.externalEnv.hasObelisk ? "Open" : "Website"
+        ) {
+            openObelisk()
+        }
+
+        SeleneValueRow(
+            "Siliconium",
+            id: "gp-siliconium",
+            subtitle: "Optional dedicated classic Call of Duty / Plutonium / IW4X app.",
+            value: gp.externalEnv.hasSiliconium ? L10n.text("Installed") : L10n.text("Not installed"),
+            actionTitle: gp.externalEnv.hasSiliconium ? "Open" : "Website"
+        ) {
+            openSiliconium()
+        }
+
+        SeleneValueRow(
+            "CrossOver (0 MB System Engine)",
+            id: "gp-crossover",
+            subtitle: gp.crossOverInstallation != nil
+                ? L10n.format("Detected CrossOver %@ · %lld 1-click bottle game(s).", [gp.crossOverInstallation?.version ?? "", Int64(gp.crossOverGames.count)])
+                : L10n.text("Optional: if installed in /Applications, GamePort uses CrossOver directly with 0 MB engine download."),
+            value: gp.crossOverInstallation != nil
+                ? L10n.format("Connected (%lld)", [Int64(gp.crossOverGames.count)])
+                : L10n.text("Not installed"),
+            actionTitle: "Refresh"
+        ) {
+            gp.refresh()
+        }
+    }
+
+    @ViewBuilder
+    private var storefrontsSection: some View {
+        SettingsSubheading("Epic Games, GOG & Heroic (Zero Store Launcher)")
+        SeleneValueRow(
+            L10n.format("Epic Games (legendary %@)", [EpicStorefront.version]),
+            id: "gp-epic",
+            subtitle: gp.epicSignedIn
+                ? (gp.epicAccount.map { L10n.format("Connected as %@ · %lld Windows titles available.", [$0, Int64(gp.epicLibrary.count)]) }
+                   ?? L10n.format("Connected · %lld Windows titles available.", [Int64(gp.epicLibrary.count)]))
+                : L10n.text("Native arm64 downloader & launcher — runs straight on CrossOver.app or PowerKit with zero Epic Launcher in RAM."),
+            verbatimTitle: true,
+            value: gp.epicInstalled ? (gp.epicSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
+            actionTitle: gp.epicInstalled ? (gp.epicSignedIn ? "Sign Out" : "Sign In") : "Install"
+        ) {
+            if !gp.epicInstalled {
+                installEpicLegendary()
+            } else if !gp.epicSignedIn {
+                NSWorkspace.shared.open(EpicStorefront.loginURL)
+                gp.authPrompt = .epic
+            } else {
+                signOutEpic()
+            }
+        }
+
+        SeleneValueRow(
+            L10n.format("GOG (gogdl %@ · DRM-Free)", [GOGStorefront.version]),
+            id: "gp-gog",
+            subtitle: L10n.text("Native arm64 DRM-free GOG downloader — launches directly with zero GOG Galaxy."),
+            verbatimTitle: true,
+            value: gp.gogInstalled ? (gp.gogSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
+            actionTitle: gp.gogInstalled ? (gp.gogSignedIn ? "Sign Out" : "Sign In") : "Install"
+        ) {
+            if !gp.gogInstalled {
+                installGOGTool()
+            } else if !gp.gogSignedIn {
+                NSWorkspace.shared.open(GOGStorefront.loginURL)
+                gp.authPrompt = .gog
+            } else {
+                gp.gameport.gog.signOut()
+                gp.refresh()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var bridgeAndDownloadsSection: some View {
+        SettingsSubheading("GamePort Steam Bridge (Zero Windows Steam)")
+        SeleneValueRow(
+            "Clean-Room Mac Steam Bridge",
+            id: "gp-bridge",
+            subtitle: gp.bridgeStatus.readinessSummary,
+            value: gp.bridgeStatus.isReadyToLaunch
+                ? L10n.text("Ready")
+                : (gp.bridgeStatus.overlayInstalled ? L10n.text("Needs Mac Steam") : L10n.text("Not Built")),
+            actionTitle: gp.bridgeStatus.overlayInstalled && !gp.installedEngines.isEmpty ? "Self-Test" : "Refresh"
+        ) {
+            if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
+                probeSteamBridge(engine: engine)
+            } else {
+                gp.refresh()
+            }
+        }
+
+        SeleneValueRow(
+            "Stop All Windows Apps",
+            id: "gp-stop-all",
+            subtitle: "Quits Windows Steam, games and any Wine processes still running in the background, in every profile and CrossOver bottle.",
+            value: "",
+            actionTitle: "Stop All"
+        ) {
+            gp.stopAllWindowsApps()
+        }
+
+        SeleneValueRow(
+            L10n.format("In-App Steam Downloads (DepotDownloader %@)", [DepotDownloaderTool.version]),
+            id: "gp-steam-downloads",
+            subtitle: L10n.text("Downloads Windows Steam games inside Arcane Portal. Sign in once with the Steam Mobile App QR code — no password, no Windows Steam."),
+            verbatimTitle: true,
+            value: steamDownloadAccountSummary,
+            actionTitle: gp.gameport.steamQRDownloader.tool.rememberedAccounts().isEmpty ? "Refresh" : "Sign Out"
+        ) {
+            handleSteamDownloadsAction()
+        }
+    }
+
+    @ViewBuilder
+    private var telemetrySection: some View {
+        SettingsSubheading("Community Compatibility Sharing")
+        SeleneToggleRow(
+            "Share anonymous RAM-tier FPS results",
+            subtitle: "Sends anonymous chip, RAM tier, renderer, and FPS verdicts — never Steam ID, username, or paths.",
+            info: "Helps GamePort recommend the fastest renderer for M1–M5 Macs.",
+            isOn: Binding(
+                get: { gp.telemetryEnabled },
+                set: { setTelemetryEnabled($0) }
+            )
+        )
+    }
+
+    private func openObelisk() {
+        if let app = gp.externalEnv.obeliskApp {
+            NSWorkspace.shared.open(app)
+        } else if let url = URL(string: ExternalEnvironment.obeliskWebsite) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func openSiliconium() {
+        if let app = gp.externalEnv.siliconiumApp {
+            NSWorkspace.shared.open(app)
+        } else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func handleSteamDownloadsAction() {
+        if gp.gameport.steamQRDownloader.tool.rememberedAccounts().isEmpty {
+            gp.refresh()
+        } else {
+            gp.signOutSteamDownloads()
+        }
     }
 
     /// "Samsung T7 · APFS · 812 GB free", and why a drive that is not APFS works less well.
