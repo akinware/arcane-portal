@@ -104,14 +104,14 @@ final class AppViewModel: ObservableObject {
     @Published var gameForSettingsSheet: PortedGame? = nil
     /// The Steam game whose Options are open (`SteamOptionsView`); never open with `gameForSettingsSheet`.
     @Published var steamOptionsGame: CatalogGame? = nil
-    /// The Windows game whose Options overlay is open (`HubGameOptionsSheet`); never open with the two above.
-    @Published var hubOptionsGame: UnifiedHubGame? = nil
+    /// The Windows game whose Options are open (`WindowsOptionsView`); never open with the two above.
+    @Published var windowsOptionsGame: UnifiedHubGame? = nil
     /// The Windows game whose Change Artwork is open (from its Options overlay); never open with the three above.
     @Published var hubArtworkGame: UnifiedHubGame? = nil
     /// Any game's Options are open: the screens underneath stop reading input.
-    var isGameOptionsOpen: Bool { gameForSettingsSheet != nil || steamOptionsGame != nil || hubOptionsGame != nil || hubArtworkGame != nil }
+    var isGameOptionsOpen: Bool { gameForSettingsSheet != nil || steamOptionsGame != nil || windowsOptionsGame != nil || hubArtworkGame != nil }
     /// The game whose Options are open, for the panels' own key monitors.
-    var optionsGameID: UUID? { gameForSettingsSheet?.id ?? steamOptionsGame?.id ?? hubOptionsGame?.id ?? hubArtworkGame?.id }
+    var optionsGameID: UUID? { gameForSettingsSheet?.id ?? steamOptionsGame?.id ?? windowsOptionsGame?.id ?? hubArtworkGame?.id }
     /// Where the open Game options came from; decides its rows (Move is Spotlight-only).
     @Published var gameOptionsOrigin: GameOptionsOrigin = .collection
     /// Game options opens straight on its Mods panel (the Details page's Mods band).
@@ -349,6 +349,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func openURL(_ url: URL) {
+        guard BackgroundSourceID.isHTTPS(url) else { return }
         NSWorkspace.shared.open(url)
     }
 

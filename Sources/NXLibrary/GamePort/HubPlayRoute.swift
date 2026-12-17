@@ -306,11 +306,22 @@ extension GamePortConsoleModel {
     /// Does what the route says.
     func perform(_ route: HubPlayRoute, for game: UnifiedHubGame) {
         guard busy == nil else { return }
+        clearGameError(for: game)
         let title = game.title
         // The launch screen and the session card follow the game (`HubPlayWatch`). Posted before the route runs:
         // a route that hands over to another (an adopted bottle) posts again, and the later one is followed.
         if route.isPlayable {
             NotificationCenter.default.post(name: .nxHubPlayStarted, object: HubPlayStart(game: game, route: route))
+        }
+        let reportRouteError: @MainActor (String, String, Error) -> Void = { [weak self] errorTitle, fallback, error in
+            guard let self else { return }
+            let message = GamePortErrorPresentation.message(for: error, fallback: fallback)
+            self.setGameError(
+                for: game,
+                title: errorTitle,
+                message: message,
+                retry: { [weak self] in self?.perform(route, for: game) }
+            )
         }
         switch route {
         case .macSteam(let appID):
@@ -325,22 +336,47 @@ extension GamePortConsoleModel {
             if case .profile(let profile, let recipe?) = game.kind, profile.id == profileID {
                 launchGame(profile: profile, recipe: recipe)
             } else {
-                job("Starting \(title)") { k, p in _ = try k.play(profileID, progress: p); return "Launched \(title)" }
+                job(
+                    "Starting \(title)",
+                    onError: { error in
+                        reportRouteError("Could not start \(title)", "GamePort could not launch \(title). Try again.", error)
+                    }
+                ) { k, p in _ = try k.play(profileID, progress: p); return "Launched \(title)" }
             }
         case .battleNet(let profileID):
-            job("Opening \(title)") { k, p in _ = try k.openBattleNet(profileID, progress: p); return "Battle.net opened" }
+            job(
+                "Opening \(title)",
+                onError: { error in
+                    reportRouteError("Could not open Battle.net", "GamePort could not open Battle.net for \(title). Try again.", error)
+                }
+            ) { k, p in _ = try k.openBattleNet(profileID, progress: p); return "Battle.net opened" }
         case .download(let appID):
             startSteamDownload(appID: appID, title: title, origin: .spotlight, vacNote: isVACBlockedForBridge(game))
         case .installWindowsSteam(let profileID):
-            job("Installing Windows Steam for \(title)") { k, p in
+            job(
+                "Installing Windows Steam for \(title)",
+                onError: { error in
+                    reportRouteError("Could not install Windows Steam", "GamePort could not install Windows Steam for \(title). Check your internet connection and try again.", error)
+                }
+            ) { k, p in
                 try await k.steam(for: profileID).install(progress: p)
                 _ = try k.openSteam(profileID, progress: p)
                 return "Windows Steam is installed and open"
             }
         case .openWindowsSteam(let profileID):
-            job("Opening Windows Steam") { k, p in _ = try k.openSteam(profileID, progress: p); return "Windows Steam opened" }
+            job(
+                "Opening Windows Steam",
+                onError: { error in
+                    reportRouteError("Could not open Windows Steam", "GamePort could not open Windows Steam for \(title). Try again.", error)
+                }
+            ) { k, p in _ = try k.openSteam(profileID, progress: p); return "Windows Steam opened" }
         case .addToWindowsSteam(let profileID):
-            job("Adding \(title) to Windows Steam") { k, p in
+            job(
+                "Adding \(title) to Windows Steam",
+                onError: { error in
+                    reportRouteError("Could not add \(title) to Windows Steam", "GamePort could not register \(title) in Windows Steam's library. Try again.", error)
+                }
+            ) { k, p in
                 _ = try k.addDepotToWindowsSteam(profileID, progress: p)
                 return "\(title) is in Windows Steam's library"
             }
@@ -348,27 +384,38 @@ extension GamePortConsoleModel {
             let recipe: Recipe? = { if case .ownedSteam(_, let r) = game.kind { return r }; return nil }()
             let engineID = preferredWindowsEngineID()
             let renderer: Renderer = engineID == CrossOverInstallation.engineID ? .d3dmetal : .dxmt
-            job("Setting up \(title)") { k, p in
+            job(
+                "Setting up \(title)",
+                onError: { error in
+                    reportRouteError("Could not set up \(title)", "GamePort could not prepare a Windows profile for \(title). Check that a Windows engine is installed and try again.", error)
+                }
+            ) { k, p in
                 let recipeID = try recipe?.id ?? k.addCustomSteamGame(appID: appID, title: title, renderer: renderer).id
                 return "Ready: \(try k.createProfile(recipeID: recipeID, engineID: engineID, progress: p).id)"
             }
         case .crossOverBottle(let item):
-            launchCrossOverGame(item)
+            launchCrossOverGame(item, game: game)
         case .gamePortWine(let item):
             if let profile = gameport.bottleProfile(for: item) { playAdoptedBottle(profile, game: game); return }
-            job("Moving \(title) to GamePort's Wine", then: { [weak self] in
-                guard let self, let profile = self.gameport.bottleProfile(for: item) else { return }
-                self.playAdoptedBottle(profile, game: game)
-            }) { k, p in
+            job(
+                "Moving \(title) to GamePort's Wine",
+                then: { [weak self] in
+                    guard let self, let profile = self.gameport.bottleProfile(for: item) else { return }
+                    self.playAdoptedBottle(profile, game: game)
+                },
+                onError: { error in
+                    reportRouteError("Could not prepare \(title)", "GamePort could not clone this CrossOver bottle for GamePort's Wine. Try again.", error)
+                }
+            ) { k, p in
                 _ = try k.adoptCrossOverBottleGame(item, progress: p)
                 return "\(title) runs with GamePort's Wine now. Your CrossOver bottle is unchanged."
             }
         case .highball(let item):
-            launchHighballGame(item, title: title)
+            launchHighballGame(item, title: title, hubGame: game)
         case .storefront(let store):
-            launchStorefrontGame(store)
+            launchStorefrontGame(store, hubGame: game)
         case .epicDownload(let store):
-            downloadEpicGame(store)
+            downloadEpicGame(store, hubGame: game)
         case .storesSetup:
             break // Spotlight opens the Windows games screen for this one.
         case .obelisk(let app), .siliconium(let app):
@@ -395,7 +442,7 @@ extension GamePortConsoleModel {
         let renderer: Renderer = engineID == CrossOverInstallation.engineID ? .d3dmetal : .dxmt
         let kind = game.kind
         let title = game.title
-        launchViaBridge(title: title, executable: exe, allowVACOverride: allowVACOverride) { k, p in
+        launchViaBridge(title: title, executable: exe, allowVACOverride: allowVACOverride, game: game) { k, p in
             if case .profile(let existing, _) = kind { return existing.id }
             let recipeID: String
             if case .ownedSteam(_, let recipe?) = kind { recipeID = recipe.id }

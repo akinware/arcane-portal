@@ -11,30 +11,110 @@ struct GameLaunchStatusPanel: View {
     let profile: Profile
     let recipe: Recipe?
 
-    var body: some View {
+    private struct AnnouncementState: Equatable {
+        let key: String
+        let message: String
+        let priority: SeleneAnnouncer.Priority
+    }
+
+    private var announcementState: AnnouncementState? {
         switch gp.launchState {
         case .startingSteam(let id) where id == profile.id:
-            preparing(LaunchProgress(title: recipe?.title ?? profile.id, stage: .startingSteam, seconds: 0, secondsWithoutProgress: 0))
+            return AnnouncementState(
+                key: "launch.\(profile.id).stage",
+                message: SteamLaunchStage.startingSteam.title,
+                priority: .medium
+            )
         case .waitingForGame(let id, let title) where id == profile.id:
-            preparing(LaunchProgress(title: title, stage: .startingGame, seconds: 0, secondsWithoutProgress: 0))
+            return AnnouncementState(
+                key: "launch.\(profile.id).stage",
+                message: "\(SteamLaunchStage.startingGame.title): \(title)",
+                priority: .medium
+            )
         case .preparing(let id, let progress) where id == profile.id:
-            preparing(progress)
-        case .running(let id, let seconds, let fps) where id == profile.id:
-            running(seconds: seconds, fps: fps)
-        case .needsAttention(let id, let diagnosis) where id == profile.id:
-            attention(diagnosis)
-        case .closing(let id) where id == profile.id:
-            HStack(spacing: canvas.u(10)) {
-                ProgressView().controlSize(.small)
-                Text(L10n.text("Game closed — shutting down Windows Steam (finishing Steam Cloud sync)…"))
-                    .seleneFont(14, .medium)
-                    .foregroundColor(SeleneTheme.ink82)
+            let stepTitle = progress.bridgeStep ?? progress.stage.title
+            if progress.looksStuck {
+                return AnnouncementState(
+                    key: "launch.\(profile.id).stuck",
+                    message: "\(stepTitle). Steam window is hidden — open it to see what it is doing.",
+                    priority: .high
+                )
             }
-            .padding(.horizontal, canvas.u(16))
-            .padding(.vertical, canvas.u(10))
-            .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
+            if let waiting = progress.waitingForUser {
+                return AnnouncementState(
+                    key: "launch.\(profile.id).waiting",
+                    message: "\(stepTitle). \(waiting)",
+                    priority: .high
+                )
+            }
+            return AnnouncementState(
+                key: "launch.\(profile.id).stage",
+                message: stepTitle,
+                priority: .medium
+            )
+        case .running(let id, _, _) where id == profile.id:
+            return AnnouncementState(
+                key: "launch.\(profile.id).running",
+                message: "\(recipe?.title ?? profile.id): Running",
+                priority: .medium
+            )
+        case .needsAttention(let id, let diagnosis) where id == profile.id:
+            return AnnouncementState(
+                key: "launch.\(profile.id).attention",
+                message: "\(diagnosis.headline). \(diagnosis.explanation)",
+                priority: .high
+            )
+        case .closing(let id) where id == profile.id:
+            return AnnouncementState(
+                key: "launch.\(profile.id).closing",
+                message: "Game closed — shutting down Windows Steam",
+                priority: .medium
+            )
         default:
-            EmptyView()
+            return nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            switch gp.launchState {
+            case .startingSteam(let id) where id == profile.id:
+                preparing(LaunchProgress(title: recipe?.title ?? profile.id, stage: .startingSteam, seconds: 0, secondsWithoutProgress: 0))
+            case .waitingForGame(let id, let title) where id == profile.id:
+                preparing(LaunchProgress(title: title, stage: .startingGame, seconds: 0, secondsWithoutProgress: 0))
+            case .preparing(let id, let progress) where id == profile.id:
+                preparing(progress)
+            case .running(let id, let seconds, let fps) where id == profile.id:
+                running(seconds: seconds, fps: fps)
+            case .needsAttention(let id, let diagnosis) where id == profile.id:
+                attention(diagnosis)
+            case .closing(let id) where id == profile.id:
+                HStack(spacing: canvas.u(10)) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.text("Game closed — shutting down Windows Steam (finishing Steam Cloud sync)…"))
+                        .seleneFont(14, .medium)
+                        .foregroundColor(SeleneTheme.ink82)
+                }
+                .padding(.horizontal, canvas.u(16))
+                .padding(.vertical, canvas.u(10))
+                .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
+            default:
+                EmptyView()
+            }
+        }
+        .onAppear { announceLaunchState() }
+        .onChange(of: announcementState) { _, _ in announceLaunchState() }
+        .onDisappear { resetLaunchAnnouncements() }
+    }
+
+    private func announceLaunchState() {
+        guard let state = announcementState else { return }
+        SeleneAnnouncer.shared.announce(state.message, priority: state.priority, key: state.key)
+    }
+
+    private func resetLaunchAnnouncements() {
+        for suffix in ["stage", "stuck", "waiting", "running", "attention", "closing"] {
+            SeleneAnnouncer.shared.reset(key: "launch.\(profile.id).\(suffix)")
         }
     }
 

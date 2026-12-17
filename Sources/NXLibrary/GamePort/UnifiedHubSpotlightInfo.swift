@@ -59,7 +59,12 @@ struct UnifiedHubSpotlightInfo: View {
             .opacity(restShown ? 1 : 0)
         }
         .frame(width: canvas.u(900), alignment: .leading)
-        .onAppear { reveal() }
+        .onAppear {
+            reveal()
+            announceActivity()
+        }
+        .onChange(of: activityAnnouncement) { _, _ in announceActivity() }
+        .onDisappear { resetActivityAnnouncements() }
         .task(id: "\(game.id)|\(game.preferredLogoURL?.absoluteString ?? "")") { await loadLogo() }
     }
 
@@ -137,7 +142,52 @@ struct UnifiedHubSpotlightInfo: View {
 
     private var engineName: String { gp.engineName(for: game) }
 
-    /// Launch progress, a running job, or the last message.
+    private struct ActivityAnnouncement: Equatable {
+        let key: String
+        let message: String
+        let priority: SeleneAnnouncer.Priority
+    }
+
+    private var activityAnnouncement: ActivityAnnouncement? {
+        if let profile, gp.launchState.profileID == profile.id {
+            return nil
+        }
+        if let start = macSteamStart {
+            return ActivityAnnouncement(
+                key: "spotlight.\(game.id).macSteam",
+                message: start.running ? "Running · started by Mac Steam" : "Waiting for Mac Steam to start it",
+                priority: .medium
+            )
+        }
+        if let busy = gp.busy {
+            return ActivityAnnouncement(
+                key: "spotlight.busy",
+                message: busy,
+                priority: .medium
+            )
+        }
+        if let gameError = gp.gameError(for: game) {
+            return ActivityAnnouncement(
+                key: "spotlight.error",
+                message: "\(gameError.title). \(gameError.message)",
+                priority: .high
+            )
+        }
+        return nil
+    }
+
+    private func announceActivity() {
+        guard let state = activityAnnouncement else { return }
+        SeleneAnnouncer.shared.announce(state.message, priority: state.priority, key: state.key)
+    }
+
+    private func resetActivityAnnouncements() {
+        SeleneAnnouncer.shared.reset(key: "spotlight.\(game.id).macSteam")
+        SeleneAnnouncer.shared.reset(key: "spotlight.busy")
+        SeleneAnnouncer.shared.reset(key: "spotlight.error")
+    }
+
+    /// Launch progress, a running job, or a scoped error for this game.
     @ViewBuilder
     private var activity: some View {
         if let profile, gp.launchState.profileID == profile.id {
@@ -152,16 +202,58 @@ struct UnifiedHubSpotlightInfo: View {
             HStack(spacing: canvas.u(10)) {
                 ProgressView().controlSize(.small)
                 Text(busy).seleneFont(15, .medium).foregroundColor(SeleneTheme.ink90)
-                if let last = gp.statusLog.last {
+                if let last = gp.statusLog.last, !last.hasPrefix("✗") {
                     Text("· \(last)").seleneFont(14).foregroundColor(SeleneTheme.ink60).lineLimit(1)
                 }
             }
-        } else if let last = gp.statusLog.last, last.hasPrefix("✗") {
-            Label { Text(last.dropFirst(2)) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                .seleneFont(14, .medium)
-                .foregroundColor(SeleneTheme.untested)
-                .lineLimit(2)
+        } else if let gameError = gp.gameError(for: game) {
+            scopedErrorBanner(gameError)
         }
+    }
+
+    private func scopedErrorBanner(_ error: GamePortGameError) -> some View {
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
+            Label(error.title, systemImage: "exclamationmark.triangle.fill")
+                .seleneFont(16, .semibold)
+                .foregroundColor(SeleneTheme.untested)
+            Text(error.message)
+                .seleneFont(13)
+                .foregroundColor(SeleneTheme.ink82)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: canvas.u(10)) {
+                if let retry = error.retry {
+                    spotlightErrorButton(error.retryTitle, icon: "arrow.clockwise", prominent: true) {
+                        gp.clearGameError(for: game)
+                        retry()
+                    }
+                }
+                spotlightErrorButton(L10n.text("Dismiss"), icon: "xmark", prominent: false) {
+                    gp.clearGameError(for: game)
+                }
+            }
+        }
+        .padding(canvas.u(16))
+        .frame(maxWidth: canvas.u(620), alignment: .leading)
+        .background(SeleneTheme.untested.opacity(0.14), in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
+                .strokeBorder(SeleneTheme.untested.opacity(0.35))
+        )
+    }
+
+    private func spotlightErrorButton(_ title: String, icon: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: canvas.u(6)) {
+                Image(systemName: icon).seleneFont(12, .semibold)
+                Text(title).seleneFont(13, .semibold)
+            }
+            .foregroundColor(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)
+            .padding(.horizontal, canvas.u(14))
+            .padding(.vertical, canvas.u(7))
+            .background(Capsule().fill(prominent ? SeleneTheme.focus : SeleneTheme.glassLight))
+            .overlay(Capsule().strokeBorder(SeleneTheme.ink15))
+        }
+        .buttonStyle(.plain)
     }
 
     private var recipeOfProfile: Recipe? {

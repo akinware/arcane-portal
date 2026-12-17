@@ -487,4 +487,270 @@ final class NintendoStoreMetadataTests: XCTestCase {
         } catch {}
         XCTAssertFalse(client2.requested.contains { $0.contains("api.nlib.cc") })
     }
+
+    // MARK: - Store URL validation, bounded client, and openURL guard
+
+    private func stubbedSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StoreClientStub.self]
+        return URLSession(configuration: config)
+    }
+
+    func testValidatedStoreURLAcceptsNintendoPathsAndHTTPS() {
+        XCTAssertEqual(
+            NintendoStoreMetadata.validatedStoreURL(from: "/games/detail/zelda-switch/")?.absoluteString,
+            "https://www.nintendo.com/games/detail/zelda-switch/"
+        )
+        XCTAssertEqual(
+            NintendoStoreMetadata.validatedStoreURL(from: "/us/store/products/super-mario-bros-wonder-switch/")?.absoluteString,
+            "https://www.nintendo.com/us/store/products/super-mario-bros-wonder-switch/"
+        )
+        XCTAssertEqual(
+            NintendoStoreMetadata.validatedStoreURL(from: "https://www.nintendo.com/us/store/products/wonder/")?.absoluteString,
+            "https://www.nintendo.com/us/store/products/wonder/"
+        )
+        XCTAssertNotNil(
+            NintendoStoreMetadata.validatedStoreURL(from: "https://www.nintendo.com:443/us/store/products/wonder/")
+        )
+    }
+
+    func testValidatedStoreURLRejectsUntrustedURLs() {
+        let rejected = [
+            "http://www.nintendo.com/us/store/products/wonder/",
+            "https://evil.example/us/store/products/wonder/",
+            "https://nintendo.com/us/store/products/wonder/",
+            "https://www.nintendo.com:8443/us/store/products/wonder/",
+            "https://www.nintendo.com@evil.example/us/store/products/wonder/",
+            "https://user@www.nintendo.com/us/store/products/wonder/",
+            "https://user:pass@www.nintendo.com/us/store/products/wonder/",
+            "@evil.example/us/store/products/wonder/",
+            "//evil.example/us/store/products/wonder/",
+            "httpcustom://www.nintendo.com/us/store/products/wonder/",
+            "file:///System/Applications/Calculator.app",
+            "javascript:alert(1)",
+            "",
+        ]
+        for raw in rejected {
+            XCTAssertNil(NintendoStoreMetadata.validatedStoreURL(from: raw), "Expected rejection for \(raw)")
+        }
+    }
+
+    func testFetchStoreRejectsMaliciousNewHitURLsWithoutFetching() async throws {
+        let maliciousURLs = [
+            "http://www.nintendo.com/us/store/products/bad/",
+            "https://evil.example/us/store/products/bad/",
+            "https://www.nintendo.com@evil.example/bad/",
+            "@evil.example/bad/",
+            "//evil.example/bad/",
+            "httpcustom://www.nintendo.com/bad/",
+        ]
+        for bad in maliciousURLs {
+            let client = FakeClient()
+            client.responses["ncom_game_en_us/query"] = Data(#"{"hits":[]}"#.utf8)
+            client.responses["store_all_products_en_us/query"] = Data("""
+            {"hits":[{"title":"Wonder","nsuid":"70010000068688",
+              "platform":"Nintendo Switch","topLevelCategory":"Games",
+              "url":"\(bad)"}]}
+            """.utf8)
+            let service = NintendoStoreMetadataService(client: client, cacheDirectory: cacheDirectory())
+            do {
+                _ = try await service.metadata(for: game(name: "Wonder", titleId: "0100000000000000"))
+                XCTFail("Expected notFound for malicious URL \(bad)")
+            } catch let error as NintendoStoreError {
+                XCTAssertEqual(error, .notFound)
+            }
+            XCTAssertFalse(client.requested.contains { $0.contains("evil.example") || $0.contains("/bad/") },
+                           "Must not fetch untrusted URL \(bad)")
+        }
+    }
+
+    func testLegacyHitWithMaliciousURLFallsBackToNintendoHome() async throws {
+        let maliciousURLs = [
+            "http://www.nintendo.com/games/detail/bad/",
+            "https://evil.example/phish",
+            "https://www.nintendo.com@evil.example/phish",
+            "@evil.example/phish",
+            "//evil.example/phish",
+            "httpcustom://evil.example/phish",
+            "file:///System/Applications/Calculator.app",
+        ]
+        for bad in maliciousURLs {
+            let client = FakeClient()
+            client.responses["ncom_game_en_us/query"] = Data("""
+            {"hits":[{"title":"Zelda","nsuid":"1","platform":"Nintendo Switch",
+              "description":"English description.","url":"\(bad)"}]}
+            """.utf8)
+            let service = NintendoStoreMetadataService(client: client, cacheDirectory: cacheDirectory())
+            let meta = try await service.metadata(for: game(name: "Zelda", titleId: "0100000000010000"))
+            XCTAssertEqual(meta.storeURL, NintendoStoreMetadata.defaultStoreURL,
+                           "Expected fallback to defaultStoreURL for \(bad)")
+        }
+    }
+
+    func testDecodedCacheSanitizesInvalidStoreURL() throws {
+        let badURLs = [
+            "file:///System/Applications/Calculator.app",
+            "https://evil.example/phish",
+            "http://www.nintendo.com/games/detail/zelda/",
+            "https://www.nintendo.com@evil.example/games/detail/zelda/",
+            "httpcustom://www.nintendo.com/games/detail/zelda/",
+        ]
+        for bad in badURLs {
+            let json = Data("""
+            {"titleId":"A","name":"N","description":"D","developers":[],"publishers":[],"genres":[],
+             "storeURL":"\(bad)","fetchedAt":0}
+            """.utf8)
+            let meta = try JSONDecoder().decode(NintendoStoreMetadata.self, from: json)
+            XCTAssertEqual(meta.storeURL, NintendoStoreMetadata.defaultStoreURL,
+                           "Expected cached storeURL \(bad) to sanitize to defaultStoreURL")
+        }
+
+        let validJSON = Data("""
+        {"titleId":"A","name":"N","description":"D","developers":[],"publishers":[],"genres":[],
+         "storeURL":"https://www.nintendo.com/us/store/products/wonder/","fetchedAt":0}
+        """.utf8)
+        let validMeta = try JSONDecoder().decode(NintendoStoreMetadata.self, from: validJSON)
+        XCTAssertEqual(validMeta.storeURL.absoluteString, "https://www.nintendo.com/us/store/products/wonder/")
+    }
+
+    func testURLSessionClientRejectsDisallowedHostsAndSchemes() async throws {
+        StoreClientStub.reset()
+        StoreClientStub.body = Data("ok".utf8)
+        let client = URLSessionNintendoStoreClient(session: stubbedSession(), limit: 1024)
+
+        let disallowed = [
+            "http://www.nintendo.com/us/store/products/wonder/",
+            "https://evil.example/us/store/products/wonder/",
+            "https://www.nintendo.com@evil.example/us/store/products/wonder/",
+            "https://www.nintendo.com:8443/us/store/products/wonder/",
+            "httpcustom://www.nintendo.com/us/store/products/wonder/",
+        ]
+        for raw in disallowed {
+            let url = try XCTUnwrap(URL(string: raw))
+            do {
+                _ = try await client.data(for: URLRequest(url: url))
+                XCTFail("Expected URLError(.badURL) for \(raw)")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .badURL, "Unexpected error for \(raw): \(error)")
+            }
+        }
+        XCTAssertTrue(StoreClientStub.snapshotRequested().isEmpty, "Disallowed URLs must not reach the network")
+
+        let allowed = [
+            "https://www.nintendo.com/us/store/products/wonder/",
+            "https://U3B6GR4UA3-dsn.algolia.net/1/indexes/ncom_game_en_us/query",
+            "https://api.nlib.cc/nx/01007EF00011E000",
+        ]
+        for raw in allowed {
+            let url = try XCTUnwrap(URL(string: raw))
+            let (data, response) = try await client.data(for: URLRequest(url: url))
+            XCTAssertEqual(response.statusCode, 200)
+            XCTAssertEqual(data, Data("ok".utf8))
+        }
+    }
+
+    func testURLSessionClientRejectsOversizedResponse() async throws {
+        StoreClientStub.reset()
+        StoreClientStub.body = Data(repeating: 0x41, count: 64)
+        let client = URLSessionNintendoStoreClient(session: stubbedSession(), limit: 32)
+        let url = URL(string: "https://www.nintendo.com/us/store/products/wonder/")!
+        do {
+            _ = try await client.data(for: URLRequest(url: url))
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum)")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+    }
+
+    func testURLSessionClientBlocksRedirects() async throws {
+        StoreClientStub.reset()
+        let original = URL(string: "https://www.nintendo.com/us/store/products/wonder/")!
+        StoreClientStub.redirect = URL(string: "https://evil.example/redirected")!
+        let client = URLSessionNintendoStoreClient(session: stubbedSession(), limit: 1024)
+        let (_, response) = try await client.data(for: URLRequest(url: original))
+        XCTAssertEqual(response.statusCode, 302)
+        XCTAssertEqual(response.url, original)
+        XCTAssertFalse(StoreClientStub.snapshotRequested().contains { $0.contains("evil.example") },
+                       "Redirect target must never be requested")
+    }
+
+    func testOpenURLValidatorRejectsNonHTTPSSchemes() throws {
+        let disallowed = [
+            "http://www.nintendo.com/us/store/products/wonder/",
+            "file:///System/Applications/Calculator.app",
+            "javascript:alert(1)",
+            "httpcustom://www.nintendo.com/us/store/products/wonder/",
+            "mailto:player@example.com",
+            "https:///missing-host",
+        ]
+        for raw in disallowed {
+            let url = try XCTUnwrap(URL(string: raw))
+            XCTAssertFalse(BackgroundSourceID.isHTTPS(url), "Expected openURL guard to reject \(raw)")
+        }
+
+        let allowed = [
+            "https://www.nintendo.com/us/store/products/wonder/",
+            "https://store.steampowered.com/app/620/",
+            "https://howlongtobeat.com/game/123",
+            "https://gamebanana.com/mods/123",
+            "HTTPS://www.nintendo.com/",
+        ]
+        for raw in allowed {
+            let url = try XCTUnwrap(URL(string: raw))
+            XCTAssertTrue(BackgroundSourceID.isHTTPS(url), "Expected openURL guard to allow \(raw)")
+        }
+    }
+}
+
+private final class StoreClientStub: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) static var body = Data()
+    nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) private static var requested: [String] = []
+
+    static func reset() {
+        lock.lock()
+        body = Data()
+        redirect = nil
+        requested = []
+        lock.unlock()
+    }
+
+    static func snapshotRequested() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requested
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let url = request.url!
+        Self.lock.lock()
+        Self.requested.append(url.absoluteString)
+        let redirectTarget = Self.redirect
+        let payload = Self.body
+        Self.lock.unlock()
+
+        if let target = redirectTarget, url != target {
+            let response = HTTPURLResponse(
+                url: url, statusCode: 302, httpVersion: nil,
+                headerFields: ["Location": target.absoluteString]
+            )!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !payload.isEmpty {
+            client?.urlProtocol(self, didLoad: payload)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

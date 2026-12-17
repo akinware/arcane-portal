@@ -38,7 +38,7 @@ extension CollectionView {
         case .contextAction:
             if let hubGame = selectedHubGame {
                 SoundEffectService.shared.play(.click)
-                hub.hubOptionsGameID = hubGame.id
+                viewModel.openWindowsOptions(hubGame, from: .collection)
                 return
             }
             if let steam = selectedCatalogGame, steam.integration == .steam {

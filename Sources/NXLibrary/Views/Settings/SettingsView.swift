@@ -40,7 +40,8 @@ struct SettingsView: View {
     /// A palette change redraws the whole screen; selection and focus live here and survive it.
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject private var igdb = IGDBSettings.shared
-    @ObservedObject private var gamePort = GamePortConsoleModel.shared
+    @ObservedObject private var gp = GamePortConsoleModel.shared
+    @State private var storageMoveFocus: SeleneConfirmButton = .cancel
     @Environment(\.nxAppLocale) private var localization
 
     init(initialSection: SettingsSection,
@@ -92,7 +93,7 @@ struct SettingsView: View {
         .onDisappear(perform: removeKeyMonitor)
         .onDisappear {
             igdb.isEditing = false
-            gamePort.authPrompt = nil
+            gp.authPrompt = nil
         }
         .onChange(of: section) {
             rowActions = []
@@ -120,25 +121,44 @@ struct SettingsView: View {
             }
         }
         .overlay {
-            if let pending = gamePort.pendingStorageMove {
-                GamePortStorageMoveDialog(
-                    pending: pending,
-                    gamepad: .nxSettingsGamepadAction,
-                    onCancel: { gamePort.cancelPendingStorageMove() },
-                    onConfirm: { gamePort.confirmStorageMove() }
-                )
+            if let pending = gp.pendingStorageMove {
+                StorageMoveConfirmOverlay(gp: gp, pending: pending, focus: $storageMoveFocus,
+                                          onError: storageMoveErrorHandler)
+                    .transition(.opacity)
             }
         }
+        .onChange(of: gp.pendingStorageMove != nil) { _, open in
+            if open { storageMoveFocus = .cancel }
+        }
         .overlay {
-            if let kind = gamePort.authPrompt {
+            if let kind = gp.authPrompt {
                 GamePortStoreAuthDialog(
                     kind: kind,
                     gamepad: .nxSettingsGamepadAction,
-                    onCancel: { gamePort.authPrompt = nil },
+                    onCancel: { gp.authPrompt = nil },
                     onConnect: { code in
-                        gamePort.authPrompt = nil
-                        if kind == .epic { gamePort.signInEpic(code: code) }
-                        else { gamePort.signInGOG(code: code) }
+                        gp.authPrompt = nil
+                        if kind == .epic {
+                            gp.signInEpic(code: code) { error in
+                                let title = "Could not sign in to Epic Games"
+                                let message = GamePortErrorPresentation.message(
+                                    for: error,
+                                    fallback: "Epic Games did not accept that authorization code. Copy a fresh code from your browser and try again."
+                                )
+                                gp.say("✗ \(title): \(message)")
+                                viewModel.showSettingsNotice(title: title, message: message, retry: { gp.authPrompt = .epic })
+                            }
+                        } else {
+                            gp.signInGOG(code: code) { error in
+                                let title = "Could not sign in to GOG"
+                                let message = GamePortErrorPresentation.message(
+                                    for: error,
+                                    fallback: "GOG did not accept that authorization code. Copy a fresh code from your browser and try again."
+                                )
+                                gp.say("✗ \(title): \(message)")
+                                viewModel.showSettingsNotice(title: title, message: message, retry: { gp.authPrompt = .gog })
+                            }
+                        }
                     }
                 )
             }
@@ -341,7 +361,7 @@ struct SettingsView: View {
                   !router.isMenuPresented,
                   !viewModel.showSetupCheck,
                   !showingControls, localePicker == nil, !viewModel.isEditingSteamGridDBKey, !igdb.isEditing,
-                  gamePort.pendingStorageMove == nil, gamePort.authPrompt == nil,
+                  gp.authPrompt == nil,
                   viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
                   viewModel.gameWithInstallFailure == nil,
                   let window = event.window,
@@ -393,9 +413,12 @@ struct SettingsView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        // The key dialog and GamePort overlays take the controller while open.
-        if viewModel.isEditingSteamGridDBKey || igdb.isEditing
-            || gamePort.pendingStorageMove != nil || gamePort.authPrompt != nil { return }
+        // The key dialog and OAuth overlay take the controller while open.
+        if viewModel.isEditingSteamGridDBKey || igdb.isEditing || gp.authPrompt != nil { return }
+        if gp.pendingStorageMove != nil {
+            handleStorageMoveConfirm(action)
+            return
+        }
         if localePicker != nil {
             NotificationCenter.default.post(name: .nxLocalePickerGamepadAction, object: action)
             return
@@ -412,9 +435,13 @@ struct SettingsView: View {
         case .confirm:
             if focusArea == .sidebar {
                 enterSection()
-            } else if let row = focusedRow, row.isEnabled {
-                SoundEffectService.shared.play(.click)
-                row.press(button: rowButton)
+            } else if let row = focusedRow {
+                if row.isEnabled {
+                    SoundEffectService.shared.play(.click)
+                    row.press(button: rowButton)
+                } else {
+                    SoundEffectService.shared.play(.error)
+                }
             }
         case .cancel:
             handleBack()
@@ -422,6 +449,37 @@ struct SettingsView: View {
             resetSection()
         case .menu:
             router.isMenuPresented = true
+        default:
+            break
+        }
+    }
+
+    /// Storage-move failures land in the Settings notice, like the other GamePort Settings errors.
+    private var storageMoveErrorHandler: GamePortSettingsErrorHandler {
+        { [viewModel] title, message, retry in
+            viewModel.showSettingsNotice(title: title, message: message, retry: retry)
+        }
+    }
+
+    private func handleStorageMoveConfirm(_ action: GamepadAction) {
+        switch action {
+        case .navigateLeft, .navigateRight:
+            let next: SeleneConfirmButton = action == .navigateLeft ? .cancel : .confirm
+            if storageMoveFocus != next {
+                storageMoveFocus = next
+                SoundEffectService.shared.play(.focus)
+            }
+        case .confirm:
+            if storageMoveFocus == .confirm {
+                SoundEffectService.shared.play(.click)
+                gp.confirmStorageMove(onError: storageMoveErrorHandler)
+            } else {
+                SoundEffectService.shared.play(.focus)
+                gp.cancelPendingStorageMove()
+            }
+        case .cancel:
+            SoundEffectService.shared.play(.focus)
+            gp.cancelPendingStorageMove()
         default:
             break
         }

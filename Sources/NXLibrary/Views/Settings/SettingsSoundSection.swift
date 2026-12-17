@@ -6,6 +6,7 @@ struct SettingsSoundSection: View {
     @ObservedObject var settings: AppSettingsStore
     let onActions: ([SettingsRowAction]) -> Void
     @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.nxAppLocale) private var localization
     @State private var importNote: String?
 
     private func stepVolume(_ step: Int) {
@@ -20,10 +21,13 @@ struct SettingsSoundSection: View {
                             isOn: $settings.settings.interfaceSounds)
 
             SeleneRow("Sound volume", subtitle: "How loud the interface sounds are.") {
+                let volumePercent = "\(Int((settings.settings.soundVolume * 100).rounded()))%"
                 HStack(spacing: canvas.u(12)) {
                     Slider(value: $settings.settings.soundVolume, in: 0...1, step: 0.05)
                         .frame(width: canvas.u(220))
-                    SeleneValueChip(text: "\(Int((settings.settings.soundVolume * 100).rounded()))%")
+                        .accessibilityLabel(L10n.text("Sound volume", context: localization))
+                        .accessibilityValue(volumePercent)
+                    SeleneValueChip(text: volumePercent)
                 }
             }
 

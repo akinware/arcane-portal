@@ -1,6 +1,10 @@
 import AppKit
 import Foundation
 import GamePortKit
+import NXLibraryCore
+
+/// Callback used by Settings-originated GamePort operations to surface errors through `AppViewModel.showSettingsNotice`.
+typealias GamePortSettingsErrorHandler = @MainActor (_ title: String, _ message: String, _ retry: (() -> Void)?) -> Void
 
 /// Confirmation payload for moving GamePort's data folder to another drive or back to the internal SSD.
 struct PendingStorageMove: Identifiable, Equatable {
@@ -55,31 +59,39 @@ extension GamePortConsoleModel {
     }
 
     /// Verifies that no game is launching/running, no Steam download is active, and no other job or move is running.
-    /// Logs a clear status message with `say(_:)` and returns `false` when a move cannot start.
+    /// Logs a clear status message with `say(_:)` and surfaces a Settings notice when `onError` is provided.
     @discardableResult
-    func canStartStorageMove() -> Bool {
+    func canStartStorageMove(onError: GamePortSettingsErrorHandler? = nil) -> Bool {
         if isMovingStorage {
-            say("✗ Already moving your GamePort folder. Wait for it to finish or cancel it first.")
+            let message = "GamePort is already moving your data folder. Wait for it to finish or cancel it first."
+            say("✗ \(message)")
+            onError?("Storage move already in progress", message, nil)
             return false
         }
         if isGameActiveForStorageMove {
-            say("✗ Cannot move your GamePort folder while a game is launching or running. Quit the game first.")
+            let message = "Close any launching or running Windows game before changing your GamePort folder."
+            say("✗ \(message)")
+            onError?("Cannot change GamePort folder", message, nil)
             return false
         }
         if let download = steamDownload, download.isActive {
-            say("✗ Cannot move your GamePort folder while downloading \(download.title). Wait for the download to finish or cancel it first.")
+            let message = "Wait for \(download.title) to finish downloading or cancel the download before changing your GamePort folder."
+            say("✗ \(message)")
+            onError?("Cannot change GamePort folder", message, nil)
             return false
         }
         if let busy {
-            say("✗ Cannot move your GamePort folder while \(busy) is running.")
+            let message = "Wait for \(busy) to finish before changing your GamePort folder."
+            say("✗ \(message)")
+            onError?("GamePort is busy", message, nil)
             return false
         }
         return true
     }
 
     /// Opens a folder picker and plans a move of the GamePort data folder to the chosen drive/folder.
-    func chooseStorageMoveDestination() {
-        guard canStartStorageMove() else { return }
+    func chooseStorageMoveDestination(onError: GamePortSettingsErrorHandler? = nil) {
+        guard canStartStorageMove(onError: onError) else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -87,17 +99,17 @@ extension GamePortConsoleModel {
         panel.prompt = "Choose"
         panel.message = "Choose a folder on an APFS drive (e.g. External SSD) to move your GamePort games, engines and Windows copies into."
         guard panel.runModal() == .OK, let chosen = panel.url else { return }
-        planStorageMove(to: chosen)
+        planStorageMove(to: chosen, onError: onError)
     }
 
     /// Plans a move of the GamePort data folder back to the internal SSD (`StoragePreference.anchorDirectory`).
-    func planMoveToInternalStorage() {
-        planStorageMove(to: StoragePreference.anchorDirectory)
+    func planMoveToInternalStorage(onError: GamePortSettingsErrorHandler? = nil) {
+        planStorageMove(to: StoragePreference.anchorDirectory, onError: onError)
     }
 
-    /// Calls `StorageMove.plan(to:)` and presents the confirmation sheet, or logs the error with `say`.
-    func planStorageMove(to destination: URL) {
-        guard canStartStorageMove() else { return }
+    /// Calls `StorageMove.plan(to:)` and presents the confirmation sheet, or reports the failure via `onError`.
+    func planStorageMove(to destination: URL, onError: GamePortSettingsErrorHandler? = nil) {
+        guard canStartStorageMove(onError: onError) else { return }
         do {
             let plan = try StorageMove.plan(to: destination)
             let warning = plan.destinationIsAPFS
@@ -106,6 +118,15 @@ extension GamePortConsoleModel {
             pendingStorageMove = PendingStorageMove(plan: plan, nonAPFSWarning: warning)
         } catch {
             say("✗ \(error)")
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "GamePort could not prepare to move your files to the chosen folder. Check the drive and available space, then try again."
+            )
+            onError?(
+                "Could not plan storage move",
+                message,
+                { [weak self] in self?.planStorageMove(to: destination, onError: onError) }
+            )
         }
     }
 
@@ -115,19 +136,21 @@ extension GamePortConsoleModel {
     }
 
     /// Runs `StorageMove.perform` on a background task with live progress and cancellation support.
-    func confirmStorageMove() {
+    func confirmStorageMove(onError: GamePortSettingsErrorHandler? = nil) {
         guard let pending = pendingStorageMove else { return }
         pendingStorageMove = nil
-        guard canStartStorageMove() else { return }
+        guard canStartStorageMove(onError: onError) else { return }
 
         let plan = pending.plan
+        let destination = plan.destination
         let cancelBox = StorageMoveCancellationBox()
         storageMoveCancellation = cancelBox
+        storageMoveErrorHandler = onError
         storageMoveCancelRequested = false
         storageMoveProgress = nil
         isMovingStorage = true
         busy = "Moving games (0%)"
-        say("▶ Moving games to \(plan.destination.path)")
+        say("▶ Moving games to \(destination.path)")
 
         Task.detached(priority: .userInitiated) {
             do {
@@ -147,12 +170,12 @@ extension GamePortConsoleModel {
                     }
                 )
                 await MainActor.run {
-                    self.finishStorageMove(movedTo: info.root, error: nil, wasCancelled: false)
+                    self.finishStorageMove(movedTo: info.root, error: nil, wasCancelled: false, plannedDestination: destination)
                 }
             } catch {
                 let cancelled = cancelBox.isCancelled
                 await MainActor.run {
-                    self.finishStorageMove(movedTo: nil, error: error, wasCancelled: cancelled)
+                    self.finishStorageMove(movedTo: nil, error: error, wasCancelled: cancelled, plannedDestination: destination)
                 }
             }
         }
@@ -165,45 +188,89 @@ extension GamePortConsoleModel {
         storageMoveCancellation?.cancel()
     }
 
-    private func finishStorageMove(movedTo destination: URL?, error: Error?, wasCancelled: Bool) {
+    private func finishStorageMove(movedTo destination: URL?, error: Error?, wasCancelled: Bool, plannedDestination: URL) {
+        let onError = storageMoveErrorHandler
+        storageMoveErrorHandler = nil
         isMovingStorage = false
         storageMoveProgress = nil
         storageMoveCancelRequested = false
         storageMoveCancellation = nil
         busy = nil
 
-        if let destination {
+        switch GamePortStorageMoveOutcome.resolve(
+            movedTo: destination,
+            error: error,
+            wasCancelled: wasCancelled,
+            fallback: "GamePort could not finish moving your games. Your existing files were kept in place."
+        ) {
+        case .moved(let movedDestination):
             reloadStorage()
-            say("✓ Moved your games to \(destination.path)")
-        } else if let error {
-            say("✗ \(error)")
-        } else if wasCancelled {
-            say("✗ Cancelled moving your games.")
+            say("✓ Moved your games to \(movedDestination.path)")
+        case .cancelled:
+            reloadStorage()
+            say("Cancelled moving your games. Your files were left where they were.")
+        case .failed(let message):
+            reloadStorage()
+            if let error { say("✗ \(error)") } else { say("✗ \(message)") }
+            onError?(
+                "Could not move GamePort folder",
+                message,
+                { [weak self] in self?.planStorageMove(to: plannedDestination, onError: onError) }
+            )
         }
     }
 
     /// Switches to another folder without moving any existing games or engines.
-    func chooseUseAnotherStorageFolder() {
-        guard canStartStorageMove() else { return }
+    func chooseUseAnotherStorageFolder(onError: GamePortSettingsErrorHandler? = nil) {
+        guard canStartStorageMove(onError: onError) else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.message = "Choose a folder on an APFS drive (e.g. External SSD) for GamePort games and engines. Nothing is moved."
         guard panel.runModal() == .OK, let chosen = panel.url else { return }
+        useStorageFolder(chosen, onError: onError)
+    }
+
+    private func useStorageFolder(_ chosen: URL, onError: GamePortSettingsErrorHandler?) {
         do {
             let info = try StorageInfo.setCustomRoot(chosen)
             reloadStorage()
             say(info.warning.map { "✗ \($0)" } ?? "✓ GamePort now keeps games in \(info.root.path)")
         } catch {
+            reloadStorage()
             say("✗ Could not use that folder: \(error)")
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "GamePort could not switch to the selected folder. Check folder permissions and try again."
+            )
+            onError?(
+                "Could not use selected folder",
+                message,
+                { [weak self] in self?.useStorageFolder(chosen, onError: onError) }
+            )
         }
     }
 
     /// Switches back to the internal SSD folder without moving any files from the external drive.
-    func useInternalStorageWithoutMoving() {
-        guard canStartStorageMove() else { return }
-        _ = try? StorageInfo.resetToDefault()
-        reloadStorage()
+    func useInternalStorageWithoutMoving(onError: GamePortSettingsErrorHandler? = nil) {
+        guard canStartStorageMove(onError: onError) else { return }
+        do {
+            _ = try StorageInfo.resetToDefault()
+            reloadStorage()
+            say("✓ GamePort now keeps games on the internal SSD.")
+        } catch {
+            reloadStorage()
+            say("✗ \(error)")
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "GamePort could not switch back to the internal SSD folder. Try again."
+            )
+            onError?(
+                "Could not switch to internal SSD",
+                message,
+                { [weak self] in self?.useInternalStorageWithoutMoving(onError: onError) }
+            )
+        }
     }
 }

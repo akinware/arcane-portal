@@ -77,7 +77,7 @@ extension SpotlightView {
             }
             if let hubGame = selectedHubGame {
                 SoundEffectService.shared.play(.click)
-                hub.hubOptionsGameID = hubGame.id
+                viewModel.openWindowsOptions(hubGame, from: .spotlight)
                 return
             }
             if let game = selectedGame {
@@ -119,7 +119,7 @@ extension SpotlightView {
             SoundEffectService.shared.play(.click)
             if hub.playRoute(for: game) == .storesSetup { router.openWindowsGames() }
             else { hub.activateUnifiedGame(game) }
-        case 1: SoundEffectService.shared.play(.click); hub.hubOptionsGameID = game.id
+        case 1: SoundEffectService.shared.play(.click); viewModel.openWindowsOptions(game, from: .spotlight)
         case 2: SoundEffectService.shared.play(.click); hub.toggleFavorite(game)
         default: break
         }

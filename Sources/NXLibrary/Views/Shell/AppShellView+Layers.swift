@@ -172,14 +172,15 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
-            if let game = viewModel.hubOptionsGame {
-                HubGameOptionsSheet(
+            if let game = viewModel.windowsOptionsGame {
+                WindowsOptionsView(
                     viewModel: viewModel,
                     game: game,
-                    onOpenCatalog: { router.openWindowsGames() },
-                    onClose: {
-                        viewModel.hubOptionsGame = nil
-                        gamePort.hubOptionsGameID = nil
+                    origin: viewModel.gameOptionsOrigin,
+                    onClose: { viewModel.windowsOptionsGame = nil },
+                    onOpenCatalog: {
+                        viewModel.windowsOptionsGame = nil
+                        router.openWindowsGames()
                     }
                 )
                 .opacity(opacityBelowCover(2))
@@ -205,9 +206,6 @@ extension AppShellView {
             }
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)
-        .onChange(of: gamePort.hubOptionsGameID) { _, id in
-            viewModel.hubOptionsGame = id.flatMap { gamePort.unifiedGamesByID[$0] }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .nxHubChangeArtwork)) { note in
             guard let game = note.object as? UnifiedHubGame, !viewModel.isGameOptionsOpen else { return }
             viewModel.hubArtworkGame = game

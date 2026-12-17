@@ -123,6 +123,19 @@ final class ArtworkStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: logo.path))
     }
 
+    func testLogoRejectsNonImagePayloadWithoutCaching() async {
+        let client = FakeClient()
+        client.data = Data("<html><body>not an image</body></html>".utf8)
+        let dir = tempDir()
+        let store = ArtworkStore(cacheDirectory: dir, client: client)
+        let logo = await store.fetch(titleID: "0100",
+                                     remoteURL: URL(string: "https://example.com/logo.png"),
+                                     kind: .logo)
+        XCTAssertNil(logo)
+        XCTAssertNil(store.cachedURL(titleID: "0100", kind: .logo))
+        XCTAssertEqual(store.cacheSize(), 0)
+    }
+
     func testSquareKindFileURL() async {
         let client = FakeClient()
         client.data = imageData(width: 1024, height: 1024)

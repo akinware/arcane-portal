@@ -82,13 +82,19 @@ struct SeleneRow<Trailing: View>: View {
 }
 
 struct SeleneToggleStyle: ToggleStyle {
-    init() {}
+    let label: String?
+
+    init(label: String? = nil) {
+        self.label = label
+    }
+
     func makeBody(configuration: Configuration) -> some View {
-        SeleneSwitch(isOn: configuration.$isOn)
+        SeleneSwitch(isOn: configuration.$isOn, label: label)
     }
 }
 
 struct SeleneToggleRow: View {
+    @Environment(\.nxAppLocale) private var localization
     let title: String
     let subtitle: String?
     let info: String?
@@ -102,10 +108,11 @@ struct SeleneToggleRow: View {
     }
 
     var body: some View {
+        let localizedTitle = L10n.text(title, context: localization)
         SeleneRow(title, subtitle: subtitle, info: info) {
-            Toggle("", isOn: $isOn)
+            Toggle(localizedTitle, isOn: $isOn)
                 .labelsHidden()
-                .toggleStyle(SeleneToggleStyle())
+                .toggleStyle(SeleneToggleStyle(label: localizedTitle))
         }
     }
 }
@@ -190,18 +197,20 @@ struct SeleneSegmented<Value: Hashable>: View {
         HStack(spacing: 3) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
+                let isSelected = selection == option.0
                 Button {
                     selection = option.0
                 } label: {
                     Text(option.1)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(selection == option.0 ? SeleneTheme.scrim : SeleneTheme.ink.opacity(0.5))
+                        .foregroundColor(isSelected ? SeleneTheme.scrim : SeleneTheme.ink.opacity(0.5))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(selection == option.0 ? SeleneTheme.focus : Color.clear)
+                        .background(isSelected ? SeleneTheme.focus : Color.clear)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(3)

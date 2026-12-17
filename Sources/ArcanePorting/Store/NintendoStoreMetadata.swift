@@ -74,13 +74,47 @@ public struct NintendoStoreMetadata: Codable, Equatable {
         publishers = try c.decode([String].self, forKey: .publishers)
         genres = try c.decode([String].self, forKey: .genres)
         releaseDate = try c.decodeIfPresent(String.self, forKey: .releaseDate)
-        storeURL = try c.decode(URL.self, forKey: .storeURL)
+        let decodedStoreURL = try c.decode(URL.self, forKey: .storeURL)
+        storeURL = Self.validatedStoreURL(decodedStoreURL) ?? Self.defaultStoreURL
         imageURL = try c.decodeIfPresent(URL.self, forKey: .imageURL)
         headerImageURL = try c.decodeIfPresent(URL.self, forKey: .headerImageURL)
         logoURL = try c.decodeIfPresent(URL.self, forKey: .logoURL)
         nsuid = try c.decodeIfPresent(String.self, forKey: .nsuid)
         fetchedAt = try c.decode(Date.self, forKey: .fetchedAt)
         screenshotURLs = try c.decodeIfPresent([URL].self, forKey: .screenshotURLs) ?? []
+    }
+
+    public static let defaultStoreURL = URL(string: "https://www.nintendo.com")!
+
+    /// Accepts only relative paths starting with `/` (never `//` or `/\`) or absolute
+    /// `https://www.nintendo.com` URLs without userinfo and with no port or port 443.
+    static func validatedStoreURL(from raw: String) -> URL? {
+        let candidate: URL?
+        if raw.hasPrefix("/") {
+            guard !raw.hasPrefix("//"), !raw.hasPrefix("/\\") else { return nil }
+            candidate = URL(string: "https://www.nintendo.com\(raw)")
+        } else {
+            candidate = URL(string: raw)
+        }
+        guard let candidate else { return nil }
+        return validatedStoreURL(candidate)
+    }
+
+    static func validatedStoreURL(_ url: URL) -> URL? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              components.host?.lowercased() == "www.nintendo.com",
+              components.user == nil,
+              components.password == nil,
+              components.port == nil || components.port == 443,
+              url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "www.nintendo.com",
+              url.user == nil,
+              url.password == nil,
+              url.port == nil || url.port == 443 else {
+            return nil
+        }
+        return url
     }
 
     public var releaseYear: String? {
@@ -111,15 +145,64 @@ public protocol NintendoStoreHTTPClient {
 }
 
 public struct URLSessionNintendoStoreClient: NintendoStoreHTTPClient {
-    private let session: URLSession
+    public static let defaultResponseLimit = 4_194_304
 
-    public init(session: URLSession = .shared) {
-        self.session = session
+    private static let allowedHosts: Set<String> = [
+        "www.nintendo.com",
+        "u3b6gr4ua3-dsn.algolia.net",
+        "api.nlib.cc",
+    ]
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    private static let defaultSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 20
+        config.timeoutIntervalForRequest = 15
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+
+    static func isAllowedRequestURL(_ url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              allowedHosts.contains(host),
+              components.user == nil,
+              components.password == nil,
+              components.port == nil || components.port == 443,
+              url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == host,
+              url.user == nil,
+              url.password == nil,
+              url.port == nil || url.port == 443 else {
+            return false
+        }
+        return true
+    }
+
+    private let session: URLSession
+    private let limit: Int
+
+    public init(session: URLSession? = nil, limit: Int = URLSessionNintendoStoreClient.defaultResponseLimit) {
+        self.session = session ?? Self.defaultSession
+        self.limit = limit
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
+        guard let url = request.url, Self.isAllowedRequestURL(url) else {
+            throw URLError(.badURL)
+        }
+        let (data, response) = try await BoundedDownload.data(for: request, session: session, limit: limit)
+        guard let http = response as? HTTPURLResponse, http.url == url else {
             throw URLError(.badServerResponse)
         }
         return (data, http)
@@ -351,8 +434,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         let newHits = (try? await searchNew(name: game.name)) ?? []
         guard let hit = chooseNew(newHits, name: game.name, titleId: cacheKey),
               let urlPath = hit.url,
-              let storeURL = URL(string: urlPath.hasPrefix("http") ? urlPath
-                                 : "https://www.nintendo.com\(urlPath)") else {
+              let storeURL = NintendoStoreMetadata.validatedStoreURL(from: urlPath) else {
             titleDBUsed = true
             if let fromTitleDB = await fetchTitleDB(titleId: cacheKey) {
                 return fromTitleDB
@@ -549,7 +631,10 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
     // MARK: - Product page
 
     private func fetchProductPage(_ url: URL) async throws -> PageProduct {
-        var request = URLRequest(url: url)
+        guard let validatedURL = NintendoStoreMetadata.validatedStoreURL(url) else {
+            throw NintendoStoreError.invalidURL
+        }
+        var request = URLRequest(url: validatedURL)
         request.timeoutInterval = 15
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         let (data, http) = try await client.data(for: request)
@@ -607,9 +692,9 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
 
     private func metadata(from old: OldHit, titleId: String,
                           storeURL: URL? = nil) -> NintendoStoreMetadata {
-        let path = old.url ?? ""
-        let url = storeURL ?? URL(string: path.hasPrefix("http") ? path
-                                  : "https://www.nintendo.com\(path)")
+        let validatedOverride = storeURL.flatMap(NintendoStoreMetadata.validatedStoreURL(_:))
+        let validatedPath = old.url.flatMap(NintendoStoreMetadata.validatedStoreURL(from:))
+        let url = validatedOverride ?? validatedPath ?? NintendoStoreMetadata.defaultStoreURL
         return NintendoStoreMetadata(
             titleId: titleId,
             name: old.title ?? "Unknown game",
@@ -618,7 +703,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             publishers: old.publishers ?? [],
             genres: old.genres ?? [],
             releaseDate: old.releaseDateDisplay,
-            storeURL: url ?? URL(string: "https://www.nintendo.com")!,
+            storeURL: url,
             imageURL: old.boxart.flatMap(URL.init(string:)),
             headerImageURL: old.horizontalHeaderImage.flatMap(URL.init(string:)),
             nsuid: old.nsuid,

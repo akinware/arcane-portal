@@ -124,7 +124,16 @@ final class OnlineBackgroundsTests: XCTestCase {
           "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
          {"id":"badthumb","url":"https://wallhaven.cc/w/badthumb","purity":"sfw","category":"anime",
           "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
-          "thumbs":{"large":"file:///tmp/thumb.jpg"}}
+          "thumbs":{"large":"file:///tmp/thumb.jpg"}},
+         {"id":"badpathhost","url":"https://wallhaven.cc/w/badpathhost","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://evil.example/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badpathloopback","url":"https://wallhaven.cc/w/badpathloopback","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://127.0.0.1/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badthumbhost","url":"https://wallhaven.cc/w/badthumbhost","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://10.0.0.1/lg/qr/qrppoq.jpg"}}
         ],
         "meta":{"current_page":1,"last_page":1}}
         """.utf8)
@@ -219,6 +228,41 @@ final class OnlineBackgroundsTests: XCTestCase {
         let page = try DanbooruAPI.parsePosts(Data("[\(posts.joined(separator: ","))]".utf8))
         XCTAssertTrue(page.hasMore, "a full page, even after filtering, means there may be more")
         XCTAssertEqual(page.items.count, DanbooruAPI.pageSize - 1)
+    }
+
+    func testDanbooruRejectsUntrustedMediaURLs() throws {
+        let badPosts = """
+        [
+         {"id":1,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"https://cdn.donmai.us/original/1.jpg","large_file_url":"https://cdn.donmai.us/sample/1.jpg"},
+         {"id":2,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"http://cdn.donmai.us/original/2.jpg","large_file_url":"https://cdn.donmai.us/sample/2.jpg"},
+         {"id":3,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"file:///etc/passwd","large_file_url":"https://cdn.donmai.us/sample/3.jpg"},
+         {"id":4,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"http://127.0.0.1:8080/4.jpg","large_file_url":"https://cdn.donmai.us/sample/4.jpg"},
+         {"id":5,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"https://192.168.1.10/5.jpg","large_file_url":"https://cdn.donmai.us/sample/5.jpg"},
+         {"id":6,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"https://evil.example/6.jpg","large_file_url":"https://cdn.donmai.us/sample/6.jpg"},
+         {"id":7,"rating":"g","image_width":3840,"image_height":2160,"file_ext":"jpg",
+          "file_url":"https://cdn.donmai.us/original/7.jpg","large_file_url":"https://evil.example/sample/7.jpg"}
+        ]
+        """
+        let page = try DanbooruAPI.parsePosts(Data(badPosts.utf8))
+        XCTAssertEqual(page.items.map(\.sourceID), ["1"])
+    }
+
+    func testTrustedMediaAndRedirectURLAllowlists() {
+        XCTAssertTrue(BackgroundSourceID.wallhaven.isTrustedMediaURL(URL(string: "https://w.wallhaven.cc/full/a.png")!))
+        XCTAssertFalse(BackgroundSourceID.wallhaven.isTrustedMediaURL(URL(string: "https://evil.example/a.png")!))
+        XCTAssertTrue(BackgroundSourceID.danbooru.isTrustedMediaURL(URL(string: "https://cdn.donmai.us/original/1.jpg")!))
+        XCTAssertFalse(BackgroundSourceID.danbooru.isTrustedMediaURL(URL(string: "https://127.0.0.1/1.jpg")!))
+        XCTAssertTrue(BackgroundSourceID.motionbgs.isTrustedMediaURL(URL(string: "https://motionbgs.com/dl/4k/1/")!))
+        XCTAssertTrue(BackgroundSourceID.motionbgs.isTrustedRedirectURL(URL(string: "https://cdn.example.com/video.mp4")!))
+        XCTAssertFalse(BackgroundSourceID.motionbgs.isTrustedRedirectURL(URL(string: "https://127.0.0.1/video.mp4")!))
+        XCTAssertTrue(BackgroundSourceID.steam.isTrustedMediaURL(URL(string: "https://shared.akamai.steamstatic.com/a.mp4")!))
+        XCTAssertFalse(BackgroundSourceID.steam.isTrustedMediaURL(URL(string: "http://shared.akamai.steamstatic.com/a.mp4")!))
     }
 
     // MARK: - Badges, files, credits
