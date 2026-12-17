@@ -19,8 +19,6 @@ final class GamePortConsoleModel: ObservableObject {
     /// The game the Windows games screen should show next time it opens (set by Spotlight's
     /// Options, cleared once the screen has selected it).
     @Published var focusRecipeID: String?
-    /// The Windows game whose Options sheet is open on Spotlight (the pill, Y on a controller).
-    @Published var hubOptionsGameID: UUID?
     @Published var steamBase: SteamBase.Stamp?
     /// The chosen GamePort folder when its drive is not connected (the internal folder is used meanwhile).
     @Published var storageOffline: URL?

@@ -11,6 +11,8 @@ struct SettingsGamePortSection: View {
     let onActions: ([SettingsRowAction]) -> Void
     @State private var authPrompt: StorefrontKind?
     @State private var authCode = ""
+    @Environment(\.seleneFocusedRowID) private var focusedRowID
+    @Environment(\.seleneFocusedButton) private var focusedButton
 
     private var steamDownloadAccountSummary: String {
         let tool = gp.gameport.steamQRDownloader.tool
@@ -86,19 +88,50 @@ struct SettingsGamePortSection: View {
                     "~\(entry.manifest.downloadSizeLabel)",
                 ].compactMap { $0 }.joined(separator: " · ")
 
-                SeleneRow(entry.manifest.displayName, id: "gp-engine-\(entry.id)", subtitle: status, verbatimTitle: true) {
+                let rowID = "gp-engine-\(entry.id)"
+                let canInstall = entry.isBundled
+                let canSetDefault = entry.isInstalled && !entry.isDefault
+                let hasBoth = canInstall && canSetDefault
+
+                SeleneRow(entry.manifest.displayName, id: rowID, subtitle: status, verbatimTitle: true) {
                     HStack(spacing: 10) {
-                        if entry.isInstalled && !entry.isDefault {
-                            Button("Set Default") {
-                                try? gp.gameport.engines.setDefaultEngine(entry.id)
-                                gp.refresh()
-                            }.buttonStyle(.plain).foregroundColor(SeleneTheme.glyph)
-                        }
-                        if entry.isBundled {
+                        if canInstall {
+                            let focused = hasBoth && gp.busy == nil && focusedRowID == rowID && focusedButton == 0
                             Button(entry.isInstalled ? "Reinstall" : "Install") {
                                 let m = entry.manifest
                                 gp.job("Installing \(m.id)") { k, p in try await k.engines.install(m, progress: p).id }
-                            }.buttonStyle(.plain).foregroundColor(SeleneTheme.glyph).disabled(gp.busy != nil)
+                            }
+                            .buttonStyle(.plain)
+                            .seleneFont(15, .semibold)
+                            .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                                    .opacity(focused ? 1 : 0)
+                            }
+                            .animation(SeleneTheme.focusIn, value: focused)
+                            .disabled(gp.busy != nil)
+                        }
+                        if canSetDefault {
+                            let focused = hasBoth && gp.busy == nil && focusedRowID == rowID && focusedButton == 1
+                            Button("Set Default") {
+                                try? gp.gameport.engines.setDefaultEngine(entry.id)
+                                gp.refresh()
+                            }
+                            .buttonStyle(.plain)
+                            .seleneFont(15, .semibold)
+                            .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                                    .opacity(focused ? 1 : 0)
+                            }
+                            .animation(SeleneTheme.focusIn, value: focused)
+                            .disabled(gp.busy != nil)
                         }
                     }
                 }
@@ -266,44 +299,7 @@ struct SettingsGamePortSection: View {
             gp.refresh()
             publishActions()
         }
-        .onChange(of: gp.storageInfo) { _, _ in publishActions() }
-        .onChange(of: gp.storageOffline) { _, _ in publishActions() }
-        .onChange(of: gp.busy) { _, _ in publishActions() }
-        .sheet(item: $gp.pendingStorageMove) { pending in
-            VStack(alignment: .leading, spacing: 12) {
-                Text(pending.plan.destination.standardizedFileURL == StoragePreference.anchorDirectory.standardizedFileURL
-                     ? "Move Games Back to Internal SSD?"
-                     : "Move Games to Another Drive?")
-                    .font(.headline)
-                Text(pending.plan.summary)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(pending.plan.destination.path)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                if let warning = pending.nonAPFSWarning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack {
-                    Spacer()
-                    Button("Cancel") {
-                        gp.cancelPendingStorageMove()
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    Button("Move") {
-                        gp.confirmStorageMove()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-            .padding(20)
-            .frame(width: 460)
-        }
+        .onChange(of: actionsSignature) { _, _ in publishActions() }
         .sheet(item: $authPrompt) { kind in
             VStack(alignment: .leading, spacing: 12) {
                 Text(kind == .epic ? "Sign In to Epic Games" : "Sign In to GOG").font(.headline)
@@ -335,6 +331,36 @@ struct SettingsGamePortSection: View {
         return info.warning.map { line + "\n" + $0 } ?? line
     }
 
+    /// Combined state key so `publishActions()` republishes whenever any GamePort settings control changes.
+    private var actionsSignature: String {
+        let engines = gp.engineCatalog.map { "\($0.id):\($0.isInstalled):\($0.isDefault):\($0.isBundled)" }.joined(separator: ",")
+        let steamAccounts = gp.gameport.steamQRDownloader.tool.rememberedAccounts().joined(separator: ",")
+        return [
+            gp.storageInfo.root.path,
+            String(gp.storageInfo.isCustom),
+            gp.storageOffline?.path ?? "",
+            gp.busy ?? "",
+            String(gp.isMovingStorage),
+            String(gp.storageMoveCancelRequested),
+            engines,
+            String(gp.installedEngines.count),
+            String(gp.gptkAccepted),
+            String(gp.x87Installed),
+            String(gp.aarchxInstalled),
+            String(gp.externalEnv.hasObelisk),
+            String(gp.externalEnv.hasSiliconium),
+            String(gp.crossOverInstallation != nil),
+            String(gp.epicInstalled),
+            String(gp.epicSignedIn),
+            String(gp.gogInstalled),
+            String(gp.gogSignedIn),
+            String(gp.bridgeStatus.overlayInstalled),
+            String(gp.bridgeStatus.isReadyToLaunch),
+            steamAccounts,
+            String(gp.telemetryEnabled),
+        ].joined(separator: "|")
+    }
+
     private func publishActions() {
         var actions: [SettingsRowAction] = [
             .init(id: "gp-setup", title: "1-Click Guided Setup", isEnabled: gp.busy == nil) {
@@ -343,15 +369,171 @@ struct SettingsGamePortSection: View {
             .init(id: "gp-storage-move", title: "Move to Another Drive…", rowID: "GamePort data folder", isEnabled: gp.busy == nil) {
                 gp.chooseStorageMoveDestination()
             },
-            .init(id: "gp-storage", title: "Use Another Folder…", isEnabled: gp.busy == nil) {
-                gp.chooseUseAnotherStorageFolder()
-            },
         ]
+
+        if gp.isMovingStorage {
+            actions.append(.init(id: "gp-storage-move-progress", title: gp.storageMoveProgressTitle,
+                                 rowID: "gp-storage-move-progress", isEnabled: !gp.storageMoveCancelRequested) {
+                gp.cancelStorageMove()
+            })
+        }
         if gp.storageInfo.isCustom && gp.storageOffline == nil {
             actions.append(.init(id: "gp-storage-move-internal", title: "Move Back to Internal SSD", isEnabled: gp.busy == nil) {
                 gp.planMoveToInternalStorage()
             })
         }
+        actions.append(.init(id: "gp-storage", title: "Use Another Folder…", isEnabled: gp.busy == nil) {
+            gp.chooseUseAnotherStorageFolder()
+        })
+        if gp.storageOffline != nil {
+            actions.append(.init(id: "gp-storage-offline", title: "Drive not connected", isEnabled: gp.busy == nil) {
+                gp.storageMayHaveChanged()
+            })
+        }
+        if gp.storageInfo.isCustom || gp.storageOffline != nil {
+            actions.append(.init(id: "gp-storage-use-internal", title: "Use the internal SSD again", isEnabled: gp.busy == nil) {
+                gp.useInternalStorageWithoutMoving()
+            })
+        }
+
+        for entry in gp.engineCatalog {
+            let rowID = "gp-engine-\(entry.id)"
+            let canInstall = entry.isBundled
+            let canSetDefault = entry.isInstalled && !entry.isDefault
+            if canInstall && canSetDefault {
+                let m = entry.manifest
+                actions.append(.init(
+                    id: rowID,
+                    title: m.displayName,
+                    rowID: rowID,
+                    isEnabled: gp.busy == nil,
+                    secondary: (title: "Set Default", activate: {
+                        try? gp.gameport.engines.setDefaultEngine(entry.id)
+                        gp.refresh()
+                    })
+                ) {
+                    gp.job("Installing \(m.id)") { k, p in try await k.engines.install(m, progress: p).id }
+                })
+            } else if canInstall {
+                let m = entry.manifest
+                actions.append(.init(id: rowID, title: m.displayName, rowID: rowID, isEnabled: gp.busy == nil) {
+                    gp.job("Installing \(m.id)") { k, p in try await k.engines.install(m, progress: p).id }
+                })
+            } else if canSetDefault {
+                actions.append(.init(id: rowID, title: entry.manifest.displayName, rowID: rowID, isEnabled: gp.busy == nil) {
+                    try? gp.gameport.engines.setDefaultEngine(entry.id)
+                    gp.refresh()
+                })
+            }
+        }
+
+        actions.append(.init(id: "gp-engine-import", title: "Import engine manifest…", isEnabled: gp.busy == nil) {
+            importEngineManifest()
+        })
+
+        actions.append(.init(id: "gp-gptk-license", title: "Apple D3DMetal Licence (DirectX 12)") {
+            if gp.gptkAccepted { try? gp.gameport.licenses.revoke("apple-gptk") }
+            else { try? gp.gameport.licenses.accept("apple-gptk") }
+            gp.refresh()
+        })
+
+        actions.append(.init(id: "gp-x87", title: "x87sidecar (Rosetta x87 JIT · 182 KB, MIT)", isEnabled: gp.busy == nil) {
+            if gp.x87Installed {
+                try? gp.gameport.x87sidecar.remove()
+                gp.refresh()
+            } else {
+                gp.job("Installing x87sidecar") { k, p in _ = try await k.x87sidecar.install(progress: p); return "x87sidecar installed" }
+            }
+        })
+
+        actions.append(.init(id: "gp-aarchx", title: "AArchX (No-Rosetta Runner · 7.7 MB, LGPL-2.1)", isEnabled: gp.busy == nil) {
+            if gp.aarchxInstalled {
+                try? gp.gameport.aarchx.remove()
+                gp.refresh()
+            } else {
+                gp.job("Installing AArchX") { k, p in _ = try await k.aarchx.install(progress: p); return "AArchX installed" }
+            }
+        })
+
+        actions.append(.init(id: "gp-obelisk", title: "Obelisk") {
+            if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) }
+            else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
+        })
+
+        actions.append(.init(id: "gp-siliconium", title: "Siliconium") {
+            if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) }
+            else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
+        })
+
+        actions.append(.init(id: "gp-crossover", title: "CrossOver (0 MB System Engine)") {
+            gp.refresh()
+        })
+
+        let epicTitle = "Epic Games (legendary \(EpicStorefront.version))"
+        actions.append(.init(id: "gp-epic", title: epicTitle, isEnabled: gp.busy == nil) {
+            if !gp.epicInstalled {
+                gp.job("Installing Epic legendary") { k, p in
+                    _ = try await k.epic.install(progress: p)
+                    return "Epic legendary installed"
+                }
+            } else if !gp.epicSignedIn {
+                NSWorkspace.shared.open(EpicStorefront.loginURL)
+                authCode = ""
+                authPrompt = .epic
+            } else {
+                try? gp.gameport.epic.signOut()
+                gp.refresh()
+            }
+        })
+
+        let gogTitle = "GOG (gogdl \(GOGStorefront.version) · DRM-Free)"
+        actions.append(.init(id: "gp-gog", title: gogTitle, isEnabled: gp.busy == nil) {
+            if !gp.gogInstalled {
+                gp.job("Installing GOG gogdl") { k, p in
+                    _ = try await k.gog.install(progress: p)
+                    return "GOG gogdl installed"
+                }
+            } else if !gp.gogSignedIn {
+                NSWorkspace.shared.open(GOGStorefront.loginURL)
+                authCode = ""
+                authPrompt = .gog
+            } else {
+                gp.gameport.gog.signOut()
+                gp.refresh()
+            }
+        })
+
+        actions.append(.init(id: "gp-steam-bridge", title: "Clean-Room Mac Steam Bridge", isEnabled: gp.busy == nil) {
+            if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
+                gp.job("Probing Steam Bridge") { k, _ in
+                    let useMock = k.steamBridge.status().steamClientDylib == nil
+                    let res = try k.steamBridge.probe(engine: engine, mockMode: useMock)
+                    if res.success { return "Bridge OK on \(res.engineID)" }
+                    throw GamePortError.process("Bridge probe", res.exitCode)
+                }
+            } else {
+                gp.refresh()
+            }
+        })
+
+        actions.append(.init(id: "gp-stop-all", title: "Stop All Windows Apps", isEnabled: gp.busy == nil) {
+            gp.stopAllWindowsApps()
+        })
+
+        let steamDownloadsTitle = "In-App Steam Downloads (DepotDownloader \(DepotDownloaderTool.version))"
+        actions.append(.init(id: "gp-steam-downloads", title: steamDownloadsTitle, isEnabled: gp.busy == nil) {
+            if gp.gameport.steamQRDownloader.tool.rememberedAccounts().isEmpty {
+                gp.refresh()
+            } else {
+                gp.signOutSteamDownloads()
+            }
+        })
+
+        actions.append(.init(id: "gp-telemetry", title: "Share anonymous RAM-tier FPS results") {
+            _ = try? gp.gameport.telemetry.setEnabled(!gp.telemetryEnabled)
+            gp.refresh()
+        })
+
         onActions(actions)
     }
 
@@ -362,6 +544,58 @@ struct SettingsGamePortSection: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         gp.job("Installing custom engine") { k, p in
             try await k.engines.install(EngineManifest.load(url), progress: p).id
+        }
+    }
+}
+
+/// Controller-navigable Selene confirmation overlay for moving GamePort's data folder.
+/// Hosted by `SettingsView` so it covers the full screen and intercepts Settings gamepad and keyboard input.
+struct StorageMoveConfirmOverlay: View {
+    @ObservedObject var gp: GamePortConsoleModel
+    let pending: PendingStorageMove
+    @Binding var focus: SeleneConfirmButton
+    @Environment(\.seleneCanvas) private var canvas
+
+    private var title: String {
+        pending.plan.destination.standardizedFileURL == StoragePreference.anchorDirectory.standardizedFileURL
+            ? "Move Games Back to Internal SSD?"
+            : "Move Games to Another Drive?"
+    }
+
+    var body: some View {
+        ZStack {
+            SeleneTheme.scrim45
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { gp.cancelPendingStorageMove() }
+
+            SeleneConfirmDialog(
+                title: title,
+                message: pending.plan.summary,
+                confirmTitle: "Move",
+                cancelTitle: "Cancel",
+                focus: $focus,
+                onCancel: { gp.cancelPendingStorageMove() },
+                onConfirm: { gp.confirmStorageMove() }
+            ) {
+                VStack(alignment: .leading, spacing: canvas.u(10)) {
+                    Text(pending.plan.destination.path)
+                        .seleneFont(14, .regular, design: .monospaced)
+                        .foregroundColor(SeleneTheme.ink75)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let warning = pending.nonAPFSWarning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .seleneFont(15, .medium)
+                            .foregroundColor(Color.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(canvas.u(16))
+                .background(RoundedRectangle(cornerRadius: canvas.u(12), style: .continuous).fill(SeleneTheme.glassLight))
+                .padding(.top, canvas.u(20))
+            }
         }
     }
 }

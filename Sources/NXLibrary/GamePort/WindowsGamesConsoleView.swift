@@ -24,9 +24,27 @@ struct WindowsGamesConsoleView: View {
         var id: String { rawValue }
     }
 
+    enum FocusPane: Equatable {
+        case catalog
+        case stage
+    }
+
+    private struct StageAction: Identifiable {
+        let id: String
+        let label: String
+        let isMutating: Bool
+        let isEnabled: Bool
+        let perform: () -> Void
+    }
+
     @State private var tab: FilterTab = .mySteam
     @State private var query = ""
     @State private var selectedRecipeID: String?
+    @State private var focusPane: FocusPane = .catalog
+    @State private var selectedEpicGogIndex = 0
+    @State private var selectedCrossOverIndex = 0
+    @State private var stageActionIndex = 0
+    @State private var keyMonitor: Any?
     @State private var showAddSteam = false
     @State private var steamSearch = ""
     @State private var steamResults: [SteamStore.SearchResult] = []
@@ -35,6 +53,7 @@ struct WindowsGamesConsoleView: View {
     @State private var authPrompt: StorefrontKind?
     @State private var authCode = ""
     @State private var gogDownloadID = ""
+    @Environment(\.seleneReduceMotion) private var reduceMotion
 
     private var filteredRecipes: [Recipe] {
         let base: [Recipe]
@@ -131,34 +150,31 @@ struct WindowsGamesConsoleView: View {
                     .padding(.horizontal, 24).padding(.vertical, 6)
                     .background(Color.black.opacity(0.35))
                 }
+                if showsHints {
+                    SeleneHintsBar(
+                        left: consoleLeftHints,
+                        right: consoleRightHints,
+                        bottom: 14,
+                        leftInset: 0
+                    )
+                    .padding(.top, 8)
+                    .background(Color.black.opacity(0.45))
+                }
             }
         }
         .onAppear {
             gp.refresh()
             if !applyFocus(), selectedRecipeID == nil { selectedRecipeID = selectedRecipe?.id }
+            installKeyMonitor()
         }
+        .onDisappear(perform: removeKeyMonitor)
         .onChange(of: gp.focusRecipeID) { _, _ in _ = applyFocus() }
         .onReceive(NotificationCenter.default.publisher(for: .nxWindowsGamesGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
-            switch action {
-            case .cancel:
-                SoundEffectService.shared.play(.back)
-                router.back()
-            case .navigateDown:
-                stepSelection(by: 1)
-            case .navigateUp:
-                stepSelection(by: -1)
-            case .confirm:
-                if let r = selectedRecipe, let p = gp.profile(for: r), gp.busy == nil {
-                    gp.launchGame(profile: p, recipe: r)
-                }
-            default:
-                break
-            }
+            handleGamepad(action)
         }
         .onExitCommand {
-            SoundEffectService.shared.play(.back)
-            router.back()
+            handleBack()
         }
         .sheet(isPresented: $showAddSteam) { addSteamSheet }
         .sheet(item: gp.steamDownloadSheetBinding(for: .console)) { _ in SteamQRDownloadSheet() }
@@ -186,13 +202,521 @@ struct WindowsGamesConsoleView: View {
         }
     }
 
+    // MARK: - Gamepad, Keyboard & Stage Actions
+
+    private var isEpicGogStage: Bool { tab == .epicGog && query.isEmpty }
+    private var isCrossOverStage: Bool { tab == .crossOver && query.isEmpty }
+
+    private var selectedEpicGogGame: StorefrontGame? {
+        let games = mergedEpicAndGOGGames
+        guard !games.isEmpty else { return nil }
+        let idx = min(max(selectedEpicGogIndex, 0), games.count - 1)
+        return games[idx]
+    }
+
+    private var selectedCrossOverGame: CrossOverBottleLaunchItem? {
+        let games = gp.crossOverGames
+        guard !games.isEmpty else { return nil }
+        let idx = min(max(selectedCrossOverIndex, 0), games.count - 1)
+        return games[idx]
+    }
+
+    private var catalogScrollTarget: String? {
+        if isEpicGogStage {
+            let games = mergedEpicAndGOGGames
+            guard !games.isEmpty else { return nil }
+            return "cat-epicgog-\(min(max(selectedEpicGogIndex, 0), games.count - 1))"
+        }
+        if isCrossOverStage {
+            let games = gp.crossOverGames
+            guard !games.isEmpty else { return nil }
+            return "cat-crossover-\(min(max(selectedCrossOverIndex, 0), games.count - 1))"
+        }
+        return selectedRecipe.map { "cat-recipe-\($0.id)" }
+    }
+
+    private var stageActions: [StageAction] {
+        if isEpicGogStage { return epicGogStageActions }
+        if isCrossOverStage { return crossOverStageActions }
+        guard let recipe = selectedRecipe else { return [] }
+        return recipeStageActions(for: recipe)
+    }
+
+    private var focusedStageAction: StageAction? {
+        guard focusPane == .stage else { return nil }
+        let actions = stageActions
+        guard !actions.isEmpty else { return nil }
+        return actions[min(max(stageActionIndex, 0), actions.count - 1)]
+    }
+
+    private var focusedStageActionID: String? { focusedStageAction?.id }
+
+    private var consoleLeftHints: [HintItem] {
+        [
+            HintItem(.b, focusPane == .stage ? "Catalog" : L10n.text("Back"), action: handleBack),
+            HintItem(.lb, "Prev tab", action: { shiftTab(by: -1) }),
+            HintItem(.rb, "Next tab", action: { shiftTab(by: 1) }),
+        ]
+    }
+
+    private var consoleRightHints: [HintItem] {
+        if focusPane == .stage {
+            return [HintItem(.a, focusedStageAction?.label ?? L10n.text("Select"))]
+        }
+        var hints: [HintItem] = [HintItem(.a, catalogConfirmLabel)]
+        if !stageActions.isEmpty {
+            hints.append(HintItem(nil, "Actions", glyph: .chevron, action: enterStage))
+        }
+        return hints
+    }
+
+    private var catalogConfirmLabel: String {
+        if isEpicGogStage {
+            if let g = selectedEpicGogGame {
+                return g.isInstalled ? "Play" : (g.store == .epic ? "Download" : "Actions")
+            }
+            return "Actions"
+        }
+        if isCrossOverStage {
+            return selectedCrossOverGame != nil ? "1-Click Play" : L10n.text("Select")
+        }
+        return stageActions.first?.label ?? L10n.text("Select")
+    }
+
+    private func stageFocusOverlay(_ id: String, cornerRadius: CGFloat = 8) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+            .opacity(focusedStageActionID == id ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+
+    private func handleGamepad(_ action: GamepadAction) {
+        guard !showAddSteam, authPrompt == nil, !gp.steamDownloadPresented else { return }
+        switch action {
+        case .tabPrevious:
+            shiftTab(by: -1)
+        case .tabNext:
+            shiftTab(by: 1)
+        case .navigateUp:
+            stepVertical(by: -1)
+        case .navigateDown:
+            stepVertical(by: 1)
+        case .navigateRight:
+            enterStage()
+        case .navigateLeft:
+            leaveStage()
+        case .confirm:
+            confirmFocused()
+        case .cancel:
+            handleBack()
+        default:
+            break
+        }
+    }
+
+    private func shiftTab(by delta: Int) {
+        let all = FilterTab.allCases
+        guard let idx = all.firstIndex(of: tab) else { return }
+        tab = all[(idx + delta + all.count) % all.count]
+        query = ""
+        focusPane = .catalog
+        stageActionIndex = 0
+        if !isEpicGogStage && !isCrossOverStage {
+            selectedRecipeID = filteredRecipes.first?.id
+        }
+        SoundEffectService.shared.play(.focus)
+    }
+
+    private func stepVertical(by delta: Int) {
+        switch focusPane {
+        case .catalog:
+            stepSelection(by: delta)
+        case .stage:
+            let actions = stageActions
+            guard !actions.isEmpty else { return }
+            let clamped = min(max(stageActionIndex, 0), actions.count - 1)
+            let next = min(max(clamped + delta, 0), actions.count - 1)
+            guard next != clamped else { return }
+            stageActionIndex = next
+            SoundEffectService.shared.play(.focus)
+        }
+    }
+
+    private func enterStage() {
+        guard focusPane == .catalog else { return }
+        let actions = stageActions
+        guard !actions.isEmpty else { return }
+        stageActionIndex = min(max(stageActionIndex, 0), actions.count - 1)
+        focusPane = .stage
+        SoundEffectService.shared.play(.focus)
+    }
+
+    private func leaveStage() {
+        guard focusPane == .stage else { return }
+        focusPane = .catalog
+        SoundEffectService.shared.play(.focus)
+    }
+
+    private func handleBack() {
+        if focusPane == .stage {
+            focusPane = .catalog
+            SoundEffectService.shared.play(.back)
+        } else {
+            SoundEffectService.shared.play(.back)
+            router.back()
+        }
+    }
+
+    private func confirmFocused() {
+        switch focusPane {
+        case .catalog:
+            if isEpicGogStage {
+                if let g = selectedEpicGogGame {
+                    if g.isInstalled {
+                        runStageAction(StageAction(id: "cat-epicgog-play", label: "Play", isMutating: true, isEnabled: gp.busy == nil) {
+                            gp.launchStorefrontGame(g)
+                        })
+                    } else if g.store == .epic {
+                        runStageAction(StageAction(id: "cat-epicgog-dl", label: "Download", isMutating: true, isEnabled: gp.busy == nil) {
+                            gp.downloadEpicGame(g)
+                        })
+                    } else {
+                        enterStage()
+                    }
+                } else {
+                    enterStage()
+                }
+            } else if isCrossOverStage {
+                if let item = selectedCrossOverGame {
+                    runStageAction(StageAction(id: "cat-cx-play", label: "1-Click Play", isMutating: true, isEnabled: gp.busy == nil) {
+                        gp.launchCrossOverGame(item)
+                    })
+                }
+            } else if let first = stageActions.first {
+                runStageAction(first)
+            }
+        case .stage:
+            if let action = focusedStageAction {
+                runStageAction(action)
+            }
+        }
+    }
+
+    private func runStageAction(_ action: StageAction) {
+        guard action.isEnabled, !(action.isMutating && gp.busy != nil) else {
+            SoundEffectService.shared.play(.error)
+            return
+        }
+        SoundEffectService.shared.play(.click)
+        action.perform()
+    }
+
     private func stepSelection(by delta: Int) {
+        if isEpicGogStage {
+            let games = mergedEpicAndGOGGames
+            guard !games.isEmpty else { return }
+            let clamped = min(max(selectedEpicGogIndex, 0), games.count - 1)
+            let next = min(max(clamped + delta, 0), games.count - 1)
+            guard next != clamped else { return }
+            selectedEpicGogIndex = next
+            stageActionIndex = 0
+            SoundEffectService.shared.play(.focus)
+            return
+        }
+        if isCrossOverStage {
+            let games = gp.crossOverGames
+            guard !games.isEmpty else { return }
+            let clamped = min(max(selectedCrossOverIndex, 0), games.count - 1)
+            let next = min(max(clamped + delta, 0), games.count - 1)
+            guard next != clamped else { return }
+            selectedCrossOverIndex = next
+            stageActionIndex = 0
+            SoundEffectService.shared.play(.focus)
+            return
+        }
         let list = filteredRecipes
         guard !list.isEmpty else { return }
         let idx = list.firstIndex(where: { $0.id == selectedRecipe?.id }) ?? 0
         let next = min(max(idx + delta, 0), list.count - 1)
+        guard next != idx else { return }
         selectedRecipeID = list[next].id
+        stageActionIndex = 0
         SoundEffectService.shared.play(.focus)
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard router.route == .windowsGames,
+                  !router.isMenuPresented,
+                  !NativeMenuCommands.shared.isTracking,
+                  !showAddSteam,
+                  authPrompt == nil,
+                  !gp.steamDownloadPresented,
+                  let window = event.window,
+                  !window.isSheet,
+                  window.attachedSheet == nil,
+                  NSApp.modalWindow == nil,
+                  !(window.firstResponder is NSText) else { return event }
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            switch event.keyCode {
+            case 126: handleGamepad(.navigateUp)
+            case 125: handleGamepad(.navigateDown)
+            case 123: handleGamepad(.navigateLeft)
+            case 124: handleGamepad(.navigateRight)
+            case 12: handleGamepad(.tabPrevious)      // Q
+            case 14: handleGamepad(.tabNext)          // E
+            case 36, 76, 49: handleGamepad(.confirm)
+            case 53: handleGamepad(.cancel)
+            default: return event
+            }
+            return nil
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+    }
+
+    private func recipeStageActions(for recipe: Recipe) -> [StageAction] {
+        var actions: [StageAction] = []
+        let profile = gp.profile(for: recipe)
+        let ac = AntiCheatDB.bundled.entry(for: recipe)
+
+        if gp.installedEngines.isEmpty {
+            actions.append(StageAction(id: "primary-setup", label: "Set up GamePort first", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job("1-Click Setup") { k, p in try await k.guidedSetup(progress: p) }
+            })
+        } else if let profile {
+            if recipe.launch == .battlenet {
+                let bnInstalled = (try? gp.gameport.battleNet(for: profile.id).isInstalled) == true
+                if bnInstalled {
+                    actions.append(StageAction(id: "primary-battlenet-open", label: "Open Battle.net", isMutating: true, isEnabled: gp.busy == nil) {
+                        gp.job("Opening Battle.net (\(recipe.title))") { k, p in
+                            _ = try k.openBattleNet(profile.id, progress: p)
+                            return "Battle.net opened"
+                        }
+                    })
+                } else {
+                    actions.append(StageAction(id: "primary-battlenet-install", label: "Install Battle.net", isMutating: true, isEnabled: gp.busy == nil) {
+                        gp.job("Installing Battle.net") { k, p in
+                            _ = try await k.battleNet(for: profile.id).install(progress: p)
+                            return "Battle.net installer launched"
+                        }
+                    })
+                }
+            } else {
+                actions.append(StageAction(id: "primary-play", label: "Play", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.launchGame(profile: profile, recipe: recipe)
+                })
+                actions.append(StageAction(id: "primary-open-steam", label: "Open Steam", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.job("Opening Steam") { k, p in _ = try k.openSteam(profile.id, progress: p); return "Steam opened" }
+                })
+            }
+            actions.append(StageAction(id: "primary-stop", label: "Stop", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job("Stopping \(recipe.title)") { k, _ in try k.stop(profile.id); return "Stopped" }
+            })
+            if recipe.steamAppID != nil {
+                actions.append(StageAction(id: "primary-benchmark", label: "Benchmark FPS", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.job("Lab Benchmark (\(recipe.title))") { k, p in
+                        let res = try await k.lab(profile.id, seconds: 45, progress: p)
+                        if let stats = res.steady ?? res.whole {
+                            return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, res.renderer.rawValue, res.verdict.rawValue)
+                        }
+                        return "Lab finished: \(res.verdict.rawValue)"
+                    }
+                })
+            }
+        } else {
+            actions.append(StageAction(id: "primary-create-profile", label: "Set up Windows Environment", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job("Setting up \(recipe.title)") { k, p in
+                    try k.createProfile(recipeID: recipe.id, progress: p).id
+                }
+            })
+        }
+
+        if let profile, case .needsAttention(let id, let diagnosis) = gp.launchState, id == profile.id {
+            for (index, recovery) in diagnosis.actions.enumerated() {
+                actions.append(StageAction(id: "recovery-fix-\(index)", label: "Fix & Retry", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.applyRecovery(recovery, to: profile, recipe: recipe, retry: true)
+                })
+            }
+            actions.append(StageAction(id: "recovery-copy-report", label: "Copy Diagnostic Report", isMutating: false, isEnabled: true) {
+                let report = gp.gameport.diagnosticReport(profileID: profile.id, diagnosis: diagnosis)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(report, forType: .string)
+                gp.say("✓ Copied redacted diagnostic report")
+            })
+            actions.append(StageAction(id: "recovery-dismiss", label: "Dismiss", isMutating: false, isEnabled: true) {
+                gp.launchState = .idle
+            })
+        }
+
+        if ExternalEnvironment.suggestsObelisk(for: ac) {
+            actions.append(StageAction(id: "ext-obelisk", label: gp.externalEnv.obeliskApp != nil ? "Run with Obelisk" : "Get Obelisk…", isMutating: false, isEnabled: true) {
+                if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) }
+                else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
+            })
+        }
+        if ExternalEnvironment.suggestsSiliconium(steamAppID: recipe.steamAppID) {
+            actions.append(StageAction(id: "ext-siliconium", label: gp.externalEnv.siliconiumApp != nil ? "Run with Siliconium" : "Get Siliconium…", isMutating: false, isEnabled: true) {
+                if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) }
+                else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
+            })
+        }
+        if let macGame = recipe.steamAppID.flatMap({ gp.externalEnv.macSteamGame(appID: $0) }),
+           let url = URL(string: "steam://rungameid/\(macGame.appID)") {
+            actions.append(StageAction(id: "ext-mac-steam", label: "Play in Mac Steam", isMutating: false, isEnabled: true) {
+                NSWorkspace.shared.open(url)
+            })
+        }
+        if let appID = recipe.steamAppID,
+           let cxBottle = gp.externalEnv.crossoverBottle(containingAppID: appID),
+           gp.externalEnv.crossoverApp != nil {
+            actions.append(StageAction(id: "ext-crossover", label: "1-Click Play via CrossOver", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.launchCrossOverGame(CrossOverBottleLaunchItem(
+                    bottleName: cxBottle.name,
+                    bottlePath: cxBottle.path,
+                    title: recipe.title,
+                    kind: .steam(appID: appID)
+                ))
+            })
+        }
+
+        if let profile, recipe.launch != .battlenet, let appID = recipe.steamAppID, gp.bridgeStatus.overlayInstalled {
+            let vac = SteamBridge.vacDecision(for: ac)
+            if case .allowed = vac {
+                if let exe = gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: recipe.title) {
+                    actions.append(StageAction(id: "bridge-play", label: "Play via Bridge", isMutating: true, isEnabled: gp.bridgeStatus.isReadyToLaunch && gp.busy == nil) {
+                        gp.launchViaBridge(profile: profile, recipe: recipe, executable: exe)
+                    })
+                } else {
+                    let isDownloadingThis = gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true
+                    actions.append(StageAction(id: "bridge-download", label: isDownloadingThis ? "Show Download" : "Download Game", isMutating: !isDownloadingThis, isEnabled: isDownloadingThis || gp.busy == nil) {
+                        gp.startSteamDownload(appID: appID, title: recipe.title, origin: .console)
+                    })
+                }
+            }
+        }
+
+        if let profile {
+            actions.append(StageAction(id: "perf-renderer", label: "Cycle Renderer", isMutating: false, isEnabled: gp.busy == nil) {
+                let all = Renderer.allCases
+                let cur = profile.renderer ?? recipe.renderer
+                let idx = all.firstIndex(of: cur) ?? 0
+                let next = all[(idx + 1) % all.count]
+                gp.updateProfile(profile.id) { $0.renderer = next }
+            })
+            actions.append(StageAction(id: "perf-scaling", label: "Cycle Scaling", isMutating: false, isEnabled: gp.busy == nil) {
+                let cur = profile.retinaMode == nil ? 0 : (profile.retinaMode == true ? 2 : 1)
+                let next = (cur + 1) % 3
+                gp.updateProfile(profile.id) { $0.retinaMode = next == 0 ? nil : (next == 2) }
+            })
+            actions.append(StageAction(id: "perf-runner", label: "Cycle Runner", isMutating: false, isEnabled: gp.busy == nil) {
+                let all = ExecutionRunner.allCases
+                let cur = profile.executionRunner ?? .rosetta
+                let idx = all.firstIndex(of: cur) ?? 0
+                let next = all[(idx + 1) % all.count]
+                gp.updateProfile(profile.id) { $0.executionRunner = next == .rosetta ? nil : next }
+            })
+            actions.append(StageAction(id: "perf-pcores", label: "Toggle P-Cores", isMutating: false, isEnabled: gp.busy == nil) {
+                let on = !(profile.performanceCores ?? true)
+                gp.updateProfile(profile.id) { $0.performanceCores = on }
+            })
+            actions.append(StageAction(id: "perf-metalfx", label: "Toggle MetalFX", isMutating: false, isEnabled: gp.busy == nil) {
+                let on = !(profile.metalFX == true)
+                gp.updateProfile(profile.id) { $0.metalFX = on ? true : nil }
+            })
+            actions.append(StageAction(id: "perf-x87", label: "Toggle x87sidecar", isMutating: false, isEnabled: gp.busy == nil) {
+                let on = !(profile.x87Acceleration == true)
+                gp.updateProfile(profile.id) { $0.x87Acceleration = on ? true : nil }
+            })
+            actions.append(StageAction(id: "perf-metalhud", label: "Toggle Metal HUD", isMutating: false, isEnabled: gp.busy == nil) {
+                let on = !profile.metalHUD
+                gp.updateProfile(profile.id) { $0.metalHUD = on }
+            })
+            actions.append(StageAction(id: "perf-snapshot", label: "Snapshot Now", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job("Snapshot \(profile.id)") { k, _ in try k.snapshot(profile.id).name }
+            })
+            if let latest = gp.snapshots(for: profile).first {
+                actions.append(StageAction(id: "perf-rollback", label: "Rollback Snapshot", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.job("Rollback \(profile.id)") { k, _ in
+                        _ = try k.restore(profile.id, snapshot: latest.name)
+                        return "Restored \(latest.name)"
+                    }
+                })
+            }
+            actions.append(StageAction(id: "perf-copy-report", label: "Copy Diagnostic Report", isMutating: false, isEnabled: true) {
+                let report = gp.gameport.diagnosticReport(profileID: profile.id)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(report, forType: .string)
+                gp.say("✓ Copied redacted diagnostic report")
+            })
+        }
+
+        return actions
+    }
+
+    private var epicGogStageActions: [StageAction] {
+        var actions: [StageAction] = []
+        if !gp.epicInstalled {
+            actions.append(StageAction(id: "epic-install", label: "Install legendary", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
+            })
+        } else if !gp.epicSignedIn {
+            actions.append(StageAction(id: "epic-signin", label: "Sign In to Epic", isMutating: true, isEnabled: gp.busy == nil) {
+                NSWorkspace.shared.open(EpicStorefront.loginURL)
+                authCode = ""
+                authPrompt = .epic
+            })
+        } else {
+            actions.append(StageAction(id: "epic-refresh", label: "Refresh Library", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.refreshEpicLibrary()
+            })
+            actions.append(StageAction(id: "epic-signout", label: "Sign Out Epic", isMutating: true, isEnabled: gp.busy == nil) {
+                try? gp.gameport.epic.signOut()
+                gp.refresh()
+            })
+        }
+
+        if !gp.gogInstalled {
+            actions.append(StageAction(id: "gog-install", label: "Install gogdl", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
+            })
+        } else if !gp.gogSignedIn {
+            actions.append(StageAction(id: "gog-signin", label: "Sign In to GOG", isMutating: true, isEnabled: gp.busy == nil) {
+                NSWorkspace.shared.open(GOGStorefront.loginURL)
+                authCode = ""
+                authPrompt = .gog
+            })
+        } else {
+            actions.append(StageAction(id: "gog-signout", label: "Sign Out GOG", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.gameport.gog.signOut()
+                gp.refresh()
+            })
+        }
+
+        for (idx, game) in mergedEpicAndGOGGames.enumerated() {
+            if game.isInstalled {
+                actions.append(StageAction(id: "storefront-card-\(idx)", label: "Play \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.launchStorefrontGame(game)
+                })
+            } else if game.store == .epic {
+                actions.append(StageAction(id: "storefront-card-\(idx)", label: "Download \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.downloadEpicGame(game)
+                })
+            }
+        }
+        return actions
+    }
+
+    private var crossOverStageActions: [StageAction] {
+        gp.crossOverGames.enumerated().map { idx, item in
+            StageAction(id: "crossover-card-\(idx)", label: "1-Click Play \(item.title)", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.launchCrossOverGame(item)
+            }
+        }
     }
 
     // MARK: - Top Bar
@@ -249,79 +773,122 @@ struct WindowsGamesConsoleView: View {
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 14).padding(.top, 12)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(FilterTab.allCases) { t in
-                        let active = tab == t && query.isEmpty
-                        Button(t.rawValue) {
-                            tab = t
-                            query = ""
-                            SoundEffectService.shared.play(.click)
+            ScrollViewReader { tabProxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(FilterTab.allCases) { t in
+                            let active = tab == t && query.isEmpty
+                            Button(t.rawValue) {
+                                tab = t
+                                query = ""
+                                focusPane = .catalog
+                                stageActionIndex = 0
+                                SoundEffectService.shared.play(.click)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
+                            .foregroundStyle(.white)
+                            .id(t)
                         }
-                        .buttonStyle(.plain)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
-                        .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 14)
+                }
+                .onChange(of: tab) { _, newTab in
+                    withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                        tabProxy.scrollTo(newTab, anchor: .center)
                     }
                 }
-                .padding(.horizontal, 14)
             }
 
-            ScrollView {
-                LazyVStack(spacing: 6) {
-                    if tab == .epicGog && query.isEmpty {
-                        let allStoreGames = mergedEpicAndGOGGames
-                        if allStoreGames.isEmpty {
-                            Text("Sign in to Epic or GOG on the right to see your games here.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
-                        } else {
-                            ForEach(allStoreGames) { g in
-                                HStack(spacing: 10) {
-                                    Image(systemName: g.isInstalled ? "play.circle.fill" : "arrow.down.circle")
-                                        .foregroundStyle(g.isInstalled ? .green : .purple)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(g.title).font(.callout.weight(.medium)).foregroundStyle(.white).lineLimit(1)
-                                        Text("\(g.store.displayName) · \(g.isInstalled ? "Installed" : "Owned")")
-                                            .font(.caption2).foregroundStyle(.white.opacity(0.6))
-                                    }
-                                    Spacer()
-                                }
-                                .padding(8)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                        }
-                    } else if tab == .crossOver && query.isEmpty {
-                        if gp.crossOverGames.isEmpty {
-                            Text(gp.crossOverInstallation != nil
-                                 ? "CrossOver detected — no Steam/Battle.net/Epic/GOG bottle games found yet."
-                                 : "CrossOver.app not installed. PowerKit engines handle everything automatically.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
-                        } else {
-                            ForEach(gp.crossOverGames) { item in
-                                Button { gp.launchCrossOverGame(item) } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: "shippingbox.fill").foregroundStyle(.orange)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(item.title).font(.callout.weight(.medium)).foregroundStyle(.white).lineLimit(1)
-                                            Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange.opacity(0.85))
+            ScrollViewReader { listProxy in
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        if tab == .epicGog && query.isEmpty {
+                            let allStoreGames = mergedEpicAndGOGGames
+                            if allStoreGames.isEmpty {
+                                Text("Sign in to Epic or GOG on the right to see your games here.")
+                                    .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
+                            } else {
+                                ForEach(Array(allStoreGames.enumerated()), id: \.element.id) { index, g in
+                                    let isSelected = min(max(selectedEpicGogIndex, 0), allStoreGames.count - 1) == index
+                                    Button {
+                                        selectedEpicGogIndex = index
+                                        focusPane = .catalog
+                                        SoundEffectService.shared.play(.focus)
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: g.isInstalled ? "play.circle.fill" : "arrow.down.circle")
+                                                .foregroundStyle(g.isInstalled ? .green : .purple)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(g.title).font(.callout.weight(isSelected ? .bold : .medium)).foregroundStyle(.white).lineLimit(1)
+                                                Text("\(g.store.displayName) · \(g.isInstalled ? "Installed" : "Owned")")
+                                                    .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                                            }
+                                            Spacer()
                                         }
-                                        Spacer()
-                                        Image(systemName: "play.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
+                                        .padding(8)
+                                        .background(isSelected ? Color.white.opacity(0.16) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8)
+                                                .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                                                .opacity(isSelected && focusPane == .catalog ? 1 : 0)
+                                        )
                                     }
-                                    .padding(8)
-                                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                                    .buttonStyle(.plain)
+                                    .id("cat-epicgog-\(index)")
                                 }
-                                .buttonStyle(.plain)
                             }
-                        }
-                    } else {
-                        ForEach(filteredRecipes) { recipe in
-                            catalogRow(recipe)
+                        } else if tab == .crossOver && query.isEmpty {
+                            if gp.crossOverGames.isEmpty {
+                                Text(gp.crossOverInstallation != nil
+                                     ? "CrossOver detected — no Steam/Battle.net/Epic/GOG bottle games found yet."
+                                     : "CrossOver.app not installed. PowerKit engines handle everything automatically.")
+                                    .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
+                            } else {
+                                ForEach(Array(gp.crossOverGames.enumerated()), id: \.element.id) { index, item in
+                                    let isSelected = min(max(selectedCrossOverIndex, 0), gp.crossOverGames.count - 1) == index
+                                    Button {
+                                        selectedCrossOverIndex = index
+                                        gp.launchCrossOverGame(item)
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: "shippingbox.fill").foregroundStyle(.orange)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.title).font(.callout.weight(isSelected ? .bold : .medium)).foregroundStyle(.white).lineLimit(1)
+                                                Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange.opacity(0.85))
+                                            }
+                                            Spacer()
+                                            Image(systemName: "play.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
+                                        }
+                                        .padding(8)
+                                        .background(isSelected ? Color.orange.opacity(0.24) : Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8)
+                                                .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                                                .opacity(isSelected && focusPane == .catalog ? 1 : 0)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id("cat-crossover-\(index)")
+                                }
+                            }
+                        } else {
+                            ForEach(filteredRecipes) { recipe in
+                                catalogRow(recipe)
+                                    .id("cat-recipe-\(recipe.id)")
+                            }
                         }
                     }
+                    .padding(.horizontal, 12).padding(.bottom, 16)
                 }
-                .padding(.horizontal, 12).padding(.bottom, 16)
+                .onChange(of: catalogScrollTarget) { _, target in
+                    guard let target else { return }
+                    withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                        listProxy.scrollTo(target, anchor: .center)
+                    }
+                }
             }
         }
     }
@@ -332,6 +899,8 @@ struct WindowsGamesConsoleView: View {
         let fps = recipe.steamAppID.flatMap { gp.communityVerdicts[$0]?.first?.avgFPS }
         return Button {
             selectedRecipeID = recipe.id
+            focusPane = .catalog
+            stageActionIndex = 0
             SoundEffectService.shared.play(.focus)
         } label: {
             HStack(spacing: 10) {
@@ -358,6 +927,11 @@ struct WindowsGamesConsoleView: View {
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(isSelected ? Color.white.opacity(0.18) : Color.white.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(SeleneTheme.focus, lineWidth: 2)
+                    .opacity(isSelected && focusPane == .catalog ? 1 : 0)
             )
         }
         .buttonStyle(.plain)
@@ -393,76 +967,84 @@ struct WindowsGamesConsoleView: View {
             let verdicts = recipe.steamAppID.flatMap { gp.communityVerdicts[$0] } ?? []
             let ac = AntiCheatDB.bundled.entry(for: recipe)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    heroBanner(recipe: recipe, profile: profile)
+            ScrollViewReader { stageProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        heroBanner(recipe: recipe, profile: profile)
 
-                    // Primary Action Row
-                    actionRow(recipe: recipe, profile: profile)
+                        // Primary Action Row
+                        actionRow(recipe: recipe, profile: profile)
 
-                    // Live Launch Progress + Self-Healing Recovery Card
-                    if let profile {
-                        launchCard(profile: profile, recipe: recipe)
-                    }
-
-                    // Smart External Launchers (Obelisk for Linux-EAC, Siliconium for CoD, Mac Steam, CrossOver)
-                    externalBar(recipe: recipe, ac: ac)
-
-                    // Clean-Room Steam Bridge (Zero Windows Steam)
-                    if let profile, recipe.launch != .battlenet, recipe.steamAppID != nil {
-                        bridgeCard(profile: profile, recipe: recipe, ac: ac)
-                    }
-
-                    // 1-Click CrossOver Bottle Quick-Launch Strip (when CrossOver bottles have games)
-                    if !gp.crossOverGames.isEmpty {
-                        crossOverBottlesStrip
-                    }
-
-                    // 1-Click Epic / GOG / Heroic Quick-Launch Strip
-                    if !gp.storefrontGames.isEmpty {
-                        storefrontGamesStrip
-                    }
-
-                    // Compatibility + Live RAM-Tier Verdicts
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Image(systemName: evidence.level == .blocked ? "xmark.octagon.fill" : "checkmark.shield.fill")
-                                .foregroundStyle(evidence.level == .blocked ? .red : .green)
-                            Text(evidence.title).font(.headline).foregroundStyle(.white)
+                        // Live Launch Progress + Self-Healing Recovery Card
+                        if let profile {
+                            launchCard(profile: profile, recipe: recipe)
                         }
-                        if let detail = evidence.detail {
-                            Text(detail).font(.callout).foregroundStyle(.white.opacity(0.75))
+
+                        // Smart External Launchers (Obelisk for Linux-EAC, Siliconium for CoD, Mac Steam, CrossOver)
+                        externalBar(recipe: recipe, ac: ac)
+
+                        // Clean-Room Steam Bridge (Zero Windows Steam)
+                        if let profile, recipe.launch != .battlenet, recipe.steamAppID != nil {
+                            bridgeCard(profile: profile, recipe: recipe, ac: ac)
                         }
-                        if !verdicts.isEmpty {
-                            Divider().background(SeleneTheme.ink15)
-                            Text("Community RAM-Tier Results").font(.caption.bold()).foregroundStyle(.cyan)
-                            ForEach(verdicts.prefix(4)) { v in
-                                Text("• \(v.summary)").font(.caption).foregroundStyle(.white.opacity(0.85))
+
+                        // 1-Click CrossOver Bottle Quick-Launch Strip (when CrossOver bottles have games)
+                        if !gp.crossOverGames.isEmpty {
+                            crossOverBottlesStrip
+                        }
+
+                        // 1-Click Epic / GOG / Heroic Quick-Launch Strip
+                        if !gp.storefrontGames.isEmpty {
+                            storefrontGamesStrip
+                        }
+
+                        // Compatibility + Live RAM-Tier Verdicts
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Image(systemName: evidence.level == .blocked ? "xmark.octagon.fill" : "checkmark.shield.fill")
+                                    .foregroundStyle(evidence.level == .blocked ? .red : .green)
+                                Text(evidence.title).font(.headline).foregroundStyle(.white)
                             }
-                        }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-
-                    // Performance Pack + Lab + Snapshots (when profile exists)
-                    if let profile {
-                        performancePackCard(profile: profile, recipe: recipe)
-                    }
-
-                    if !recipe.notes.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Game Notes").font(.headline).foregroundStyle(.white)
-                            ForEach(recipe.notes, id: \.self) { note in
-                                Text("• \(note)").font(.callout).foregroundStyle(.white.opacity(0.75))
+                            if let detail = evidence.detail {
+                                Text(detail).font(.callout).foregroundStyle(.white.opacity(0.75))
+                            }
+                            if !verdicts.isEmpty {
+                                Divider().background(SeleneTheme.ink15)
+                                Text("Community RAM-Tier Results").font(.caption.bold()).foregroundStyle(.cyan)
+                                ForEach(verdicts.prefix(4)) { v in
+                                    Text("• \(v.summary)").font(.caption).foregroundStyle(.white.opacity(0.85))
+                                }
                             }
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+
+                        // Performance Pack + Lab + Snapshots (when profile exists)
+                        if let profile {
+                            performancePackCard(profile: profile, recipe: recipe)
+                        }
+
+                        if !recipe.notes.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Game Notes").font(.headline).foregroundStyle(.white)
+                                ForEach(recipe.notes, id: \.self) { note in
+                                    Text("• \(note)").font(.callout).foregroundStyle(.white.opacity(0.75))
+                                }
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                    .padding(24)
+                }
+                .onChange(of: focusedStageActionID) { _, id in
+                    guard let id else { return }
+                    withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                        stageProxy.scrollTo("stage-\(id)", anchor: .center)
                     }
                 }
-                .padding(24)
             }
         } else {
             VStack(spacing: 12) {
@@ -518,6 +1100,8 @@ struct WindowsGamesConsoleView: View {
                     Label("Set up GamePort first", systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
+                .overlay(stageFocusOverlay("primary-setup"))
+                .id("stage-primary-setup")
             } else if let profile {
                 if recipe.launch == .battlenet {
                     let bnInstalled = (try? gp.gameport.battleNet(for: profile.id).isInstalled) == true
@@ -531,6 +1115,8 @@ struct WindowsGamesConsoleView: View {
                             Label("Open Battle.net", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent).controlSize(.large)
+                        .overlay(stageFocusOverlay("primary-battlenet-open"))
+                        .id("stage-primary-battlenet-open")
                     } else {
                         Button {
                             gp.job("Installing Battle.net") { k, p in
@@ -541,6 +1127,8 @@ struct WindowsGamesConsoleView: View {
                             Label("Install Battle.net", systemImage: "arrow.down.circle.fill")
                         }
                         .buttonStyle(.borderedProminent).controlSize(.large)
+                        .overlay(stageFocusOverlay("primary-battlenet-install"))
+                        .id("stage-primary-battlenet-install")
                     }
                 } else {
                     Button {
@@ -549,6 +1137,8 @@ struct WindowsGamesConsoleView: View {
                         Label("Play", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large)
+                    .overlay(stageFocusOverlay("primary-play"))
+                    .id("stage-primary-play")
 
                     Button {
                         gp.job("Opening Steam") { k, p in _ = try k.openSteam(profile.id, progress: p); return "Steam opened" }
@@ -556,6 +1146,8 @@ struct WindowsGamesConsoleView: View {
                         Label("Open Steam", systemImage: "arrow.down.circle")
                     }
                     .buttonStyle(.bordered).controlSize(.large)
+                    .overlay(stageFocusOverlay("primary-open-steam"))
+                    .id("stage-primary-open-steam")
                 }
 
                 Button {
@@ -564,6 +1156,8 @@ struct WindowsGamesConsoleView: View {
                     Label("Stop", systemImage: "stop.fill")
                 }
                 .buttonStyle(.bordered).controlSize(.large)
+                .overlay(stageFocusOverlay("primary-stop"))
+                .id("stage-primary-stop")
 
                 if recipe.steamAppID != nil {
                     Button {
@@ -578,6 +1172,8 @@ struct WindowsGamesConsoleView: View {
                         Label("Benchmark FPS", systemImage: "gauge.with.dots.needle.67percent")
                     }
                     .buttonStyle(.bordered).controlSize(.large)
+                    .overlay(stageFocusOverlay("primary-benchmark"))
+                    .id("stage-primary-benchmark")
                 }
             } else {
                 Button {
@@ -588,6 +1184,8 @@ struct WindowsGamesConsoleView: View {
                     Label("Set up Windows Environment", systemImage: "plus.circle.fill")
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
+                .overlay(stageFocusOverlay("primary-create-profile"))
+                .id("stage-primary-create-profile")
             }
         }
         .disabled(gp.busy != nil)
@@ -619,7 +1217,7 @@ struct WindowsGamesConsoleView: View {
                 Label(diagnosis.headline, systemImage: "wrench.and.screwdriver.fill")
                     .font(.headline).foregroundStyle(.orange)
                 Text(diagnosis.explanation).font(.callout).foregroundStyle(.white.opacity(0.8))
-                ForEach(diagnosis.actions) { action in
+                ForEach(Array(diagnosis.actions.enumerated()), id: \.element.id) { index, action in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(action.title).font(.callout.bold()).foregroundStyle(.white)
@@ -628,7 +1226,10 @@ struct WindowsGamesConsoleView: View {
                         Spacer()
                         Button("Fix & Retry") {
                             gp.applyRecovery(action, to: profile, recipe: recipe, retry: true)
-                        }.buttonStyle(.borderedProminent).controlSize(.small)
+                        }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .overlay(stageFocusOverlay("recovery-fix-\(index)"))
+                        .id("stage-recovery-fix-\(index)")
                     }
                 }
                 HStack {
@@ -637,9 +1238,15 @@ struct WindowsGamesConsoleView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(report, forType: .string)
                         gp.say("✓ Copied redacted diagnostic report")
-                    }.controlSize(.small)
+                    }
+                    .controlSize(.small)
+                    .overlay(stageFocusOverlay("recovery-copy-report"))
+                    .id("stage-recovery-copy-report")
                     Spacer()
-                    Button("Dismiss") { gp.launchState = .idle }.controlSize(.small)
+                    Button("Dismiss") { gp.launchState = .idle }
+                        .controlSize(.small)
+                        .overlay(stageFocusOverlay("recovery-dismiss"))
+                        .id("stage-recovery-dismiss")
                 }
             }
             .padding(14)
@@ -670,6 +1277,9 @@ struct WindowsGamesConsoleView: View {
                             Link("Get Obelisk…", destination: url).font(.caption.bold())
                         }
                     }
+                    .padding(4)
+                    .overlay(stageFocusOverlay("ext-obelisk"))
+                    .id("stage-ext-obelisk")
                 }
                 if showSiliconium {
                     HStack {
@@ -683,6 +1293,9 @@ struct WindowsGamesConsoleView: View {
                             Link("Get Siliconium…", destination: url).font(.caption.bold())
                         }
                     }
+                    .padding(4)
+                    .overlay(stageFocusOverlay("ext-siliconium"))
+                    .id("stage-ext-siliconium")
                 }
                 if let macGame, let url = URL(string: "steam://rungameid/\(macGame.appID)") {
                     HStack {
@@ -691,6 +1304,9 @@ struct WindowsGamesConsoleView: View {
                         Spacer()
                         Button("Play in Mac Steam") { NSWorkspace.shared.open(url) }.controlSize(.small)
                     }
+                    .padding(4)
+                    .overlay(stageFocusOverlay("ext-mac-steam"))
+                    .id("stage-ext-mac-steam")
                 }
                 if let cxBottle, let appID = recipe.steamAppID, gp.externalEnv.crossoverApp != nil {
                     HStack {
@@ -706,6 +1322,9 @@ struct WindowsGamesConsoleView: View {
                             ))
                         }.controlSize(.small)
                     }
+                    .padding(4)
+                    .overlay(stageFocusOverlay("ext-crossover"))
+                    .id("stage-ext-crossover")
                 }
             }
             .padding(12)
@@ -731,11 +1350,15 @@ struct WindowsGamesConsoleView: View {
                         }
                         .buttonStyle(.borderedProminent).controlSize(.small)
                         .disabled(!gp.bridgeStatus.isReadyToLaunch || gp.busy != nil)
+                        .overlay(stageFocusOverlay("bridge-play"))
+                        .id("stage-bridge-play")
                     } else {
                         Button(gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true ? "Show Download" : "Download Game") {
                             gp.startSteamDownload(appID: appID, title: recipe.title, origin: .console)
                         }
                         .buttonStyle(.bordered).controlSize(.small)
+                        .overlay(stageFocusOverlay("bridge-download"))
+                        .id("stage-bridge-download")
                     }
                 }
                 if case .allowed = vac {
@@ -791,172 +1414,213 @@ struct WindowsGamesConsoleView: View {
     }
 
     private var epicGogStage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Epic Games, GOG & Heroic").font(.largeTitle.bold()).foregroundStyle(.white)
-                Text("Download Windows games natively at full macOS speed and launch straight on CrossOver.app (0 MB) or GamePort PowerKit — zero Epic Games Launcher or GOG Galaxy in RAM.")
-                    .font(.callout).foregroundStyle(.white.opacity(0.75))
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Epic Games, GOG & Heroic").font(.largeTitle.bold()).foregroundStyle(.white)
+                    Text("Download Windows games natively at full macOS speed and launch straight on CrossOver.app (0 MB) or GamePort PowerKit — zero Epic Games Launcher or GOG Galaxy in RAM.")
+                        .font(.callout).foregroundStyle(.white.opacity(0.75))
 
-                HStack(spacing: 12) {
-                    // Epic Games card
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Epic Games (legendary \(EpicStorefront.version))", systemImage: "gamecontroller.fill")
-                            .font(.headline).foregroundStyle(.purple)
-                        Text(gp.epicSignedIn ? "Connected\(gp.epicAccount.map { " as \($0)" } ?? "") · \(gp.epicLibrary.count) Windows titles" : (gp.epicInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 13.5 MB"))
-                            .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        HStack {
-                            if !gp.epicInstalled {
-                                Button("Install legendary") {
-                                    gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
-                                }.buttonStyle(.borderedProminent)
-                            } else if !gp.epicSignedIn {
-                                Button("Sign In to Epic") {
-                                    NSWorkspace.shared.open(EpicStorefront.loginURL)
-                                    authCode = ""
-                                    authPrompt = .epic
-                                }.buttonStyle(.borderedProminent)
-                            } else {
-                                Button("Refresh Library") { gp.refreshEpicLibrary() }.buttonStyle(.bordered)
-                                Button("Sign Out") { try? gp.gameport.epic.signOut(); gp.refresh() }.buttonStyle(.bordered)
-                            }
-                        }.disabled(gp.busy != nil)
-                    }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-
-                    // GOG card
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("GOG (gogdl \(GOGStorefront.version) · DRM-Free)", systemImage: "opticaldisc.fill")
-                            .font(.headline).foregroundStyle(.cyan)
-                        Text(gp.gogSignedIn ? "Connected · DRM-free native downloads" : (gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB"))
-                            .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        HStack {
-                            if !gp.gogInstalled {
-                                Button("Install gogdl") {
-                                    gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
-                                }.buttonStyle(.borderedProminent)
-                            } else if !gp.gogSignedIn {
-                                Button("Sign In to GOG") {
-                                    NSWorkspace.shared.open(GOGStorefront.loginURL)
-                                    authCode = ""
-                                    authPrompt = .gog
-                                }.buttonStyle(.borderedProminent)
-                            } else {
-                                TextField("GOG Game ID", text: $gogDownloadID).textFieldStyle(.roundedBorder).frame(maxWidth: 130)
-                                Button("Download") {
-                                    let id = gogDownloadID
-                                    gogDownloadID = ""
-                                    gp.downloadGOGGame(gameID: id)
-                                }.buttonStyle(.borderedProminent).disabled(gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
-                                Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }.buttonStyle(.bordered)
-                            }
-                        }.disabled(gp.busy != nil)
-                    }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                }
-
-                let games = mergedEpicAndGOGGames
-                if !games.isEmpty {
-                    Text("Your Epic, GOG & Heroic Library (\(games.count))").font(.headline).foregroundStyle(.white)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                        ForEach(games) { game in
-                            VStack(alignment: .leading, spacing: 8) {
-                                if let url = game.artworkURL {
-                                    AsyncImage(url: url) { phase in
-                                        if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                        else { Color.white.opacity(0.08) }
+                    HStack(spacing: 12) {
+                        // Epic Games card
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Epic Games (legendary \(EpicStorefront.version))", systemImage: "gamecontroller.fill")
+                                .font(.headline).foregroundStyle(.purple)
+                            Text(gp.epicSignedIn ? "Connected\(gp.epicAccount.map { " as \($0)" } ?? "") · \(gp.epicLibrary.count) Windows titles" : (gp.epicInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 13.5 MB"))
+                                .font(.caption).foregroundStyle(.white.opacity(0.75))
+                            HStack {
+                                if !gp.epicInstalled {
+                                    Button("Install legendary") {
+                                        gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
                                     }
-                                    .frame(height: 120).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .buttonStyle(.borderedProminent)
+                                    .overlay(stageFocusOverlay("epic-install"))
+                                    .id("stage-epic-install")
+                                } else if !gp.epicSignedIn {
+                                    Button("Sign In to Epic") {
+                                        NSWorkspace.shared.open(EpicStorefront.loginURL)
+                                        authCode = ""
+                                        authPrompt = .epic
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .overlay(stageFocusOverlay("epic-signin"))
+                                    .id("stage-epic-signin")
+                                } else {
+                                    Button("Refresh Library") { gp.refreshEpicLibrary() }
+                                        .buttonStyle(.bordered)
+                                        .overlay(stageFocusOverlay("epic-refresh"))
+                                        .id("stage-epic-refresh")
+                                    Button("Sign Out") { try? gp.gameport.epic.signOut(); gp.refresh() }
+                                        .buttonStyle(.bordered)
+                                        .overlay(stageFocusOverlay("epic-signout"))
+                                        .id("stage-epic-signout")
                                 }
-                                Text(game.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
-                                Text(game.store.displayName).font(.caption2).foregroundStyle(.white.opacity(0.65))
-                                HStack {
-                                    if game.isInstalled {
-                                        Button {
-                                            gp.launchStorefrontGame(game)
-                                        } label: {
-                                            Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-                                        }
-                                        .buttonStyle(.borderedProminent).controlSize(.small)
-                                    } else if game.store == .epic {
-                                        Button {
-                                            gp.downloadEpicGame(game)
-                                        } label: {
-                                            Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
-                                        }
-                                        .buttonStyle(.bordered).controlSize(.small)
+                            }.disabled(gp.busy != nil)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+
+                        // GOG card
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("GOG (gogdl \(GOGStorefront.version) · DRM-Free)", systemImage: "opticaldisc.fill")
+                                .font(.headline).foregroundStyle(.cyan)
+                            Text(gp.gogSignedIn ? "Connected · DRM-free native downloads" : (gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB"))
+                                .font(.caption).foregroundStyle(.white.opacity(0.75))
+                            HStack {
+                                if !gp.gogInstalled {
+                                    Button("Install gogdl") {
+                                        gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
                                     }
-                                }.disabled(gp.busy != nil)
+                                    .buttonStyle(.borderedProminent)
+                                    .overlay(stageFocusOverlay("gog-install"))
+                                    .id("stage-gog-install")
+                                } else if !gp.gogSignedIn {
+                                    Button("Sign In to GOG") {
+                                        NSWorkspace.shared.open(GOGStorefront.loginURL)
+                                        authCode = ""
+                                        authPrompt = .gog
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .overlay(stageFocusOverlay("gog-signin"))
+                                    .id("stage-gog-signin")
+                                } else {
+                                    TextField("GOG Game ID", text: $gogDownloadID).textFieldStyle(.roundedBorder).frame(maxWidth: 130)
+                                    Button("Download") {
+                                        let id = gogDownloadID
+                                        gogDownloadID = ""
+                                        gp.downloadGOGGame(gameID: id)
+                                    }.buttonStyle(.borderedProminent).disabled(gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
+                                    Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }
+                                        .buttonStyle(.bordered)
+                                        .overlay(stageFocusOverlay("gog-signout"))
+                                        .id("stage-gog-signout")
+                                }
+                            }.disabled(gp.busy != nil)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    let games = mergedEpicAndGOGGames
+                    if !games.isEmpty {
+                        Text("Your Epic, GOG & Heroic Library (\(games.count))").font(.headline).foregroundStyle(.white)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                            ForEach(Array(games.enumerated()), id: \.element.id) { idx, game in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if let url = game.artworkURL {
+                                        AsyncImage(url: url) { phase in
+                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
+                                            else { Color.white.opacity(0.08) }
+                                        }
+                                        .frame(height: 120).clipped()
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    Text(game.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
+                                    Text(game.store.displayName).font(.caption2).foregroundStyle(.white.opacity(0.65))
+                                    HStack {
+                                        if game.isInstalled {
+                                            Button {
+                                                gp.launchStorefrontGame(game)
+                                            } label: {
+                                                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                                            }
+                                            .buttonStyle(.borderedProminent).controlSize(.small)
+                                        } else if game.store == .epic {
+                                            Button {
+                                                gp.downloadEpicGame(game)
+                                            } label: {
+                                                Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                                            }
+                                            .buttonStyle(.bordered).controlSize(.small)
+                                        }
+                                    }.disabled(gp.busy != nil)
+                                }
+                                .padding(12)
+                                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(stageFocusOverlay("storefront-card-\(idx)", cornerRadius: 12))
+                                .id("stage-storefront-card-\(idx)")
                             }
-                            .padding(12)
-                            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
                 }
+                .padding(24)
             }
-            .padding(24)
+            .onChange(of: focusedStageActionID) { _, id in
+                guard let id else { return }
+                withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                    proxy.scrollTo("stage-\(id)", anchor: .center)
+                }
+            }
         }
     }
 
     private var crossOverStage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("CrossOver Mode (0 MB Engine & 1-Click Bottles)").font(.largeTitle.bold()).foregroundStyle(.white)
-                if let cx = gp.crossOverInstallation {
-                    HStack(spacing: 12) {
-                        Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(.green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("CrossOver \(cx.version ?? "") connected at \(cx.appURL.path)").font(.headline).foregroundStyle(.white)
-                            Text("Available as a 0 MB system engine for all PowerKit, Epic, GOG & Steam Bridge games — plus 1-click bottle launch below.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        }
-                    }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                } else {
-                    HStack(spacing: 12) {
-                        Image(systemName: "sparkles").font(.title2).foregroundStyle(.cyan)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("CrossOver.app not installed — GamePort PowerKit is active").font(.headline).foregroundStyle(.white)
-                            Text("You don't need CrossOver! GamePort PowerKit runs your games with free built-in engines, DXMT/DXVK/D3DMetal, and APFS snapshots.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        }
-                    }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                }
-
-                if !gp.crossOverGames.isEmpty {
-                    Text("Discovered CrossOver Bottle Games (\(gp.crossOverGames.count))").font(.headline).foregroundStyle(.white)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                        ForEach(gp.crossOverGames) { item in
-                            VStack(alignment: .leading, spacing: 8) {
-                                if case .steam(let appID) = item.kind, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
-                                    AsyncImage(url: url) { phase in
-                                        if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                        else { Color.orange.opacity(0.12) }
-                                    }
-                                    .frame(height: 100).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                }
-                                Text(item.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
-                                Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange)
-                                Button {
-                                    gp.launchCrossOverGame(item)
-                                } label: {
-                                    Label("1-Click Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent).controlSize(.small)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("CrossOver Mode (0 MB Engine & 1-Click Bottles)").font(.largeTitle.bold()).foregroundStyle(.white)
+                    if let cx = gp.crossOverInstallation {
+                        HStack(spacing: 12) {
+                            Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("CrossOver \(cx.version ?? "") connected at \(cx.appURL.path)").font(.headline).foregroundStyle(.white)
+                                Text("Available as a 0 MB system engine for all PowerKit, Epic, GOG & Steam Bridge games — plus 1-click bottle launch below.")
+                                    .font(.caption).foregroundStyle(.white.opacity(0.75))
                             }
-                            .padding(12)
-                            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        HStack(spacing: 12) {
+                            Image(systemName: "sparkles").font(.title2).foregroundStyle(.cyan)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("CrossOver.app not installed — GamePort PowerKit is active").font(.headline).foregroundStyle(.white)
+                                Text("You don't need CrossOver! GamePort PowerKit runs your games with free built-in engines, DXMT/DXVK/D3DMetal, and APFS snapshots.")
+                                    .font(.caption).foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    if !gp.crossOverGames.isEmpty {
+                        Text("Discovered CrossOver Bottle Games (\(gp.crossOverGames.count))").font(.headline).foregroundStyle(.white)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                            ForEach(Array(gp.crossOverGames.enumerated()), id: \.element.id) { idx, item in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if case .steam(let appID) = item.kind, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
+                                        AsyncImage(url: url) { phase in
+                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
+                                            else { Color.orange.opacity(0.12) }
+                                        }
+                                        .frame(height: 100).clipped()
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    Text(item.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
+                                    Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange)
+                                    Button {
+                                        gp.launchCrossOverGame(item)
+                                    } label: {
+                                        Label("1-Click Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.borderedProminent).controlSize(.small)
+                                }
+                                .padding(12)
+                                .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(stageFocusOverlay("crossover-card-\(idx)", cornerRadius: 12))
+                                .id("stage-crossover-card-\(idx)")
+                            }
                         }
                     }
+                }
+                .padding(24)
+            }
+            .onChange(of: focusedStageActionID) { _, id in
+                guard let id else { return }
+                withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                    proxy.scrollTo("stage-\(id)", anchor: .center)
                 }
             }
-            .padding(24)
         }
     }
 
@@ -998,7 +1662,11 @@ struct WindowsGamesConsoleView: View {
                     set: { r in gp.updateProfile(profile.id) { $0.renderer = r } }
                 )) {
                     ForEach(Renderer.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) }
-                }.frame(maxWidth: 220)
+                }
+                .frame(maxWidth: 220)
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-renderer"))
+                .id("stage-perf-renderer")
 
                 Picker("Scaling", selection: Binding<Int>(
                     get: { profile.retinaMode == nil ? 0 : (profile.retinaMode == true ? 2 : 1) },
@@ -1007,14 +1675,22 @@ struct WindowsGamesConsoleView: View {
                     Text("Auto").tag(0)
                     Text("1× Native (Faster)").tag(1)
                     Text("Retina HiDPI").tag(2)
-                }.frame(maxWidth: 220)
+                }
+                .frame(maxWidth: 220)
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-scaling"))
+                .id("stage-perf-scaling")
 
                 Picker("Runner", selection: Binding<ExecutionRunner>(
                     get: { profile.executionRunner ?? .rosetta },
                     set: { r in gp.updateProfile(profile.id) { $0.executionRunner = r == .rosetta ? nil : r } }
                 )) {
                     ForEach(ExecutionRunner.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.frame(maxWidth: 200)
+                }
+                .frame(maxWidth: 200)
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-runner"))
+                .id("stage-perf-runner")
             }
 
             HStack(spacing: 20) {
@@ -1022,18 +1698,33 @@ struct WindowsGamesConsoleView: View {
                     get: { profile.performanceCores ?? true },
                     set: { on in gp.updateProfile(profile.id) { $0.performanceCores = on } }
                 ))
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-pcores"))
+                .id("stage-perf-pcores")
+
                 Toggle("MetalFX", isOn: Binding(
                     get: { profile.metalFX == true },
                     set: { on in gp.updateProfile(profile.id) { $0.metalFX = on ? true : nil } }
                 ))
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-metalfx"))
+                .id("stage-perf-metalfx")
+
                 Toggle("x87sidecar", isOn: Binding(
                     get: { profile.x87Acceleration == true },
                     set: { on in gp.updateProfile(profile.id) { $0.x87Acceleration = on ? true : nil } }
                 ))
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-x87"))
+                .id("stage-perf-x87")
+
                 Toggle("Metal HUD", isOn: Binding(
                     get: { profile.metalHUD },
                     set: { on in gp.updateProfile(profile.id) { $0.metalHUD = on } }
                 ))
+                .padding(4)
+                .overlay(stageFocusOverlay("perf-metalhud"))
+                .id("stage-perf-metalhud")
             }.foregroundStyle(.white)
 
             Divider().background(SeleneTheme.ink15)
@@ -1043,21 +1734,30 @@ struct WindowsGamesConsoleView: View {
                 Spacer()
                 Button("Snapshot Now") {
                     gp.job("Snapshot \(profile.id)") { k, _ in try k.snapshot(profile.id).name }
-                }.controlSize(.small).disabled(gp.busy != nil)
+                }
+                .controlSize(.small).disabled(gp.busy != nil)
+                .overlay(stageFocusOverlay("perf-snapshot"))
+                .id("stage-perf-snapshot")
                 if let latest = snaps.first {
                     Button("Rollback to \(latest.name)") {
                         gp.job("Rollback \(profile.id)") { k, _ in
                             _ = try k.restore(profile.id, snapshot: latest.name)
                             return "Restored \(latest.name)"
                         }
-                    }.controlSize(.small).disabled(gp.busy != nil)
+                    }
+                    .controlSize(.small).disabled(gp.busy != nil)
+                    .overlay(stageFocusOverlay("perf-rollback"))
+                    .id("stage-perf-rollback")
                 }
                 Button("Copy Diagnostic Report") {
                     let report = gp.gameport.diagnosticReport(profileID: profile.id)
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(report, forType: .string)
                     gp.say("✓ Copied redacted diagnostic report")
-                }.controlSize(.small)
+                }
+                .controlSize(.small)
+                .overlay(stageFocusOverlay("perf-copy-report"))
+                .id("stage-perf-copy-report")
             }
         }
         .padding(14)
