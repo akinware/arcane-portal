@@ -32,26 +32,44 @@ public enum BackgroundSourceID: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// Only `https` with a non-empty host.
+    /// Only public `https` with no embedded credentials, default port, and a public host.
     public static func isHTTPS(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty else { return false }
-        return true
+        RemoteMediaURL.isPublicHTTPS(url)
     }
 
     /// Only `https` on this source's own host(s), so remote listings and persisted credits
     /// cannot make Arcane open local files, custom URL schemes, or untrusted sites.
     public func isTrustedPageURL(_ url: URL) -> Bool {
-        guard Self.isHTTPS(url), let host = url.host?.lowercased() else { return false }
         switch self {
-        case .wallhaven: return Self.matchesDomain(host, "wallhaven.cc")
-        case .danbooru: return host == "danbooru.donmai.us"
-        case .motionbgs: return Self.matchesDomain(host, "motionbgs.com")
-        case .steam: return host == "store.steampowered.com"
+        case .wallhaven: return RemoteMediaURL.isTrusted(url, allowedDomains: ["wallhaven.cc"])
+        case .danbooru: return RemoteMediaURL.isTrusted(url, exactHosts: ["danbooru.donmai.us"])
+        case .motionbgs: return RemoteMediaURL.isTrusted(url, allowedDomains: ["motionbgs.com"])
+        case .steam: return RemoteMediaURL.isTrusted(url, exactHosts: ["store.steampowered.com"])
         }
     }
 
-    private static func matchesDomain(_ host: String, _ domain: String) -> Bool {
-        host == domain || (host.hasSuffix(".\(domain)") && !host.hasPrefix("."))
+    /// Only `https` on this source's API and media CDN host(s).
+    public func isTrustedMediaURL(_ url: URL) -> Bool {
+        switch self {
+        case .wallhaven: return RemoteMediaURL.isTrusted(url, allowedDomains: ["wallhaven.cc"])
+        case .danbooru: return RemoteMediaURL.isTrusted(url, allowedDomains: ["donmai.us"])
+        case .motionbgs: return RemoteMediaURL.isTrusted(url, allowedDomains: ["motionbgs.com"])
+        case .steam:
+            return RemoteMediaURL.isTrusted(
+                url,
+                allowedDomains: ["steamstatic.com", "steampowered.com", "steamusercontent.com"],
+                exactHosts: ["steamcdn-a.akamaihd.net"]
+            )
+        }
+    }
+
+    /// Redirect policy for downloads from this source: keeps Wallhaven, Danbooru, and Steam
+    /// within their own domains, and allows public HTTPS CDN redirects for MotionBGs.
+    public func isTrustedRedirectURL(_ url: URL) -> Bool {
+        switch self {
+        case .wallhaven, .danbooru, .steam: return isTrustedMediaURL(url)
+        case .motionbgs: return RemoteMediaURL.isPublicHTTPS(url)
+        }
     }
 }
 
@@ -203,8 +221,9 @@ public enum WallhavenAPI {
         let items = search.data.compactMap { item -> OnlineBackground? in
             guard item.purity == "sfw",
                   let page = URL(string: item.url), BackgroundSourceID.wallhaven.isTrustedPageURL(page),
-                  let file = URL(string: item.path), BackgroundSourceID.isHTTPS(file),
-                  let thumb = URL(string: item.thumbs.large ?? item.path), BackgroundSourceID.isHTTPS(thumb) else { return nil }
+                  let file = URL(string: item.path), BackgroundSourceID.wallhaven.isTrustedMediaURL(file),
+                  let thumb = URL(string: item.thumbs.large ?? item.path),
+                  BackgroundSourceID.wallhaven.isTrustedMediaURL(thumb) else { return nil }
             return OnlineBackground(source: .wallhaven, sourceID: item.id, kind: .image,
                                     title: readableTag(item.category ?? "Wallhaven"), author: nil,
                                     width: item.dimension_x, height: item.dimension_y,
@@ -291,7 +310,9 @@ public enum DanbooruAPI {
                   abs(Double(width) / Double(height) - 16.0 / 9) < 0.03,
                   let ext = post.file_ext?.lowercased(), imageExtensions.contains(ext),
                   let file = post.file_url.flatMap(URL.init(string:)),
-                  let thumb = (post.large_file_url ?? post.file_url).flatMap(URL.init(string:)) else { return nil }
+                  BackgroundSourceID.danbooru.isTrustedMediaURL(file),
+                  let thumb = (post.large_file_url ?? post.file_url).flatMap(URL.init(string:)),
+                  BackgroundSourceID.danbooru.isTrustedMediaURL(thumb) else { return nil }
             let artist = post.tag_string_artist?.split(separator: " ").first.map { readableTag(String($0)).lowercased() }
             let title = post.tag_string_copyright?.split(separator: " ").first.map { readableTag(String($0)) }
             return OnlineBackground(source: .danbooru, sourceID: String(post.id), kind: .image,

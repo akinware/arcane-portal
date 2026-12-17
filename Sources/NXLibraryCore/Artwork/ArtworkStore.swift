@@ -27,16 +27,28 @@ public protocol ArtworkHTTPClient {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
-public struct URLSessionArtworkClient: ArtworkHTTPClient {
+public struct URLSessionArtworkClient: ArtworkHTTPClient, Sendable {
+    public static let defaultMaxBytes = 16 * 1024 * 1024
+    public static let defaultMaxRedirects = 3
+
     private let session: URLSession
-    public init(session: URLSession = .shared) { self.session = session }
+    private let maxBytes: Int
+    private let maxRedirects: Int
+    private let validateURL: @Sendable (URL) -> Bool
+
+    public init(session: URLSession = .shared,
+                maxBytes: Int = URLSessionArtworkClient.defaultMaxBytes,
+                maxRedirects: Int = URLSessionArtworkClient.defaultMaxRedirects,
+                validateURL: @escaping @Sendable (URL) -> Bool = RemoteMediaURL.isPublicHTTPS) {
+        self.session = session
+        self.maxBytes = maxBytes
+        self.maxRedirects = maxRedirects
+        self.validateURL = validateURL
+    }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        return (data, http)
+        try await BoundedDownload.data(for: request, session: session, limit: maxBytes,
+                                       maxRedirects: maxRedirects, validateURL: validateURL)
     }
 }
 
@@ -128,29 +140,18 @@ public final class ArtworkStore: ObservableObject {
                 return cachedURL(titleID: titleID, kind: kind)
             }
 
+            let maxPixelSize = kind.maxPixelSize
+            let asPNG = kind.isPNG
+            let encoded = await Task.detached(priority: .utility) {
+                Self.downsample(data, maxPixelSize: maxPixelSize, png: asPNG)
+            }.value
+            guard let encoded else { return cachedURL(titleID: titleID, kind: kind) }
+
             let url = fileURL(titleID: titleID, kind: kind)
             try fileManager.createDirectory(at: url.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
-
-            if kind == .logo {
-                try data.write(to: url, options: .atomic)
-                return url
-            } else if kind == .square {
-                let png = await Task.detached(priority: .utility) {
-                    Self.downsample(data, maxPixelSize: ArtworkKind.square.maxPixelSize, png: true)
-                }.value
-                guard let png else { return cachedURL(titleID: titleID, kind: kind) }
-                try png.write(to: url, options: .atomic)
-                return url
-            } else {
-                let maxPixelSize = kind.maxPixelSize
-                let jpeg = await Task.detached(priority: .utility) {
-                    Self.downsample(data, maxPixelSize: maxPixelSize)
-                }.value
-                guard let jpeg else { return cachedURL(titleID: titleID, kind: kind) }
-                try jpeg.write(to: url, options: .atomic)
-                return url
-            }
+            try encoded.write(to: url, options: .atomic)
+            return url
         } catch {
             if kind == .hero, fetchURL.absoluteString != "https://api.nlib.cc/nx/\(titleID)/banner",
                titleID.count == 16, titleID.hasPrefix("0100") {

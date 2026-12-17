@@ -10,6 +10,10 @@ actor OnlineBackgroundService {
     static let shared = OnlineBackgroundService()
 
     static let userAgent = AppIdentity.userAgent()
+    static let listingMaxBytes = 4 * 1024 * 1024
+    static let thumbnailMaxBytes = 8 * 1024 * 1024
+    static let downloadMaxBytes: Int64 = 250 * 1024 * 1024
+    static let maxRedirects = 3
     private static let spacing: [BackgroundSourceID: TimeInterval] = [.wallhaven: 60.0 / 45, .danbooru: 1,
                                                                       .motionbgs: 1, .steam: 1]
     private let session: URLSession
@@ -80,15 +84,21 @@ actor OnlineBackgroundService {
         SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Waits for the source's next free slot, then fetches.
+    /// Waits for the source's next free slot, then fetches within the listing byte cap.
     private func fetch(_ url: URL, pacedFor source: BackgroundSourceID) async throws -> Data {
         let now = Date()
         let slot = max(now, nextSlot[source] ?? now)
         nextSlot[source] = slot.addingTimeInterval(Self.spacing[source] ?? 1)
         let wait = slot.timeIntervalSince(now)
         if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
-        let (data, response) = try await session.data(from: url)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let (data, http) = try await BoundedDownload.data(
+            for: request, session: session, limit: Self.listingMaxBytes,
+            maxRedirects: Self.maxRedirects, validateURL: { source.isTrustedMediaURL($0) }
+        )
+        guard (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
         return data
@@ -99,6 +109,7 @@ actor OnlineBackgroundService {
     /// Downloads the full file, records its credit and returns the wallpaper id.
     func download(_ item: OnlineBackground, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
         guard let remote = item.fileURL else { throw URLError(.fileDoesNotExist) }
+        guard item.source.isTrustedMediaURL(remote) else { throw URLError(.unsupportedURL) }
         var title = item.title
         var author = item.author
         if item.source == .wallhaven,
@@ -112,10 +123,16 @@ actor OnlineBackgroundService {
            let name = try? SteamAPI.parseGameNames(data)[app] {
             author = name
         }
-        let delegate = DownloadProgress(progress)
-        let (temporary, response) = try await session.download(from: remote, delegate: delegate)
+        var request = URLRequest(url: remote)
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let (temporary, http) = try await BoundedDownload.download(
+            for: request, session: session, limit: Self.downloadMaxBytes,
+            maxRedirects: Self.maxRedirects,
+            validateURL: { item.source.isTrustedRedirectURL($0) },
+            progress: progress
+        )
         defer { try? FileManager.default.removeItem(at: temporary) }
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        guard (200..<300).contains(http.statusCode) else {
             try? FileManager.default.removeItem(at: temporary)
             throw URLError(.badServerResponse)
         }
@@ -157,19 +174,28 @@ actor OnlineBackgroundService {
 
     /// The thumbnail's file, fetched (no pacing: these come from the sources' image hosts) when missing or stale.
     func thumbnailFile(for url: URL) async -> URL? {
+        guard RemoteMediaURL.isPublicHTTPS(url) else { return nil }
         let fileManager = FileManager.default
         let folder = Self.thumbnailFolder
         if !pruned {
             pruned = true
             pruneThumbnails(in: folder)
         }
-        let file = folder.appendingPathComponent(Self.hashName(url) + "." + (url.pathExtension.isEmpty ? "jpg" : url.pathExtension))
+        let rawExt = url.pathExtension.lowercased()
+        let ext = !rawExt.isEmpty && rawExt.count <= 8 && rawExt.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+            ? rawExt : "jpg"
+        let file = folder.appendingPathComponent(Self.hashName(url) + "." + ext)
         if let modified = (try? fileManager.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date,
            Date().timeIntervalSince(modified) < Self.thumbnailLife {
             return file
         }
-        guard let (data, response) = try? await session.data(from: url),
-              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, http) = try? await BoundedDownload.data(
+            for: request, session: session, limit: Self.thumbnailMaxBytes,
+            maxRedirects: Self.maxRedirects, validateURL: RemoteMediaURL.isPublicHTTPS
+        ), (200..<300).contains(http.statusCode) else { return nil }
         try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return nil }
         return file
@@ -185,18 +211,4 @@ actor OnlineBackgroundService {
             }
         }
     }
-}
-
-/// Reports a download's share done.
-private final class DownloadProgress: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let report: @Sendable (Double) -> Void
-    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        report(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }

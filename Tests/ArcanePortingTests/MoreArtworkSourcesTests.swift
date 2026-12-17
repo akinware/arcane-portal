@@ -269,4 +269,71 @@ final class MoreArtworkSourcesTests: XCTestCase {
         XCTAssertEqual(list.first?.url.absoluteString,
                        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/367520/logo_2x.png")
     }
+
+    // MARK: - URL allowlists
+
+    func testParsersRejectUnsafeSchemesPrivateIPsAndUntrustedHosts() {
+        let badURLs = [
+            "http://example.com/art.png",
+            "file:///etc/passwd",
+            "http://127.0.0.1:8080/art.png",
+            "https://127.0.0.1/art.png",
+            "https://10.0.0.1/art.png",
+            "https://192.168.1.1/art.png",
+            "https://printer.local/art.png",
+            "https://evil.example/art.png",
+        ]
+
+        // OnlineArtwork.screenshots
+        XCTAssertEqual(
+            OnlineArtwork.screenshots(badURLs + ["https://shared.akamai.steamstatic.com/ss.jpg"],
+                                      source: "Test", allowedDomains: ["steamstatic.com"]).map(\.url.absoluteString),
+            ["https://shared.akamai.steamstatic.com/ss.jpg"]
+        )
+
+        // SteamStoreArt.screenshots
+        let steamShots = (badURLs + ["https://shared.akamai.steamstatic.com/ok.jpg?t=1"]).enumerated().map {
+            #"{"id":\#($0.offset),"path_full":"\#($0.element)"}"#
+        }.joined(separator: ",")
+        let steamData = Data(#"{"1":{"data":{"screenshots":[\#(steamShots)]}}}"#.utf8)
+        XCTAssertEqual(SteamStoreArt.screenshots(in: steamData, appID: 1).map(\.url.absoluteString),
+                       ["https://shared.akamai.steamstatic.com/ok.jpg"])
+
+        // MediaWikiLogos.parse
+        let wikiPages = (badURLs + ["https://pikmin.wiki.gallery/images/Pikmin_4_Logo.png"]).enumerated().map {
+            #"{"title":"File:Pikmin 4 Logo.png","index":\#($0.offset),"imageinfo":[{"mime":"image/png","width":800,"url":"\#($0.element)"}]}"#
+        }.joined(separator: ",")
+        let wikiData = Data(#"{"query":{"pages":[\#(wikiPages)]}}"#.utf8)
+        XCTAssertEqual(MediaWikiLogos.parse(wikiData, gameNames: ["Pikmin 4"]).map(\.absoluteString),
+                       ["https://pikmin.wiki.gallery/images/Pikmin_4_Logo.png"])
+        // CommonsLogos.parse rejects non-Wikimedia hosts even if another fan wiki uses them.
+        XCTAssertEqual(CommonsLogos.parse(wikiData, gameNames: ["Pikmin 4"]), [])
+
+        // XboxStoreArt.candidates
+        let xboxImages = badURLs.map { #"{"ImagePurpose":"Poster","Uri":"\#($0)"}"# }
+            + [#"{"ImagePurpose":"Poster","Uri":"//store-images.s-microsoft.com/image/ok"}"#]
+        let xboxData = Data(#"{"Products":[{"LocalizedProperties":[{"Images":[\#(xboxImages.joined(separator: ","))]}]}]}"#.utf8)
+        XCTAssertEqual(XboxStoreArt.candidates(in: xboxData).map(\.url.absoluteString),
+                       ["https://store-images.s-microsoft.com/image/ok"])
+
+        // GOGArt.candidates
+        let gogData = Data("""
+        {"products":[{"title":"Hollow Knight",
+          "logo":"http://images.gog-statics.com/logo.png",
+          "coverVertical":"file:///tmp/cover.jpg",
+          "coverHorizontal":"https://127.0.0.1/h.jpg",
+          "galaxyBackgroundImage":"https://evil.example/bg.jpg",
+          "screenshots":["https://10.0.0.1/s1.jpg","https://images.gog-statics.com/ok.jpg"]}]}
+        """.utf8)
+        XCTAssertEqual(GOGArt.candidates(in: gogData, matching: ["Hollow Knight"]).map(\.url.absoluteString),
+                       ["https://images.gog-statics.com/ok.jpg"])
+
+        // NintendoEuropeArt.candidates
+        let nintendoBad = Data("""
+        {"response":{"docs":[{"title":"Celeste",
+          "image_url_h2x1_s":"http://127.0.0.1:8080/banner_image500w.jpg",
+          "image_url_sq_s":"https://evil.example/sq.jpg"}]}}
+        """.utf8)
+        XCTAssertEqual(NintendoEuropeArt.candidates(in: nintendoBad, matching: ["Celeste"]), [])
+    }
 }

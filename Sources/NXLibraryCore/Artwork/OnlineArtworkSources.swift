@@ -56,13 +56,16 @@ public enum SteamStoreArt {
         return components.url
     }
 
+    static let imageDomains = ["steamstatic.com", "steamusercontent.com", "steamcdn-a.akamaihd.net"]
+
     /// The store page's first screenshots at full size, as backgrounds.
     public static func screenshots(in data: Data, appID: Int) -> [ArtworkCandidate] {
         struct Shot: Decodable { var path_full: String }
         struct Body: Decodable { struct Inner: Decodable { var screenshots: [Shot]? }; var data: Inner? }
         guard let body = (try? JSONDecoder().decode([String: Body].self, from: data))?[String(appID)],
               let shots = body.data?.screenshots else { return [] }
-        return OnlineArtwork.screenshots(shots.map(\.path_full), source: "Steam screenshot", stripQuery: true)
+        return OnlineArtwork.screenshots(shots.map(\.path_full), source: "Steam screenshot",
+                                         stripQuery: true, allowedDomains: imageDomains)
     }
 
     static func url(_ appID: Int, _ file: String) -> URL {
@@ -82,20 +85,40 @@ public enum SteamStoreArt {
 public struct MediaWikiLogos: Sendable {
     public let source: String
     public let endpoint: URL
+    public let imageDomains: [String]
+
+    public init(source: String, endpoint: URL, imageDomains: [String]? = nil) {
+        self.source = source
+        self.endpoint = endpoint
+        if let imageDomains {
+            self.imageDomains = imageDomains
+        } else if let host = endpoint.host?.lowercased() {
+            let trimmed = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            self.imageDomains = [trimmed]
+        } else {
+            self.imageDomains = []
+        }
+    }
 
     public static let commons = MediaWikiLogos(source: "Wikimedia Commons",
-                                               endpoint: URL(string: "https://commons.wikimedia.org/w/api.php")!)
+                                               endpoint: URL(string: "https://commons.wikimedia.org/w/api.php")!,
+                                               imageDomains: ["wikimedia.org"])
     /// Nintendo series wikis (NIWA) whose files are named after the games.
     public static let fanWikis: [MediaWikiLogos] = [
-        ("Super Mario Wiki", "https://www.mariowiki.com/api.php"),
-        ("SmashWiki", "https://www.ssbwiki.com/api.php"),
-        ("Pikipedia", "https://www.pikminwiki.com/api.php"),
-        ("Xeno Series Wiki", "https://www.xenoserieswiki.org/w/api.php"),
-        ("WiKirby", "https://wikirby.com/w/api.php"),
-        ("Metroid Wiki", "https://www.metroidwiki.org/w/api.php"),
-        ("Fire Emblem Wiki", "https://fireemblemwiki.org/w/api.php"),
-        ("Nookipedia", "https://nookipedia.com/w/api.php"),
-    ].map { MediaWikiLogos(source: $0.0, endpoint: URL(string: $0.1)!) }
+        ("Super Mario Wiki", "https://www.mariowiki.com/api.php", ["mariowiki.com", "mario.wiki.gallery"]),
+        ("SmashWiki", "https://www.ssbwiki.com/api.php", ["ssbwiki.com", "ssb.wiki.gallery"]),
+        ("Pikipedia", "https://www.pikminwiki.com/api.php", ["pikminwiki.com", "pikmin.wiki.gallery"]),
+        ("Xeno Series Wiki", "https://www.xenoserieswiki.org/w/api.php", ["xenoserieswiki.org"]),
+        ("WiKirby", "https://wikirby.com/w/api.php", ["wikirby.com"]),
+        ("Metroid Wiki", "https://www.metroidwiki.org/w/api.php", ["metroidwiki.org"]),
+        ("Fire Emblem Wiki", "https://fireemblemwiki.org/w/api.php", ["fireemblemwiki.org"]),
+        ("Nookipedia", "https://nookipedia.com/w/api.php", ["nookipedia.com", "dodo.ac"]),
+    ].map { MediaWikiLogos(source: $0.0, endpoint: URL(string: $0.1)!, imageDomains: $0.2) }
+
+    /// Default allowlist used when `parse(_:gameNames:)` is called without a specific wiki instance.
+    public static let defaultImageDomains: [String] = Array(
+        Set(([commons] + fanWikis).flatMap(\.imageDomains) + ["wiki.gallery"])
+    ).sorted()
 
     /// Longest side asked of the wiki's renderer; Commons rounds up to its own sizes.
     static let renderWidth = 1600
@@ -116,7 +139,8 @@ public struct MediaWikiLogos: Sendable {
 
     /// PNG or SVG files of this game's logo, in search order. SVGs come rendered as PNG;
     /// a PNG larger than the render width comes scaled.
-    public static func parse(_ data: Data, gameNames: [String]) -> [URL] {
+    public static func parse(_ data: Data, gameNames: [String],
+                             allowedDomains: [String] = MediaWikiLogos.defaultImageDomains) -> [URL] {
         struct Wire: Decodable {
             struct Query: Decodable { var pages: [Page]? }
             struct Page: Decodable { var title: String; var index: Int?; var imageinfo: [Info]? }
@@ -132,7 +156,11 @@ public struct MediaWikiLogos: Sendable {
             let link = info.mime == "image/png" && info.width <= renderWidth ? info.url : (info.thumburl ?? info.url)
             guard var components = URLComponents(string: link) else { continue }
             components.query = nil
-            if let url = components.url, !urls.contains(url) { urls.append(url) }
+            if let url = components.url,
+               RemoteMediaURL.isTrusted(url, allowedDomains: allowedDomains),
+               !urls.contains(url) {
+                urls.append(url)
+            }
         }
         return urls
     }
@@ -140,7 +168,7 @@ public struct MediaWikiLogos: Sendable {
     public func find(names: [String], client: ArtworkHTTPClient = URLSessionArtworkClient()) async -> [URL] {
         guard let name = names.first, let url = searchURL(for: name),
               let data = await OnlineArtworkRequest.data(url, client: client) else { return [] }
-        return Self.parse(data, gameNames: names)
+        return Self.parse(data, gameNames: names, allowedDomains: imageDomains)
     }
 
     public func candidates(names: [String], client: ArtworkHTTPClient) async -> [ArtworkCandidate] {
@@ -170,18 +198,25 @@ public struct MediaWikiLogos: Sendable {
 /// Wikimedia Commons' logos, the first of the MediaWikis.
 public enum CommonsLogos {
     public static func searchURL(for name: String) -> URL? { MediaWikiLogos.commons.searchURL(for: name) }
-    public static func parse(_ data: Data, gameNames: [String]) -> [URL] { MediaWikiLogos.parse(data, gameNames: gameNames) }
+    public static func parse(_ data: Data, gameNames: [String]) -> [URL] {
+        MediaWikiLogos.parse(data, gameNames: gameNames, allowedDomains: MediaWikiLogos.commons.imageDomains)
+    }
     public static func find(names: [String], client: ArtworkHTTPClient = URLSessionArtworkClient()) async -> [URL] {
         await MediaWikiLogos.commons.find(names: names, client: client)
     }
 }
 
 enum OnlineArtworkRequest {
+    static let metadataMaxBytes = 4 * 1024 * 1024
+
     static func data(_ url: URL, client: ArtworkHTTPClient) async -> Data? {
+        guard RemoteMediaURL.isPublicHTTPS(url) else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
-        guard let (data, http) = try? await client.data(for: request), (200..<300).contains(http.statusCode) else {
+        guard let (data, http) = try? await client.data(for: request),
+              (200..<300).contains(http.statusCode),
+              data.count <= metadataMaxBytes else {
             return nil
         }
         return data
