@@ -136,7 +136,12 @@ struct WindowsGamesConsoleView: View {
         .onAppear {
             gp.refresh()
             if !applyFocus(), selectedRecipeID == nil { selectedRecipeID = selectedRecipe?.id }
+            announceBanner()
+            announceLaunchAttention()
         }
+        .onDisappear { resetBannerAnnouncements() }
+        .onChange(of: bannerAnnouncement) { _, _ in announceBanner() }
+        .onChange(of: launchAttentionAnnouncement) { _, _ in announceLaunchAttention() }
         .onChange(of: gp.focusRecipeID) { _, _ in _ = applyFocus() }
         .onReceive(NotificationCenter.default.publisher(for: .nxWindowsGamesGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
@@ -184,6 +189,53 @@ struct WindowsGamesConsoleView: View {
             .padding(20)
             .frame(width: 440)
         }
+    }
+
+    private struct BannerAnnouncement: Equatable {
+        let key: String
+        let message: String
+        let priority: SeleneAnnouncer.Priority
+    }
+
+    private var bannerAnnouncement: BannerAnnouncement? {
+        if let busy = gp.busy {
+            return BannerAnnouncement(key: "windowsConsole.busy", message: busy, priority: .medium)
+        }
+        guard let last = gp.statusLog.last else { return nil }
+        if last.hasPrefix("✗") {
+            return BannerAnnouncement(key: "windowsConsole.status", message: String(last.dropFirst(2)), priority: .high)
+        }
+        if last.hasPrefix("✓") {
+            return BannerAnnouncement(key: "windowsConsole.status", message: String(last.dropFirst(2)), priority: .medium)
+        }
+        return BannerAnnouncement(key: "windowsConsole.status", message: last, priority: .low)
+    }
+
+    private var launchAttentionAnnouncement: BannerAnnouncement? {
+        guard let recipe = selectedRecipe, let profile = gp.profile(for: recipe),
+              case .needsAttention(let id, let diagnosis) = gp.launchState, id == profile.id else {
+            return nil
+        }
+        return BannerAnnouncement(
+            key: "launch.\(profile.id).attention",
+            message: "\(diagnosis.headline). \(diagnosis.explanation)",
+            priority: .high
+        )
+    }
+
+    private func announceBanner() {
+        guard let state = bannerAnnouncement else { return }
+        SeleneAnnouncer.shared.announce(state.message, priority: state.priority, key: state.key)
+    }
+
+    private func announceLaunchAttention() {
+        guard let state = launchAttentionAnnouncement else { return }
+        SeleneAnnouncer.shared.announce(state.message, priority: state.priority, key: state.key)
+    }
+
+    private func resetBannerAnnouncements() {
+        SeleneAnnouncer.shared.reset(key: "windowsConsole.busy")
+        SeleneAnnouncer.shared.reset(key: "windowsConsole.status")
     }
 
     private func stepSelection(by delta: Int) {

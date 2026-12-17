@@ -144,6 +144,14 @@ struct SeleneSuccessNotice: View {
     let title: String
     var message: String? = nil
 
+    private var announcementText: String {
+        let localizedTitle = L10n.text(title)
+        guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return localizedTitle
+        }
+        return "\(localizedTitle). \(message)"
+    }
+
     var body: some View {
         HStack(spacing: canvas.u(16)) {
             Image(systemName: "checkmark.circle")
@@ -163,6 +171,12 @@ struct SeleneSuccessNotice: View {
         }
         .modifier(SeleneDialogCard())
         .accessibilityElement(children: .combine)
+        .onAppear {
+            SeleneAnnouncer.shared.announce(announcementText, priority: .medium, key: "successNotice")
+        }
+        .onDisappear {
+            SeleneAnnouncer.shared.reset(key: "successNotice")
+        }
     }
 }
 

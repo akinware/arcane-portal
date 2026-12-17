@@ -90,9 +90,19 @@ struct FindGameView: View {
             fieldFocused = true
             installKeyMonitor()
         }
-        .onDisappear(perform: removeKeyMonitor)
-        .onChange(of: query) { focused = nil }
-        .onChange(of: results.map(\.id)) { focused = nil }
+        .onDisappear {
+            removeKeyMonitor()
+            SeleneAnnouncer.shared.cancel(key: "search.findGame")
+            SeleneAnnouncer.shared.reset(key: "search.findGame")
+        }
+        .onChange(of: query) {
+            focused = nil
+            announceSearchResults()
+        }
+        .onChange(of: results.map(\.id)) {
+            focused = nil
+            announceSearchResults()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxFindGameGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handle(action)
@@ -219,6 +229,23 @@ struct FindGameView: View {
         }
         // The home screen applies its own landing rule.
         NotificationCenter.default.post(name: .nxFindGameSelect, object: game.id)
+    }
+
+    private func announceSearchResults() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            SeleneAnnouncer.shared.cancel(key: "search.findGame")
+            SeleneAnnouncer.shared.reset(key: "search.findGame")
+            return
+        }
+        let count = results.count
+        let message = count == 0 ? L10n.text("No games match.") : L10n.count("%lld games found.", count)
+        SeleneAnnouncer.shared.announce(
+            message,
+            priority: .low,
+            key: "search.findGame",
+            debounce: SeleneAnnouncer.searchDebounce
+        )
     }
 
     private func close() {

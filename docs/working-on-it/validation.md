@@ -12,6 +12,7 @@ Come si aggiorna:
 | Parte | Stato | Prove ancora da fare |
 |---|---|---|
 | Play di un gioco Highball | in attesa | Da Arcane Portal Dev avviare un gioco dopo aver chiuso Highball, poi ripetere con la libreria di Highball già aperta. Il gioco parte e si vede una sola finestra della libreria. Senza un token di avvio, Highball si porta in primo piano per una sola conferma. |
+| Annunci di stato VoiceOver (`SeleneAnnouncer`) | in attesa | Con VoiceOver attivo in Arcane Portal Dev: verificare annunci a priorità media senza spostare il focus su import salvataggio riuscito (`SavesPanel`), reset gruppo (`SettingsView`), card di fine sessione (`SessionCardLayer`) e copia log/diagnostica (`ConsoleView`); verificare transizioni di `GameLaunchStatusPanel` senza lettura dei tick al secondo/FPS e priorità alta su stallo o errori in `UnifiedHubSpotlightInfo`, `WindowsGamesConsoleView`, `SavesPanel`, `CheatsPanel` e `ModsPanel`; verificare conteggi debounced e stati vuoti digitando in `FindGameView`, `SettingsSearchSection` e `ConsoleView`. |
 
 ## 0.2.1 (pubblicata il 20 nov 2026)
 
