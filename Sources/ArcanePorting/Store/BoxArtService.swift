@@ -9,24 +9,31 @@ public actor BoxArtService {
     public static let missRetry: TimeInterval = 7 * 24 * 3600
     /// GameTDB entries the picker shows covers for.
     public static let pickerLimit = 6
+    /// Maximum compressed `switchtdb.zip` download size (16 MiB).
+    public static let maxDatabaseDownloadBytes = 16 * 1024 * 1024
+    /// Maximum inflated `switchtdb.xml` size (64 MiB).
+    public static let maxDatabaseXMLBytes = 64 * 1024 * 1024
 
     private let artwork: ArtworkStore
     private let index: GameTDBStore
     private let client: ArtworkHTTPClient
     private let unzip: (Data) throws -> Data
     private let now: () -> Date
+    private let maxDownloadBytes: Int
     private var entries: [GameTDBEntry]?
     private var misses: [String: Date]?
 
     public init(artwork: ArtworkStore, index: GameTDBStore,
                 client: ArtworkHTTPClient = URLSessionArtworkClient(),
-                unzip: @escaping (Data) throws -> Data = BoxArtService.unzipDatabase,
-                now: @escaping () -> Date = Date.init) {
+                unzip: @escaping (Data) throws -> Data = { try BoxArtService.unzipDatabase($0) },
+                now: @escaping () -> Date = Date.init,
+                maxDownloadBytes: Int = BoxArtService.maxDatabaseDownloadBytes) {
         self.artwork = artwork
         self.index = index
         self.client = client
         self.unzip = unzip
         self.now = now
+        self.maxDownloadBytes = maxDownloadBytes
     }
 
     /// The cached cover, or one fetched now: GameTDB first, then TheGamesDB, which also lists games GameTDB's
@@ -73,7 +80,8 @@ public actor BoxArtService {
         var request = URLRequest(url: GameTDB.databaseURL)
         request.timeoutInterval = 60
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
-        guard let (data, http) = try? await client.data(for: request), (200..<300).contains(http.statusCode),
+        guard let (data, http) = try? await client.data(for: request, maxBytes: maxDownloadBytes),
+              (200..<300).contains(http.statusCode),
               let xml = try? unzip(data), let parsed = try? GameTDB.parse(xml), !parsed.isEmpty else { return false }
         try? index.save(parsed, at: now())
         entries = parsed
@@ -83,8 +91,14 @@ public actor BoxArtService {
         return true
     }
 
-    /// `switchtdb.xml` out of GameTDB's zip, read with the system's unzip.
+    /// `switchtdb.xml` out of GameTDB's zip, read with the system's unzip up to `maxDatabaseXMLBytes`.
     public static func unzipDatabase(_ zip: Data) throws -> Data {
+        try unzipDatabase(zip, maxBytes: maxDatabaseXMLBytes)
+    }
+
+    /// `switchtdb.xml` out of GameTDB's zip, read in bounded chunks with the system's unzip.
+    public static func unzipDatabase(_ zip: Data, maxBytes: Int) throws -> Data {
+        guard maxBytes > 0 else { throw GameTDB.Failure.unreadable }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gametdb-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -97,7 +111,33 @@ public actor BoxArtService {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         let waitForExit = try process.runWithExitWait()
-        let xml = pipe.fileHandleForReading.readDataToEndOfFile()
+        let readHandle = pipe.fileHandleForReading
+        var xml = Data()
+        var exceeded = false
+        let chunkSize = 64 * 1024
+        do {
+            while true {
+                let remaining = maxBytes - xml.count
+                let toRead = remaining >= chunkSize ? chunkSize : remaining + 1
+                guard let chunk = try readHandle.read(upToCount: toRead), !chunk.isEmpty else { break }
+                if xml.count + chunk.count > maxBytes {
+                    exceeded = true
+                    break
+                }
+                xml.append(chunk)
+            }
+        } catch {
+            try? readHandle.close()
+            if process.isRunning { process.terminate() }
+            waitForExit()
+            throw GameTDB.Failure.unreadable
+        }
+        try? readHandle.close()
+        if exceeded {
+            if process.isRunning { process.terminate() }
+            waitForExit()
+            throw GameTDB.Failure.unreadable
+        }
         waitForExit()
         guard process.terminationStatus == 0, !xml.isEmpty else { throw GameTDB.Failure.unreadable }
         return xml

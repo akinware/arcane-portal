@@ -25,14 +25,41 @@ public enum ArtworkKind: String, Codable {
 
 public protocol ArtworkHTTPClient {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
+    func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse)
+}
+
+public extension ArtworkHTTPClient {
+    func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
+        let (data, http) = try await data(for: request)
+        guard data.count <= maxBytes else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        return (data, http)
+    }
 }
 
 public struct URLSessionArtworkClient: ArtworkHTTPClient {
     private let session: URLSession
-    public init(session: URLSession = .shared) { self.session = session }
+    private let maxBytes: Int?
+
+    public init(session: URLSession = .shared, maxBytes: Int? = nil) {
+        self.session = session
+        self.maxBytes = maxBytes
+    }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let maxBytes {
+            return try await data(for: request, maxBytes: maxBytes)
+        }
         let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        return (data, http)
+    }
+
+    public func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await BoundedDownload.data(for: request, session: session, limit: maxBytes)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }

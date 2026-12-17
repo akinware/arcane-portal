@@ -3,6 +3,29 @@ import AppKit
 @testable import NXLibraryCore
 @testable import ArcanePorting
 
+/// Serves fixed chunks and optional Content-Length without the network, for testing URLSessionArtworkClient.
+private final class StubHTTPProtocol: URLProtocol {
+    nonisolated(unsafe) static var chunks: [Data] = []
+    nonisolated(unsafe) static var declaredLength: Int?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let url = request.url!
+        var headers: [String: String] = [:]
+        if let length = Self.declaredLength { headers["Content-Length"] = String(length) }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in Self.chunks {
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 final class BoxArtServiceTests: XCTestCase {
     /// Answers by URL; anything unknown is a 404.
     private final class RoutedClient: ArtworkHTTPClient {
@@ -159,5 +182,83 @@ final class BoxArtServiceTests: XCTestCase {
         client.requested = []
         await boxArt.refreshIndexIfNeeded()
         XCTAssertEqual(client.requested, [], "a fresh index is not downloaded again")
+    }
+
+    private func switchTDBZip(xmlData: Data) throws -> Data {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let xmlURL = dir.appendingPathComponent("switchtdb.xml")
+        try xmlData.write(to: xmlURL)
+        let zipURL = dir.appendingPathComponent("switchtdb.zip")
+        let result = try SystemCommandRunner().run(
+            URL(fileURLWithPath: "/usr/bin/zip"),
+            ["-q", "-9", zipURL.path, "switchtdb.xml"],
+            environment: nil,
+            currentDirectory: dir
+        )
+        XCTAssertEqual(result.status, 0, result.stderr)
+        return try Data(contentsOf: zipURL)
+    }
+
+    func testUnzipDatabaseExtractsValidSwitchTDBXML() throws {
+        let xml = """
+        <datafile><game name="x"><id>AAAAA</id><region>ALL</region>
+        <locale lang="EN"><title>The Legend of Zelda: Breath of the Wild</title></locale></game></datafile>
+        """
+        let expected = Data(xml.utf8)
+        let zip = try switchTDBZip(xmlData: expected)
+        let extracted = try BoxArtService.unzipDatabase(zip)
+        XCTAssertEqual(extracted, expected)
+        let exactCap = try BoxArtService.unzipDatabase(zip, maxBytes: expected.count)
+        XCTAssertEqual(exactCap, expected)
+        let entries = try GameTDB.parse(extracted)
+        XCTAssertEqual(entries.map(\.id), ["AAAAA"])
+    }
+
+    func testUnzipDatabaseRejectsArchiveExceedingByteCap() throws {
+        // 2 MiB of repetitive bytes compresses to a few KiB, simulating a zip bomb.
+        let inflatedSize = 2 * 1024 * 1024
+        let zip = try switchTDBZip(xmlData: Data(repeating: UInt8(ascii: "A"), count: inflatedSize))
+        XCTAssertLessThan(zip.count, 16 * 1024, "archive should be highly compressed")
+
+        let started = Date()
+        XCTAssertThrowsError(try BoxArtService.unzipDatabase(zip, maxBytes: 128 * 1024)) { error in
+            XCTAssertEqual(error as? GameTDB.Failure, .unreadable)
+        }
+        // Early pipe close + terminate + waitForExit must complete promptly without hanging.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+    }
+
+    func testRefreshIndexRejectsOversizedHTTPResponse() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubHTTPProtocol.self]
+        let session = URLSession(configuration: config)
+        let client = URLSessionArtworkClient(session: session)
+        addTeardownBlock {
+            StubHTTPProtocol.chunks = []
+            StubHTTPProtocol.declaredLength = nil
+            session.invalidateAndCancel()
+        }
+
+        // Streamed chunks exceeding maxDownloadBytes (no Content-Length header).
+        StubHTTPProtocol.declaredLength = nil
+        StubHTTPProtocol.chunks = [Data(repeating: 1, count: 64), Data(repeating: 2, count: 64)]
+
+        let root = tempDir()
+        let artwork = ArtworkStore(cacheDirectory: root.appendingPathComponent("artwork"), client: client)
+        let index = GameTDBStore(directory: root.appendingPathComponent("metadata"))
+        let boxArt = BoxArtService(artwork: artwork, index: index, client: client,
+                                   unzip: { $0 }, maxDownloadBytes: 100)
+
+        let updated = await boxArt.refreshIndexIfNeeded()
+        XCTAssertFalse(updated)
+        XCTAssertNil(index.load())
+
+        // Declared Content-Length exceeding maxDownloadBytes.
+        StubHTTPProtocol.declaredLength = 101
+        StubHTTPProtocol.chunks = [Data(repeating: 1, count: 10)]
+        let updatedWithDeclaredLength = await boxArt.refreshIndexIfNeeded()
+        XCTAssertFalse(updatedWithDeclaredLength)
+        XCTAssertNil(index.load())
     }
 }
