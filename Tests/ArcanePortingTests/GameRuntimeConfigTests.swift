@@ -84,4 +84,17 @@ final class GameRuntimeConfigTests: XCTestCase {
         XCTAssertThrowsError(try GameRuntimeConfig(language: "ja").save(for: game, baseDirectory: blocked, preferences: prefs))
         XCTAssertEqual(prefs.data(forKey: GameRuntimeConfig.storageKey(for: game)), previous)
     }
+
+    func testMergedEnvContentStripsNewlinesAndNulFromValuesAndDropsInvalidKeys() {
+        let config = GameRuntimeConfig(language: "en\nDM_CHEATS=/evil\rDM_ROOT=/tmp\0x")
+        let merged = config.mergedEnvContent(existing: "DM_SHOW_FPS=1\0\nBAD KEY=1\n")
+        let lines = merged.components(separatedBy: "\n")
+        XCTAssertFalse(merged.contains("\r"))
+        XCTAssertFalse(merged.contains("\0"))
+        XCTAssertFalse(lines.contains("DM_CHEATS=/evil"))
+        XCTAssertFalse(lines.contains("DM_ROOT=/tmp"))
+        XCTAssertFalse(lines.contains("BAD KEY=1"))
+        XCTAssertTrue(lines.contains("DM_SHOW_FPS=1"))
+        XCTAssertTrue(lines.contains("DM_LANG=enDM_CHEATS=/evilDM_ROOT=/tmpx"))
+    }
 }

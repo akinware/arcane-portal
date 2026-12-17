@@ -1,13 +1,43 @@
 import Foundation
 import NXLibraryCore
 
+public enum EnvFileEditorError: Error, Equatable, LocalizedError, Sendable {
+    case invalidKey
+    case invalidValue
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidKey: return "Environment variable key contains invalid characters."
+        case .invalidValue: return "Environment variable value contains invalid characters."
+        }
+    }
+}
+
 /// Changes one variable of a game's `env.txt` and leaves every other line as it is: the player's own lines, comments,
 /// their order and line endings. Keys are matched as the Mac launcher reads them (dm/mac/launcher.c `env_file`):
 /// leading blanks skipped, `#` starts a comment, the key ends at `=` with trailing blanks trimmed.
 public enum EnvFileEditor {
+    /// Whether `key` is safe to write as an `env.txt` variable name (non-empty, not starting with `#`, and containing
+    /// no `=`, whitespace, line breaks, or NUL bytes).
+    public static func isValidKey(_ key: String) -> Bool {
+        guard !key.isEmpty, !key.hasPrefix("#") else { return false }
+        return !key.unicodeScalars.contains { scalar in
+            scalar == "=" || scalar == "\0" || CharacterSet.whitespacesAndNewlines.contains(scalar)
+        }
+    }
+
+    /// Whether `value` is safe to write on a single `env.txt` line (no line breaks or NUL bytes).
+    public static func isValidValue(_ value: String) -> Bool {
+        !value.unicodeScalars.contains { scalar in
+            scalar == "\0" || CharacterSet.newlines.contains(scalar)
+        }
+    }
+
     /// `nil` removes every line for `key`; a value replaces the first line (later duplicates are dropped) or is
     /// appended. Written atomically. Removing from a missing file creates nothing.
     public static func set(_ key: String, to value: String?, in file: URL) throws {
+        guard isValidKey(key) else { throw EnvFileEditorError.invalidKey }
+        if let value, !isValidValue(value) { throw EnvFileEditorError.invalidValue }
         let fm = FileManager.default
         let existing = fm.fileExists(atPath: file.path) ? try String(contentsOf: file, encoding: .utf8) : nil
         if existing == nil && value == nil { return }

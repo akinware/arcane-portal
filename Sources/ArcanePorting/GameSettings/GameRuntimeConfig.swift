@@ -91,8 +91,17 @@ public struct GameRuntimeConfig: Codable, Equatable {
         if language == "auto" || language.isEmpty {
             values.removeValue(forKey: "DM_LANG")
         }
-        return values.keys.sorted().map { "\($0)=\(values[$0]!)" }
-            .joined(separator: "\n") + "\n"
+        let lines = values.keys.sorted().compactMap { key -> String? in
+            guard EnvFileEditor.isValidKey(key), let rawValue = values[key] else { return nil }
+            return "\(key)=\(Self.sanitizeEnvValue(rawValue))"
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func sanitizeEnvValue(_ value: String) -> String {
+        String(String.UnicodeScalarView(value.unicodeScalars.filter {
+            $0 != "\0" && !CharacterSet.newlines.contains($0)
+        }))
     }
 
     public func envFileContent() -> String {
