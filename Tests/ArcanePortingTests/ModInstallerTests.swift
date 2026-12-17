@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import Darwin
 @testable import NXLibraryCore
 @testable import ArcanePorting
 
@@ -43,18 +44,28 @@ final class ModInstallerTests: XCTestCase {
                  trash: { [unowned self] url in trashed.append(url.lastPathComponent); try FileManager.default.removeItem(at: url) })
     }
 
-    private func installer() -> ModInstaller {
+    private func installer(maxArchiveSize: Int64 = ModInstaller.maxArchiveSize,
+                           maxUncompressedSize: Int64 = ModInstaller.maxUncompressedSize,
+                           maxEntryCount: Int = ModInstaller.maxEntryCount) -> ModInstaller {
         ModInstaller(store: store(), runner: runner, freeSpace: { [unowned self] _ in space },
-                     now: { Date(timeIntervalSince1970: 1_800_000_000) })
+                     now: { Date(timeIntervalSince1970: 1_800_000_000) },
+                     maxArchiveSize: maxArchiveSize,
+                     maxUncompressedSize: maxUncompressedSize,
+                     maxEntryCount: maxEntryCount)
     }
 
     /// A zip of `files` (relative path → text), built with bsdtar from a source folder.
     private func archive(_ files: [String: String], name: String = "mod.zip") throws -> URL {
+        try archiveData(files.mapValues { Data($0.utf8) }, name: name)
+    }
+
+    /// A zip of `files` (relative path → bytes), built with bsdtar from a source folder.
+    private func archiveData(_ files: [String: Data], name: String = "mod.zip") throws -> URL {
         let src = dir.appendingPathComponent("src-\(UUID().uuidString)")
-        for (path, text) in files {
+        for (path, data) in files {
             let url = src.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url)
+            try data.write(to: url)
         }
         let out = dir.appendingPathComponent(name)
         let result = try SystemCommandRunner().run(URL(fileURLWithPath: "/usr/bin/bsdtar"), ["-a", "-cf", out.path, "-C", src.path, "."],
@@ -83,9 +94,15 @@ final class ModInstallerTests: XCTestCase {
     private func envText() -> String? { try? String(contentsOf: support.appendingPathComponent("env.txt"), encoding: .utf8) }
 
     private func assertInstallFails(_ expected: ModInstallError, archive: URL, gbFile: GameBananaFile? = nil,
+                                    maxArchiveSize: Int64 = ModInstaller.maxArchiveSize,
+                                    maxUncompressedSize: Int64 = ModInstaller.maxUncompressedSize,
+                                    maxEntryCount: Int = ModInstaller.maxEntryCount,
                                     line: UInt = #line) throws {
         let gbFile = try gbFile ?? file(for: archive)
-        XCTAssertThrowsError(try installer().install(archive: archive, file: gbFile, mod: mod()), line: line) {
+        let modInstaller = installer(maxArchiveSize: maxArchiveSize,
+                                     maxUncompressedSize: maxUncompressedSize,
+                                     maxEntryCount: maxEntryCount)
+        XCTAssertThrowsError(try modInstaller.install(archive: archive, file: gbFile, mod: mod()), line: line) {
             XCTAssertEqual($0 as? ModInstallError, expected, line: line)
         }
     }
@@ -219,5 +236,101 @@ final class ModInstallerTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: mods.appendingPathComponent("Pack/romfs/a.bin"), encoding: .utf8), "new")
         XCTAssertEqual(store().gameBananaRecords()[49049]?.gameBananaFileID, 2)
         XCTAssertEqual(trashed, ["Pack"])
+    }
+
+    func testVerifyRejectsArchiveExceedingSizeCap() throws {
+        let zip = try archive(["romfs/a.bin": "x"])
+        let good = try file(for: zip)
+        XCTAssertThrowsError(try ModInstaller.verify(zip, file: good, maxArchiveSize: good.size - 1)) {
+            XCTAssertEqual($0 as? ModInstallError, .noSpace)
+        }
+    }
+
+    func testModDownloadRejectsArchiveExceedingSizeCap() {
+        let huge = GameBananaFile(id: 1, name: "huge.zip", size: ModInstaller.maxArchiveSize + 1,
+                                  downloadURL: URL(string: "https://gamebanana.com/dl/1"),
+                                  md5: String(repeating: "a", count: 32))
+        let done = expectation(description: "rejected")
+        let download = ModDownload(file: huge, destination: dir.appendingPathComponent("huge.zip"), userAgent: "Test") { _ in } complete: { result in
+            XCTAssertEqual(result, .failure(.download))
+            done.fulfill()
+        }
+        download.start()
+        wait(for: [done], timeout: 1)
+    }
+
+    func testHighlyCompressedArchiveExceedingFreeSpaceIsRefusedBeforeUnpacking() throws {
+        let bomb = try archiveData(["romfs/zeros.bin": Data(repeating: 0, count: 1 << 20)], name: "bomb.zip")
+        let gb = try file(for: bomb)
+        // Compressed size * 3 is far below available space, but uncompressed size (1 MiB) exceeds it.
+        space = 100_000
+        XCTAssertLessThan(3 * gb.size, space!)
+        var extracted = false
+        runner.onExtract = { extracted = true }
+        try assertInstallFails(.noSpace, archive: bomb, gbFile: gb)
+        XCTAssertFalse(extracted)
+        XCTAssertEqual(newEntries(), [])
+    }
+
+    func testUncompressedSizeCapIsRefusedBeforeUnpacking() throws {
+        let bomb = try archiveData(["romfs/zeros.bin": Data(repeating: 0, count: 1 << 20)], name: "cap.zip")
+        var extracted = false
+        runner.onExtract = { extracted = true }
+        try assertInstallFails(.noSpace, archive: bomb, maxUncompressedSize: 100_000)
+        XCTAssertFalse(extracted)
+        XCTAssertEqual(newEntries(), [])
+    }
+
+    func testEntryCountLimitIsRefusedBeforeUnpacking() throws {
+        let many = try archive([
+            "romfs/f0.bin": "0",
+            "romfs/f1.bin": "1",
+            "romfs/f2.bin": "2",
+            "romfs/f3.bin": "3",
+            "romfs/f4.bin": "4",
+        ], name: "many.zip")
+        var extracted = false
+        runner.onExtract = { extracted = true }
+        try assertInstallFails(.unsafe, archive: many, maxEntryCount: 3)
+        XCTAssertFalse(extracted)
+        XCTAssertEqual(newEntries(), [])
+    }
+
+    func testFIFOEntryIsRefusedBeforeUnpacking() throws {
+        let src = dir.appendingPathComponent("src-fifo")
+        try FileManager.default.createDirectory(at: src.appendingPathComponent("romfs"), withIntermediateDirectories: true)
+        try Data("y".utf8).write(to: src.appendingPathComponent("romfs/a.bin"))
+        let fifo = src.appendingPathComponent("romfs/pipe")
+        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+        let evil = dir.appendingPathComponent("fifo.tar")
+        XCTAssertEqual(try SystemCommandRunner().run(URL(fileURLWithPath: "/usr/bin/bsdtar"), ["-cf", evil.path, "romfs"],
+                                                     environment: nil, currentDirectory: src).status, 0)
+        var extracted = false
+        runner.onExtract = { extracted = true }
+        try assertInstallFails(.unsafe, archive: evil)
+        XCTAssertFalse(extracted)
+        XCTAssertEqual(newEntries(), [])
+    }
+
+    func testParseVerboseEntryHandlesFormatsAndRejectsSpecialFiles() {
+        XCTAssertEqual(ModInstaller.parseVerboseEntry("-rw-r--r--  0 0      0        1024 Dec 17 11:52 romfs/a.bin"),
+                       ModInstaller.VerboseEntry(isDirectory: false, size: 1024))
+        XCTAssertEqual(ModInstaller.parseVerboseEntry("drwxr-xr-x  0 user   staff       0 Dec 17  2025 Pack 1.4/romfs/"),
+                       ModInstaller.VerboseEntry(isDirectory: true, size: 0))
+        XCTAssertEqual(ModInstaller.parseVerboseEntry("-rw-r--r--  1 John Doe Domain Users 4096 Jan  5 09:30 romfs/a.bin"),
+                       ModInstaller.VerboseEntry(isDirectory: false, size: 4096))
+        XCTAssertEqual(ModInstaller.parseVerboseEntry("-rw-r--r--  0 user   staff    2048 17 Dec 11:52 romfs/a.bin"),
+                       ModInstaller.VerboseEntry(isDirectory: false, size: 2048))
+        XCTAssertEqual(ModInstaller.parseVerboseEntry("-rw-r--r--@ 1 user   staff     512 Dec 17 11:52 romfs/a.bin"),
+                       ModInstaller.VerboseEntry(isDirectory: false, size: 512))
+
+        XCTAssertNil(ModInstaller.parseVerboseEntry("lrwxr-xr-x  0 user   staff       0 Dec 17 11:52 romfs/link -> /tmp/outside"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("-rw-r--r--  0 user   staff       0 Dec 17 11:52 romfs/b.bin link to romfs/a.bin"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("prw-r--r--  0 user   staff       0 Dec 17 11:52 romfs/pipe"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("crw-r--r--  0 root   wheel   3,  2 Dec 17 11:52 romfs/null"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("brw-r--r--  0 root   wheel   1,  0 Dec 17 11:52 romfs/disk"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("srwxr-xr-x  0 user   staff       0 Dec 17 11:52 romfs/sock"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("not a tar line"))
+        XCTAssertNil(ModInstaller.parseVerboseEntry("-rw-r--r--  0 0      0        nope Dec 17 11:52 romfs/a.bin"))
     }
 }

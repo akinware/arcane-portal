@@ -27,7 +27,8 @@ public final class ModDownload: NSObject, URLSessionDownloadDelegate, @unchecked
     }
 
     public func start() {
-        guard let url = file.downloadURL, GameBananaAPI.trusted(url), file.size > 0 else {
+        guard let url = file.downloadURL, GameBananaAPI.trusted(url),
+              file.size > 0, file.size <= ModInstaller.maxArchiveSize else {
             finish(.failure(.download))
             return
         }
@@ -60,7 +61,8 @@ public final class ModDownload: NSObject, URLSessionDownloadDelegate, @unchecked
 
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                            totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard totalBytesWritten <= file.size else {
+        let limit = min(file.size, ModInstaller.maxArchiveSize)
+        guard totalBytesWritten <= limit else {
             downloadTask.cancel()
             return
         }
