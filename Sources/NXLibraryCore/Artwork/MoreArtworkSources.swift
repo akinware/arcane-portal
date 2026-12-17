@@ -80,11 +80,14 @@ public enum OnlineArtwork {
     }
 
     /// The first screenshots as numbered backgrounds.
-    static func screenshots(_ links: [String], source: String, stripQuery: Bool = false) -> [ArtworkCandidate] {
+    static func screenshots(_ links: [String], source: String, stripQuery: Bool = false,
+                            allowedDomains: [String] = []) -> [ArtworkCandidate] {
         links.compactMap { link -> URL? in
             guard var components = URLComponents(string: link) else { return nil }
             if stripQuery { components.query = nil }
-            return components.url
+            guard let url = components.url,
+                  RemoteMediaURL.isTrusted(url, allowedDomains: allowedDomains) else { return nil }
+            return url
         }
         .prefix(screenshotLimit)
         .enumerated()
@@ -122,6 +125,8 @@ public enum XboxStoreArt {
         return components.url
     }
 
+    static let imageDomains = ["s-microsoft.com", "xboxlive.com", "microsoft.com"]
+
     public static func candidates(in data: Data) -> [ArtworkCandidate] {
         struct Wire: Decodable {
             struct Product: Decodable { var LocalizedProperties: [Localized]? }
@@ -135,12 +140,16 @@ public enum XboxStoreArt {
             images.filter { $0.ImagePurpose == purpose }.map { $0.Uri.hasPrefix("//") ? "https:" + $0.Uri : $0.Uri }
         }
         func art(_ slot: ArtworkSlot, _ purpose: String, _ source: String) -> [ArtworkCandidate] {
-            links(purpose).prefix(1).compactMap(URL.init(string:)).map { ArtworkCandidate(slot: slot, source: source, url: $0) }
+            links(purpose)
+                .compactMap(URL.init(string:))
+                .filter { RemoteMediaURL.isTrusted($0, allowedDomains: imageDomains) }
+                .prefix(1)
+                .map { ArtworkCandidate(slot: slot, source: source, url: $0) }
         }
         return art(.cover, "Poster", "Xbox Store")
             + art(.background, "SuperHeroArt", "Xbox Store")
             + art(.background, "TitledHeroArt", "Xbox Store · titled")
-            + OnlineArtwork.screenshots(links("Screenshot"), source: "Xbox Store screenshot")
+            + OnlineArtwork.screenshots(links("Screenshot"), source: "Xbox Store screenshot", allowedDomains: imageDomains)
             + art(.icon, "BoxArt", "Xbox Store")
     }
 
@@ -165,6 +174,8 @@ public enum GOGArt {
         return components.url
     }
 
+    static let imageDomains = ["gog-statics.com", "gog.com"]
+
     public static func candidates(in data: Data, matching names: [String]) -> [ArtworkCandidate] {
         struct Wire: Decodable {
             struct Product: Decodable {
@@ -180,13 +191,15 @@ public enum GOGArt {
         guard let product = (try? JSONDecoder().decode(Wire.self, from: data))?.products?
             .first(where: { ArtworkNames.matches($0.title, names) }) else { return [] }
         func art(_ slot: ArtworkSlot, _ link: String?) -> [ArtworkCandidate] {
-            link.flatMap(URL.init(string:)).map { [ArtworkCandidate(slot: slot, source: "GOG", url: $0)] } ?? []
+            guard let url = link.flatMap(URL.init(string:)),
+                  RemoteMediaURL.isTrusted(url, allowedDomains: imageDomains) else { return [] }
+            return [ArtworkCandidate(slot: slot, source: "GOG", url: url)]
         }
         // A screenshot without its size template is the original.
         let shots = (product.screenshots ?? []).map { $0.replacingOccurrences(of: "_{formatter}", with: "") }
         return art(.logo, product.logo) + art(.cover, product.coverVertical)
             + art(.background, product.galaxyBackgroundImage) + art(.background, product.coverHorizontal)
-            + OnlineArtwork.screenshots(shots, source: "GOG screenshot")
+            + OnlineArtwork.screenshots(shots, source: "GOG screenshot", allowedDomains: imageDomains)
     }
 
     public static func find(names: [String], client: ArtworkHTTPClient) async -> [ArtworkCandidate] {
@@ -211,6 +224,8 @@ public enum NintendoEuropeArt {
         return components.url
     }
 
+    static let imageDomains = ["nintendo.com", "nintendo-europe.com", "nintendo.net", "nintendo.eu", "nintendo.co.uk"]
+
     public static func candidates(in data: Data, matching names: [String]) -> [ArtworkCandidate] {
         struct Wire: Decodable {
             struct Response: Decodable { var docs: [Doc]? }
@@ -225,12 +240,17 @@ public enum NintendoEuropeArt {
         guard let doc = (try? JSONDecoder().decode(Wire.self, from: data))?.response?.docs?
             .first(where: { ArtworkNames.matches($0.title, names) }) else { return [] }
         var list: [ArtworkCandidate] = []
-        if let link = doc.image_url_h16x9_s ?? doc.image_url_h2x1_s, let small = URL(string: link) {
-            let large = URL(string: link.replacingOccurrences(of: "image500w", with: "image1600w"))
+        if let link = doc.image_url_h16x9_s ?? doc.image_url_h2x1_s,
+           let small = URL(string: link),
+           RemoteMediaURL.isTrusted(small, allowedDomains: imageDomains) {
+            let candidateLarge = URL(string: link.replacingOccurrences(of: "image500w", with: "image1600w"))
+            let large = candidateLarge.flatMap { RemoteMediaURL.isTrusted($0, allowedDomains: imageDomains) ? $0 : nil }
             list.append(ArtworkCandidate(slot: .background, source: "Nintendo Europe", url: large ?? small,
                                          fallback: large == small ? nil : small))
         }
-        if let link = doc.image_url_sq_s, let url = URL(string: link) {
+        if let link = doc.image_url_sq_s,
+           let url = URL(string: link),
+           RemoteMediaURL.isTrusted(url, allowedDomains: imageDomains) {
             list.append(ArtworkCandidate(slot: .icon, source: "Nintendo Europe", url: url))
         }
         return list
@@ -352,7 +372,8 @@ public enum TheGamesDBArt {
         }
         return art(.logo, "clearlogo", "TheGamesDB") + art(.cover, "boxart/front", "TheGamesDB")
             + art(.background, "fanart", "TheGamesDB fan art")
-            + OnlineArtwork.screenshots(byKind["screenshot"] ?? [], source: "TheGamesDB screenshot")
+            + OnlineArtwork.screenshots(byKind["screenshot"] ?? [], source: "TheGamesDB screenshot",
+                                        allowedDomains: ["thegamesdb.net"])
     }
 
     public static func find(names: [String], platform: CriticRatingQuery.Platform = .switch, client: ArtworkHTTPClient) async -> [ArtworkCandidate] {
