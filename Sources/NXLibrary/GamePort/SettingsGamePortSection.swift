@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// Native Selene Settings section for `Windows (GamePort)` inside Arcane's Settings sidebar.
 @MainActor
 struct SettingsGamePortSection: View {
+    @ObservedObject var viewModel: AppViewModel
     @ObservedObject var gp = GamePortConsoleModel.shared
     let onActions: ([SettingsRowAction]) -> Void
     @State private var authPrompt: StorefrontKind?
@@ -27,7 +28,7 @@ struct SettingsGamePortSection: View {
                     : "Ready · \(gp.installedEngines.count) engine(s) installed, Steam base ready.",
                 buttonTitle: gp.busy != nil ? "Working…" : "Run Setup"
             ) {
-                gp.job("Guided Setup") { k, p in try await k.guidedSetup(progress: p) }
+                runGuidedSetup()
             }.disabled(gp.busy != nil)
 
             SettingsSubheading("Storage & External APFS SSD")
@@ -37,7 +38,7 @@ struct SettingsGamePortSection: View {
                 value: gp.storageInfo.root.path,
                 actionTitle: "Move to Another Drive…"
             ) {
-                gp.chooseStorageMoveDestination()
+                gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
             }.disabled(gp.busy != nil)
             if gp.isMovingStorage {
                 SeleneButtonRow(
@@ -56,7 +57,7 @@ struct SettingsGamePortSection: View {
                     subtitle: "Moves your games, engines and Windows copies back to ~/Library/Application Support/GamePort.",
                     buttonTitle: "Move Back to Internal SSD"
                 ) {
-                    gp.planMoveToInternalStorage()
+                    gp.planMoveToInternalStorage(onError: settingsErrorHandler)
                 }.disabled(gp.busy != nil)
             }
             SeleneButtonRow(
@@ -64,7 +65,7 @@ struct SettingsGamePortSection: View {
                 subtitle: "Switches to another GamePort folder without moving anything.",
                 buttonTitle: "Use Another Folder…"
             ) {
-                gp.chooseUseAnotherStorageFolder()
+                gp.chooseUseAnotherStorageFolder(onError: settingsErrorHandler)
             }.disabled(gp.busy != nil)
             if let offline = gp.storageOffline {
                 SeleneButtonRow("Drive not connected", subtitle: "Your chosen folder \(offline.path) is on a drive that is not connected. GamePort uses the internal folder until you connect it, then switches back by itself.", buttonTitle: "Check Again") {
@@ -73,7 +74,7 @@ struct SettingsGamePortSection: View {
             }
             if gp.storageInfo.isCustom || gp.storageOffline != nil {
                 SeleneButtonRow("Use the internal SSD again", subtitle: "GamePort goes back to ~/Library/Application Support/GamePort. Nothing is moved or deleted: games on the drive stay there and come back if you choose the drive again.", buttonTitle: "Use Internal") {
-                    gp.useInternalStorageWithoutMoving()
+                    gp.useInternalStorageWithoutMoving(onError: settingsErrorHandler)
                 }.disabled(gp.busy != nil)
             }
 
@@ -90,14 +91,12 @@ struct SettingsGamePortSection: View {
                     HStack(spacing: 10) {
                         if entry.isInstalled && !entry.isDefault {
                             Button("Set Default") {
-                                try? gp.gameport.engines.setDefaultEngine(entry.id)
-                                gp.refresh()
+                                setDefaultEngine(entry)
                             }.buttonStyle(.plain).foregroundColor(SeleneTheme.glyph)
                         }
                         if entry.isBundled {
                             Button(entry.isInstalled ? "Reinstall" : "Install") {
-                                let m = entry.manifest
-                                gp.job("Installing \(m.id)") { k, p in try await k.engines.install(m, progress: p).id }
+                                installEngine(entry.manifest)
                             }.buttonStyle(.plain).foregroundColor(SeleneTheme.glyph).disabled(gp.busy != nil)
                         }
                     }
@@ -114,11 +113,7 @@ struct SettingsGamePortSection: View {
                 info: "D3DMetal belongs to Apple and allows non-commercial evaluation on Apple hardware.",
                 isOn: Binding(
                     get: { gp.gptkAccepted },
-                    set: { on in
-                        if on { try? gp.gameport.licenses.accept("apple-gptk") }
-                        else { try? gp.gameport.licenses.revoke("apple-gptk") }
-                        gp.refresh()
-                    }
+                    set: { on in setD3DMetalLicense(accepted: on) }
                 )
             )
             SeleneButtonRow(
@@ -127,10 +122,9 @@ struct SettingsGamePortSection: View {
                 buttonTitle: gp.x87Installed ? "Remove" : "Install"
             ) {
                 if gp.x87Installed {
-                    try? gp.gameport.x87sidecar.remove()
-                    gp.refresh()
+                    removeX87Sidecar()
                 } else {
-                    gp.job("Installing x87sidecar") { k, p in _ = try await k.x87sidecar.install(progress: p); return "x87sidecar installed" }
+                    installX87Sidecar()
                 }
             }.disabled(gp.busy != nil)
 
@@ -140,10 +134,9 @@ struct SettingsGamePortSection: View {
                 buttonTitle: gp.aarchxInstalled ? "Remove" : "Install"
             ) {
                 if gp.aarchxInstalled {
-                    try? gp.gameport.aarchx.remove()
-                    gp.refresh()
+                    removeAArchX()
                 } else {
-                    gp.job("Installing AArchX") { k, p in _ = try await k.aarchx.install(progress: p); return "AArchX installed" }
+                    installAArchX()
                 }
             }.disabled(gp.busy != nil)
 
@@ -178,17 +171,13 @@ struct SettingsGamePortSection: View {
                 actionTitle: gp.epicInstalled ? (gp.epicSignedIn ? "Sign Out" : "Sign In") : "Install"
             ) {
                 if !gp.epicInstalled {
-                    gp.job("Installing Epic legendary") { k, p in
-                        _ = try await k.epic.install(progress: p)
-                        return "Epic legendary installed"
-                    }
+                    installEpicLegendary()
                 } else if !gp.epicSignedIn {
                     NSWorkspace.shared.open(EpicStorefront.loginURL)
                     authCode = ""
                     authPrompt = .epic
                 } else {
-                    try? gp.gameport.epic.signOut()
-                    gp.refresh()
+                    signOutEpic()
                 }
             }
             SeleneValueRow(
@@ -198,10 +187,7 @@ struct SettingsGamePortSection: View {
                 actionTitle: gp.gogInstalled ? (gp.gogSignedIn ? "Sign Out" : "Sign In") : "Install"
             ) {
                 if !gp.gogInstalled {
-                    gp.job("Installing GOG gogdl") { k, p in
-                        _ = try await k.gog.install(progress: p)
-                        return "GOG gogdl installed"
-                    }
+                    installGOGTool()
                 } else if !gp.gogSignedIn {
                     NSWorkspace.shared.open(GOGStorefront.loginURL)
                     authCode = ""
@@ -220,12 +206,7 @@ struct SettingsGamePortSection: View {
                 actionTitle: gp.bridgeStatus.overlayInstalled && !gp.installedEngines.isEmpty ? "Self-Test" : "Refresh"
             ) {
                 if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
-                    gp.job("Probing Steam Bridge") { k, _ in
-                        let useMock = k.steamBridge.status().steamClientDylib == nil
-                        let res = try k.steamBridge.probe(engine: engine, mockMode: useMock)
-                        if res.success { return "Bridge OK on \(res.engineID)" }
-                        throw GamePortError.process("Bridge probe", res.exitCode)
-                    }
+                    probeSteamBridge(engine: engine)
                 } else {
                     gp.refresh()
                 }
@@ -258,7 +239,7 @@ struct SettingsGamePortSection: View {
                 info: "Helps GamePort recommend the fastest renderer for M1–M5 Macs.",
                 isOn: Binding(
                     get: { gp.telemetryEnabled },
-                    set: { on in _ = try? gp.gameport.telemetry.setEnabled(on); gp.refresh() }
+                    set: { on in setTelemetryEnabled(on) }
                 )
             )
         }
@@ -295,7 +276,7 @@ struct SettingsGamePortSection: View {
                     }
                     .keyboardShortcut(.cancelAction)
                     Button("Move") {
-                        gp.confirmStorageMove()
+                        gp.confirmStorageMove(onError: settingsErrorHandler)
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
@@ -318,8 +299,11 @@ struct SettingsGamePortSection: View {
                     Button("Connect") {
                         let code = authCode
                         authPrompt = nil
-                        if kind == .epic { gp.signInEpic(code: code) }
-                        else { gp.signInGOG(code: code) }
+                        if kind == .epic {
+                            signInEpic(code: code)
+                        } else {
+                            signInGOG(code: code)
+                        }
                     }.buttonStyle(.borderedProminent).disabled(authCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -338,21 +322,281 @@ struct SettingsGamePortSection: View {
     private func publishActions() {
         var actions: [SettingsRowAction] = [
             .init(id: "gp-setup", title: "1-Click Guided Setup", isEnabled: gp.busy == nil) {
-                gp.job("Guided Setup") { k, p in try await k.guidedSetup(progress: p) }
+                runGuidedSetup()
             },
             .init(id: "gp-storage-move", title: "Move to Another Drive…", rowID: "GamePort data folder", isEnabled: gp.busy == nil) {
-                gp.chooseStorageMoveDestination()
+                gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
             },
             .init(id: "gp-storage", title: "Use Another Folder…", isEnabled: gp.busy == nil) {
-                gp.chooseUseAnotherStorageFolder()
+                gp.chooseUseAnotherStorageFolder(onError: settingsErrorHandler)
             },
         ]
         if gp.storageInfo.isCustom && gp.storageOffline == nil {
             actions.append(.init(id: "gp-storage-move-internal", title: "Move Back to Internal SSD", isEnabled: gp.busy == nil) {
-                gp.planMoveToInternalStorage()
+                gp.planMoveToInternalStorage(onError: settingsErrorHandler)
             })
         }
         onActions(actions)
+    }
+
+    // MARK: - Settings error routing
+
+    private var settingsErrorHandler: GamePortSettingsErrorHandler {
+        { title, message, retry in
+            viewModel.showSettingsNotice(title: title, message: message, retry: retry)
+        }
+    }
+
+    private func reportSettingsError(
+        title: String,
+        error: Error,
+        fallback: String,
+        retry: (() -> Void)? = nil
+    ) {
+        let message = GamePortErrorPresentation.message(for: error, fallback: fallback)
+        gp.say("✗ \(title): \(message)")
+        viewModel.showSettingsNotice(title: title, message: message, retry: retry)
+    }
+
+    // MARK: - Synchronous Settings mutations
+
+    private func setDefaultEngine(_ entry: EngineCatalogEntry) {
+        defer { gp.refresh() }
+        do {
+            try gp.gameport.engines.setDefaultEngine(entry.id)
+        } catch {
+            reportSettingsError(
+                title: "Could not set default engine",
+                error: error,
+                fallback: "GamePort could not set \(entry.manifest.displayName) as your default Windows engine. Try again.",
+                retry: { setDefaultEngine(entry) }
+            )
+        }
+    }
+
+    private func setD3DMetalLicense(accepted: Bool) {
+        defer { gp.refresh() }
+        do {
+            if accepted {
+                try gp.gameport.licenses.accept("apple-gptk")
+            } else {
+                try gp.gameport.licenses.revoke("apple-gptk")
+            }
+        } catch {
+            reportSettingsError(
+                title: accepted ? "Could not accept D3DMetal licence" : "Could not revoke D3DMetal licence",
+                error: error,
+                fallback: accepted
+                    ? "GamePort could not save your Apple D3DMetal licence agreement. Try again."
+                    : "GamePort could not remove your Apple D3DMetal licence agreement. Try again.",
+                retry: { setD3DMetalLicense(accepted: accepted) }
+            )
+        }
+    }
+
+    private func removeX87Sidecar() {
+        defer { gp.refresh() }
+        do {
+            try gp.gameport.x87sidecar.remove()
+        } catch {
+            reportSettingsError(
+                title: "Could not remove x87sidecar",
+                error: error,
+                fallback: "GamePort could not remove x87sidecar. Close any running Windows games and try again.",
+                retry: { removeX87Sidecar() }
+            )
+        }
+    }
+
+    private func removeAArchX() {
+        defer { gp.refresh() }
+        do {
+            try gp.gameport.aarchx.remove()
+        } catch {
+            reportSettingsError(
+                title: "Could not remove AArchX",
+                error: error,
+                fallback: "GamePort could not remove AArchX. Close any running Windows games and try again.",
+                retry: { removeAArchX() }
+            )
+        }
+    }
+
+    private func signOutEpic() {
+        defer { gp.refresh() }
+        do {
+            try gp.gameport.epic.signOut()
+        } catch {
+            reportSettingsError(
+                title: "Could not sign out of Epic Games",
+                error: error,
+                fallback: "GamePort could not clear your Epic Games sign-in. Try again.",
+                retry: { signOutEpic() }
+            )
+        }
+    }
+
+    private func setTelemetryEnabled(_ enabled: Bool) {
+        defer { gp.refresh() }
+        do {
+            _ = try gp.gameport.telemetry.setEnabled(enabled)
+        } catch {
+            reportSettingsError(
+                title: "Could not update sharing setting",
+                error: error,
+                fallback: "GamePort could not save your community compatibility sharing preference. Try again.",
+                retry: { setTelemetryEnabled(enabled) }
+            )
+        }
+    }
+
+    // MARK: - Settings-originated async jobs
+
+    private func runGuidedSetup() {
+        gp.job(
+            "Guided Setup",
+            onError: { error in
+                reportSettingsError(
+                    title: "Guided Setup failed",
+                    error: error,
+                    fallback: "GamePort could not finish 1-Click Guided Setup. Check your internet connection and disk space, then try again.",
+                    retry: { runGuidedSetup() }
+                )
+            }
+        ) { k, p in
+            try await k.guidedSetup(progress: p)
+        }
+    }
+
+    private func installEngine(_ manifest: EngineManifest) {
+        gp.job(
+            "Installing \(manifest.id)",
+            onError: { error in
+                reportSettingsError(
+                    title: "Could not install \(manifest.displayName)",
+                    error: error,
+                    fallback: "GamePort could not download or verify \(manifest.displayName). Check your internet connection and try again.",
+                    retry: { installEngine(manifest) }
+                )
+            }
+        ) { k, p in
+            try await k.engines.install(manifest, progress: p).id
+        }
+    }
+
+    private func installX87Sidecar() {
+        gp.job(
+            "Installing x87sidecar",
+            onError: { error in
+                reportSettingsError(
+                    title: "Could not install x87sidecar",
+                    error: error,
+                    fallback: "GamePort could not download or install x87sidecar. Check your internet connection and try again.",
+                    retry: { installX87Sidecar() }
+                )
+            }
+        ) { k, p in
+            _ = try await k.x87sidecar.install(progress: p)
+            return "x87sidecar installed"
+        }
+    }
+
+    private func installAArchX() {
+        gp.job(
+            "Installing AArchX",
+            onError: { error in
+                reportSettingsError(
+                    title: "Could not install AArchX",
+                    error: error,
+                    fallback: "GamePort could not download or install AArchX. Check your internet connection and try again.",
+                    retry: { installAArchX() }
+                )
+            }
+        ) { k, p in
+            _ = try await k.aarchx.install(progress: p)
+            return "AArchX installed"
+        }
+    }
+
+    private func installEpicLegendary() {
+        gp.job(
+            "Installing Epic legendary",
+            onError: { error in
+                reportSettingsError(
+                    title: "Could not install Epic Games tool",
+                    error: error,
+                    fallback: "GamePort could not download or install Epic legendary. Check your internet connection and try again.",
+                    retry: { installEpicLegendary() }
+                )
+            }
+        ) { k, p in
+            _ = try await k.epic.install(progress: p)
+            return "Epic legendary installed"
+        }
+    }
+
+    private func installGOGTool() {
+        gp.job(
+            "Installing GOG gogdl",
+            onError: { error in
+                reportSettingsError(
+                    title: "Could not install GOG tool",
+                    error: error,
+                    fallback: "GamePort could not download or install GOG gogdl. Check your internet connection and try again.",
+                    retry: { installGOGTool() }
+                )
+            }
+        ) { k, p in
+            _ = try await k.gog.install(progress: p)
+            return "GOG gogdl installed"
+        }
+    }
+
+    private func signInEpic(code: String) {
+        gp.signInEpic(code: code) { error in
+            reportSettingsError(
+                title: "Could not sign in to Epic Games",
+                error: error,
+                fallback: "Epic Games did not accept that authorization code. Copy a fresh code from your browser and try again.",
+                retry: {
+                    authCode = ""
+                    authPrompt = .epic
+                }
+            )
+        }
+    }
+
+    private func signInGOG(code: String) {
+        gp.signInGOG(code: code) { error in
+            reportSettingsError(
+                title: "Could not sign in to GOG",
+                error: error,
+                fallback: "GOG did not accept that authorization code. Copy a fresh code from your browser and try again.",
+                retry: {
+                    authCode = ""
+                    authPrompt = .gog
+                }
+            )
+        }
+    }
+
+    private func probeSteamBridge(engine: InstalledEngine) {
+        gp.job(
+            "Probing Steam Bridge",
+            onError: { error in
+                reportSettingsError(
+                    title: "Steam Bridge self-test failed",
+                    error: error,
+                    fallback: "The Steam Bridge self-test did not pass. Make sure Mac Steam is installed and try again.",
+                    retry: { probeSteamBridge(engine: engine) }
+                )
+            }
+        ) { k, _ in
+            let useMock = k.steamBridge.status().steamClientDylib == nil
+            let res = try k.steamBridge.probe(engine: engine, mockMode: useMock)
+            if res.success { return "Bridge OK on \(res.engineID)" }
+            throw GamePortError.process("Bridge probe", res.exitCode)
+        }
     }
 
     private func importEngineManifest() {
@@ -360,7 +604,21 @@ struct SettingsGamePortSection: View {
         panel.allowedContentTypes = [.json]
         panel.message = "Choose a trusted GamePort engine manifest (.json)."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        gp.job("Installing custom engine") { k, p in
+        installCustomEngineManifest(at: url)
+    }
+
+    private func installCustomEngineManifest(at url: URL) {
+        gp.job(
+            "Installing custom engine",
+            onError: { error in
+                reportSettingsError(
+                    title: "Could not import engine manifest",
+                    error: error,
+                    fallback: "GamePort could not install the selected engine manifest. Check that the JSON file is valid and try again.",
+                    retry: { installCustomEngineManifest(at: url) }
+                )
+            }
+        ) { k, p in
             try await k.engines.install(EngineManifest.load(url), progress: p).id
         }
     }

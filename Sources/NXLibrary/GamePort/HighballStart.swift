@@ -1,5 +1,6 @@
 import AppKit
 import GamePortKit
+import NXLibraryCore
 
 extension GamePortConsoleModel {
     /// How long to wait for Highball's single library window to appear before handing over the play link.
@@ -17,10 +18,20 @@ extension GamePortConsoleModel {
     /// When Highball is quit or has no library window open, macOS SwiftUI `WindowGroup` apps can spawn two
     /// identical windows if the app launch and the `highball://` URL event arrive together. Starting or reopening
     /// Highball first and sending the play link once its single window is up avoids that duplicate window.
-    func launchHighballGame(_ game: HighballGame, title: String) {
+    func launchHighballGame(_ game: HighballGame, title: String, hubGame: UnifiedHubGame? = nil) {
+        if let hubGame { clearGameError(for: hubGame) }
         guard let app = externalEnv.highballApp, let home = externalEnv.highballHome,
               let url = HighballLibrary.playURL(for: game, home: home) else {
-            say("✗ Highball is not installed, so \(title) cannot start from here")
+            let message = "Highball is not installed, so \(title) cannot start from here."
+            say("✗ \(message)")
+            if let hubGame {
+                setGameError(
+                    for: hubGame,
+                    title: "Highball is not installed",
+                    message: message,
+                    retry: { [weak self] in self?.launchHighballGame(game, title: title, hubGame: hubGame) }
+                )
+            }
             return
         }
         SoundEffectService.shared.play(.launch)
@@ -45,7 +56,7 @@ extension GamePortConsoleModel {
             guard !Task.isCancelled else { return }
 
             if alreadyHasWindow {
-                self.deliverHighballPlayURL(url, app: app, title: title, activates: activates)
+                self.deliverHighballPlayURL(url, app: app, game: game, title: title, hubGame: hubGame, activates: activates)
                 return
             }
 
@@ -59,7 +70,7 @@ extension GamePortConsoleModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 // Fall back to direct URL delivery if pre-opening the app bundle failed.
-                self.deliverHighballPlayURL(url, app: app, title: title, activates: activates)
+                self.deliverHighballPlayURL(url, app: app, game: game, title: title, hubGame: hubGame, activates: activates)
                 return
             }
 
@@ -84,17 +95,39 @@ extension GamePortConsoleModel {
                 try? await Task.sleep(for: Self.highballWindowSettle)
                 guard !Task.isCancelled else { return }
             }
-            self.deliverHighballPlayURL(url, app: app, title: title, activates: activates)
+            self.deliverHighballPlayURL(url, app: app, game: game, title: title, hubGame: hubGame, activates: activates)
         }
     }
 
-    private func deliverHighballPlayURL(_ url: URL, app: URL, title: String, activates: Bool) {
+    private func deliverHighballPlayURL(
+        _ url: URL,
+        app: URL,
+        game: HighballGame,
+        title: String,
+        hubGame: UnifiedHubGame?,
+        activates: Bool
+    ) {
         let workspace = NSWorkspace.shared
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = activates
         let completed: @Sendable (NSRunningApplication?, Error?) -> Void = { [weak self] _, error in
             guard let error else { return }
-            Task { @MainActor in self?.say("✗ Highball could not start \(title): \(error.localizedDescription)") }
+            Task { @MainActor in
+                guard let self else { return }
+                self.say("✗ Highball could not start \(title): \(error.localizedDescription)")
+                if let hubGame {
+                    let message = GamePortErrorPresentation.message(
+                        for: error,
+                        fallback: "Highball could not start \(title). Open Highball to verify the game and try again."
+                    )
+                    self.setGameError(
+                        for: hubGame,
+                        title: "Could not start \(title)",
+                        message: message,
+                        retry: { [weak self] in self?.launchHighballGame(game, title: title, hubGame: hubGame) }
+                    )
+                }
+            }
         }
         // Use the URL handler just as Highball's own shortcuts do when it points to the discovered copy.
         // If another app owns the scheme, send the link (and its launch token) directly to Highball.

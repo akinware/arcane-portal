@@ -64,6 +64,7 @@ extension GamePortConsoleModel {
               let url = MacSteamWindowsLaunch.launchURL(appID: appID) else { return }
         if let current = macSteamStart, current.appID == appID { return }
         let title = game.title
+        clearGameError(for: game)
         macSteamStartFailed.remove(appID)
         let exe = install.folder.flatMap { SteamDepotManager.discoverMainExecutable(in: $0, preferredName: title) }
         let markers = MacSteamWindowsLaunch.markers(installDir: install.installDir, executable: exe)
@@ -101,7 +102,14 @@ extension GamePortConsoleModel {
                     gaveUp = true
                     self.macSteamStart = nil
                     self.macSteamStartFailed.insert(appID)
-                    self.say("✗ " + self.macSteamDidNotStart(game))
+                    let message = self.macSteamDidNotStart(game)
+                    self.say("✗ " + message)
+                    self.setGameError(
+                        for: game,
+                        title: "Mac Steam did not start \(game.title)",
+                        message: message,
+                        retry: { [weak self] in self?.activateUnifiedGame(game) }
+                    )
                 } else if waited > MacSteamWindowsLaunch.watchLimit {
                     return
                 }

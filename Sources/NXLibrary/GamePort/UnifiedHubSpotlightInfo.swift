@@ -141,7 +141,7 @@ struct UnifiedHubSpotlightInfo: View {
 
     private var engineName: String { gp.engineName(for: game) }
 
-    /// Launch progress, a running job, or the last message.
+    /// Launch progress, a running job, or a scoped error for this game.
     @ViewBuilder
     private var activity: some View {
         if let profile, gp.launchState.profileID == profile.id {
@@ -156,16 +156,58 @@ struct UnifiedHubSpotlightInfo: View {
             HStack(spacing: canvas.u(10)) {
                 ProgressView().controlSize(.small)
                 Text(busy).seleneFont(15, .medium).foregroundColor(SeleneTheme.ink90)
-                if let last = gp.statusLog.last {
+                if let last = gp.statusLog.last, !last.hasPrefix("✗") {
                     Text("· \(last)").seleneFont(14).foregroundColor(SeleneTheme.ink60).lineLimit(1)
                 }
             }
-        } else if let last = gp.statusLog.last, last.hasPrefix("✗") {
-            Label { Text(last.dropFirst(2)) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                .seleneFont(14, .medium)
-                .foregroundColor(Color.orange.opacity(0.95))
-                .lineLimit(2)
+        } else if let gameError = gp.gameError(for: game) {
+            scopedErrorBanner(gameError)
         }
+    }
+
+    private func scopedErrorBanner(_ error: GamePortGameError) -> some View {
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
+            Label(error.title, systemImage: "exclamationmark.triangle.fill")
+                .seleneFont(16, .semibold)
+                .foregroundColor(.orange)
+            Text(error.message)
+                .seleneFont(13)
+                .foregroundColor(SeleneTheme.ink82)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: canvas.u(10)) {
+                if let retry = error.retry {
+                    spotlightErrorButton(error.retryTitle, icon: "arrow.clockwise", prominent: true) {
+                        gp.clearGameError(for: game)
+                        retry()
+                    }
+                }
+                spotlightErrorButton("Dismiss", icon: "xmark", prominent: false) {
+                    gp.clearGameError(for: game)
+                }
+            }
+        }
+        .padding(canvas.u(16))
+        .frame(maxWidth: canvas.u(620), alignment: .leading)
+        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: canvas.u(16), style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: canvas.u(16), style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.35))
+        )
+    }
+
+    private func spotlightErrorButton(_ title: String, icon: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: canvas.u(6)) {
+                Image(systemName: icon).font(.system(size: canvas.u(12), weight: .semibold))
+                Text(title).font(.system(size: canvas.u(13), weight: .semibold))
+            }
+            .foregroundColor(prominent ? .black : SeleneTheme.ink)
+            .padding(.horizontal, canvas.u(14))
+            .padding(.vertical, canvas.u(7))
+            .background(Capsule().fill(prominent ? Color.white : SeleneTheme.glassLight))
+            .overlay(Capsule().strokeBorder(SeleneTheme.ink15))
+        }
+        .buttonStyle(.plain)
     }
 
     private var recipeOfProfile: Recipe? {
