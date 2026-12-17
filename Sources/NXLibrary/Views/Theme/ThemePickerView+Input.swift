@@ -49,7 +49,7 @@ extension ThemePickerView {
         case .contextAction: removeFocused()
         case .secondaryAction:
             if case .wallpaper(let id) = focusedBackground, let credit = theme.credits[id] {
-                NSWorkspace.shared.open(credit.pageURL)
+                openPage(credit.pageURL)
             }
         case .tabPrevious: stepTab(-1)
         case .tabNext: stepTab(1)

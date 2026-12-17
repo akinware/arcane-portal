@@ -28,7 +28,7 @@ extension ThemePickerView {
         case .confirm: accept()
         case .cancel: back()
         case .secondaryAction:
-            if let item = browser.state?.focusedItem { NSWorkspace.shared.open(item.pageURL) }
+            if let item = browser.state?.focusedItem { openPage(item.pageURL) }
         default: break
         }
     }
