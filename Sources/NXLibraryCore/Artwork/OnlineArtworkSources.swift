@@ -110,7 +110,7 @@ public struct MediaWikiLogos: Sendable {
         ("Pikipedia", "https://www.pikminwiki.com/api.php", ["pikminwiki.com", "pikmin.wiki.gallery"]),
         ("Xeno Series Wiki", "https://www.xenoserieswiki.org/w/api.php", ["xenoserieswiki.org"]),
         ("WiKirby", "https://wikirby.com/w/api.php", ["wikirby.com"]),
-        ("Metroid Wiki", "https://www.metroidwiki.org/w/api.php", ["metroidwiki.org"]),
+        ("Metroid Wiki", "https://www.metroidwiki.org/w/api.php", ["metroidwiki.org", "wikimg.net"]),
         ("Fire Emblem Wiki", "https://fireemblemwiki.org/w/api.php", ["fireemblemwiki.org"]),
         ("Nookipedia", "https://nookipedia.com/w/api.php", ["nookipedia.com", "dodo.ac"]),
     ].map { MediaWikiLogos(source: $0.0, endpoint: URL(string: $0.1)!, imageDomains: $0.2) }
