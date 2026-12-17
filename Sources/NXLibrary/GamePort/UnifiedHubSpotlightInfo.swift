@@ -61,10 +61,6 @@ struct UnifiedHubSpotlightInfo: View {
         .frame(width: canvas.u(900), alignment: .leading)
         .onAppear { reveal() }
         .task(id: "\(game.id)|\(game.preferredLogoURL?.absoluteString ?? "")") { await loadLogo() }
-        .sheet(isPresented: optionsPresented) {
-            HubGameOptionsSheet(game: game, onOpenCatalog: onOpenCatalog)
-        }
-        .sheet(item: gp.steamDownloadSheetBinding(for: .spotlight)) { _ in SteamQRDownloadSheet() }
     }
 
     // MARK: - Play pill
@@ -93,9 +89,9 @@ struct UnifiedHubSpotlightInfo: View {
     }
 
     private func primaryTitle(_ route: HubPlayRoute) -> String {
-        if isStarting { return "Starting" }
-        if isRunning { return "Running" }
-        if isClosing { return "Closing" }
+        if isStarting { return L10n.text("Starting") }
+        if isRunning { return L10n.text("Running") }
+        if isClosing { return L10n.text("Closing") }
         return route.title
     }
 
@@ -107,15 +103,15 @@ struct UnifiedHubSpotlightInfo: View {
 
     private var stats: [SeleneStat] {
         var items = [
-            SeleneStat.text("PLAYTIME", LibraryPresentation.duration(TimeInterval(game.playtimeMinutes * 60))),
-            SeleneStat.text("LAST PLAYED", LibraryPresentation.relative(game.lastPlayed, now: Date())),
+            SeleneStat.text(L10n.text("PLAYTIME"), LibraryPresentation.duration(TimeInterval(game.playtimeMinutes * 60))),
+            SeleneStat.text(L10n.text("LAST PLAYED"), LibraryPresentation.relative(game.lastPlayed, now: Date())),
         ]
         if game.kind.isSteam {
             items.append(.platform(SteamPlatformLogo.platformName))
         } else {
-            items.append(SeleneStat(label: "PLATFORM", value: .text(game.storeBadge)))
+            items.append(SeleneStat(label: L10n.text("PLATFORM"), value: .text(game.storeBadge)))
         }
-        if let releaseYear { items.append(.text("RELEASED", releaseYear)) }
+        if let releaseYear { items.append(.text(L10n.text("RELEASED"), releaseYear)) }
         return items
     }
 
@@ -132,7 +128,7 @@ struct UnifiedHubSpotlightInfo: View {
             if let ac = game.antiCheat, ac.risk != .caution {
                 Label { Text(ac.summary) } icon: { Image(systemName: "exclamationmark.shield.fill") }
                     .seleneFont(15, .medium)
-                    .foregroundColor(Color.orange.opacity(0.95))
+                    .foregroundColor(SeleneTheme.untested)
                     .lineLimit(2)
             }
         }
@@ -145,11 +141,11 @@ struct UnifiedHubSpotlightInfo: View {
     @ViewBuilder
     private var activity: some View {
         if let profile, gp.launchState.profileID == profile.id {
-            GameLaunchStatusPanel(profile: profile, recipe: recipeOfProfile, scale: canvas.u(1))
+            GameLaunchStatusPanel(profile: profile, recipe: recipeOfProfile)
         } else if let start = macSteamStart {
             HStack(spacing: canvas.u(10)) {
                 if !start.running { ProgressView().controlSize(.small) }
-                Text(start.running ? "Running · started by Mac Steam" : "Waiting for Mac Steam to start it")
+                Text(start.running ? L10n.text("Running · started by Mac Steam") : L10n.text("Waiting for Mac Steam to start it"))
                     .seleneFont(15, .medium).foregroundColor(SeleneTheme.ink90)
             }
         } else if let busy = gp.busy {
@@ -163,7 +159,7 @@ struct UnifiedHubSpotlightInfo: View {
         } else if let last = gp.statusLog.last, last.hasPrefix("✗") {
             Label { Text(last.dropFirst(2)) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                 .seleneFont(14, .medium)
-                .foregroundColor(Color.orange.opacity(0.95))
+                .foregroundColor(SeleneTheme.untested)
                 .lineLimit(2)
         }
     }
@@ -171,11 +167,6 @@ struct UnifiedHubSpotlightInfo: View {
     private var recipeOfProfile: Recipe? {
         if case .profile(_, let recipe) = game.kind { return recipe }
         return nil
-    }
-
-    private var optionsPresented: Binding<Bool> {
-        Binding(get: { gp.hubOptionsGameID == game.id },
-                set: { if !$0, gp.hubOptionsGameID == game.id { gp.hubOptionsGameID = nil } })
     }
 
     // MARK: - Art and motion
@@ -294,7 +285,7 @@ struct UnifiedHubTileArtwork: View {
 
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(game.isReady ? Color.green : Color.white.opacity(0.45))
+                        .fill(game.isReady ? SeleneTheme.success : SeleneTheme.ink.opacity(0.45))
                         .frame(width: max(5, side * 0.045), height: max(5, side * 0.045))
                     Text(game.supportsMacOS ? "Mac" : (game.storeBadge == "Steam" ? game.runnerBadge : game.storeBadge))
                         .font(.system(size: max(9, side * 0.068), weight: .semibold))

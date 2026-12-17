@@ -40,6 +40,7 @@ struct SettingsView: View {
     /// A palette change redraws the whole screen; selection and focus live here and survive it.
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject private var igdb = IGDBSettings.shared
+    @ObservedObject private var gamePort = GamePortConsoleModel.shared
     @Environment(\.nxAppLocale) private var localization
 
     init(initialSection: SettingsSection,
@@ -89,7 +90,10 @@ struct SettingsView: View {
             }
         }
         .onDisappear(perform: removeKeyMonitor)
-        .onDisappear { igdb.isEditing = false }
+        .onDisappear {
+            igdb.isEditing = false
+            gamePort.authPrompt = nil
+        }
         .onChange(of: section) {
             rowActions = []
             rowFocus = FocusIndex()
@@ -113,6 +117,30 @@ struct SettingsView: View {
         .overlay {
             if igdb.isEditing {
                 IGDBCredentialsDialog(model: igdb) { igdb.isEditing = false }
+            }
+        }
+        .overlay {
+            if let pending = gamePort.pendingStorageMove {
+                GamePortStorageMoveDialog(
+                    pending: pending,
+                    gamepad: .nxSettingsGamepadAction,
+                    onCancel: { gamePort.cancelPendingStorageMove() },
+                    onConfirm: { gamePort.confirmStorageMove() }
+                )
+            }
+        }
+        .overlay {
+            if let kind = gamePort.authPrompt {
+                GamePortStoreAuthDialog(
+                    kind: kind,
+                    gamepad: .nxSettingsGamepadAction,
+                    onCancel: { gamePort.authPrompt = nil },
+                    onConnect: { code in
+                        gamePort.authPrompt = nil
+                        if kind == .epic { gamePort.signInEpic(code: code) }
+                        else { gamePort.signInGOG(code: code) }
+                    }
+                )
             }
         }
         .opacity(showingControls ? 0.001 : 1)
@@ -313,6 +341,7 @@ struct SettingsView: View {
                   !router.isMenuPresented,
                   !viewModel.showSetupCheck,
                   !showingControls, localePicker == nil, !viewModel.isEditingSteamGridDBKey, !igdb.isEditing,
+                  gamePort.pendingStorageMove == nil, gamePort.authPrompt == nil,
                   viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
                   viewModel.gameWithInstallFailure == nil,
                   let window = event.window,
@@ -364,8 +393,9 @@ struct SettingsView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        // The key dialog takes the controller while it is open.
-        if viewModel.isEditingSteamGridDBKey || igdb.isEditing { return }
+        // The key dialog and GamePort overlays take the controller while open.
+        if viewModel.isEditingSteamGridDBKey || igdb.isEditing
+            || gamePort.pendingStorageMove != nil || gamePort.authPrompt != nil { return }
         if localePicker != nil {
             NotificationCenter.default.post(name: .nxLocalePickerGamepadAction, object: action)
             return

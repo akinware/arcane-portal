@@ -8,6 +8,9 @@ import SwiftUI
 /// P-cores, Retina scaling, MetalFX, x87sidecar, AArchX, APFS snapshots, Lab, Self-Healing Play,
 /// and live RAM-tier FPS verdicts) inside Arcane's dark-glass living-room interface.
 struct WindowsGamesConsoleView: View {
+    @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.seleneReduceMotion) private var reduceMotion
+    @Environment(\.nxAppLocale) private var localization
     @ObservedObject var router: AppRouter
     @ObservedObject var gp = GamePortConsoleModel.shared
     let showsHints: Bool
@@ -24,17 +27,34 @@ struct WindowsGamesConsoleView: View {
         var id: String { rawValue }
     }
 
+    private enum FocusZone: Equatable {
+        case search
+        case tabs
+        case list
+        case stage
+    }
+
     @State private var tab: FilterTab = .mySteam
     @State private var query = ""
     @State private var selectedRecipeID: String?
     @State private var showAddSteam = false
-    @State private var steamSearch = ""
-    @State private var steamResults: [SteamStore.SearchResult] = []
-    @State private var searchingSteam = false
-    @State private var showTools = false
     @State private var authPrompt: StorefrontKind?
-    @State private var authCode = ""
     @State private var gogDownloadID = ""
+
+    @State private var focusZone: FocusZone = .list
+    @State private var stageIndex = 0
+    @State private var storeListIndex = 0
+    @State private var crossOverListIndex = 0
+    @State private var keyMonitor: Any?
+
+    @FocusState private var searchFocused: Bool
+    @FocusState private var gogIDFocused: Bool
+
+    private var hasModalOverlay: Bool {
+        showAddSteam
+            || authPrompt != nil
+            || (gp.steamDownloadPresented && gp.steamDownload?.origin == .console)
+    }
 
     private var filteredRecipes: [Recipe] {
         let base: [Recipe]
@@ -82,6 +102,8 @@ struct WindowsGamesConsoleView: View {
             query = recipe.title
         }
         selectedRecipeID = id
+        focusZone = .stage
+        stageIndex = 0
         return true
     }
 
@@ -91,16 +113,83 @@ struct WindowsGamesConsoleView: View {
         return filteredRecipes.first
     }
 
+    private var stageActionIDs: [String] {
+        if tab == .epicGog && query.isEmpty {
+            var ids = ["epic.primary"]
+            if gp.epicSignedIn { ids.append("epic.signout") }
+            ids.append("gog.primary")
+            if gp.gogSignedIn { ids.append("gog.signout") }
+            for game in mergedEpicAndGOGGames {
+                if game.isInstalled || game.store == .epic {
+                    ids.append("store.\(game.id)")
+                }
+            }
+            return ids
+        }
+        if tab == .crossOver && query.isEmpty {
+            return gp.crossOverGames.map { "cx.\($0.id)" }
+        }
+        guard let recipe = selectedRecipe else { return [] }
+        let profile = gp.profile(for: recipe)
+        var ids: [String] = []
+        if gp.installedEngines.isEmpty {
+            ids.append("action.setup")
+        } else if let profile {
+            if recipe.launch == .battlenet {
+                ids.append("action.battlenet")
+            } else {
+                ids.append("action.play")
+                ids.append("action.openSteam")
+            }
+            ids.append("action.stop")
+            if recipe.steamAppID != nil {
+                ids.append("action.benchmark")
+            }
+            if recipe.launch != .battlenet,
+               let appID = recipe.steamAppID,
+               gp.bridgeStatus.overlayInstalled {
+                let ac = AntiCheatDB.bundled.entry(for: recipe)
+                if case .allowed = SteamBridge.vacDecision(for: ac) {
+                    ids.append("action.bridge.\(appID)")
+                }
+            }
+            ids.append(contentsOf: [
+                "perf.renderer",
+                "perf.scaling",
+                "perf.runner",
+                "perf.pcores",
+                "perf.metalfx",
+                "perf.x87",
+                "perf.metalhud",
+                "perf.snapshot"
+            ])
+            if gp.snapshots(for: profile).first != nil {
+                ids.append("perf.rollback")
+            }
+            ids.append("perf.diagnostic")
+        } else {
+            ids.append("action.createProfile")
+        }
+        return ids
+    }
+
+    private var focusedStageID: String? {
+        guard focusZone == .stage else { return nil }
+        let ids = stageActionIDs
+        guard !ids.isEmpty else { return nil }
+        return ids[min(max(stageIndex, 0), ids.count - 1)]
+    }
+
     var body: some View {
         ZStack {
-            SeleneTheme.scrim.opacity(0.82).ignoresSafeArea()
+            SeleneTheme.scrim.opacity(0.84).ignoresSafeArea()
             VStack(spacing: 0) {
                 topBar
-                Divider().background(SeleneTheme.ink15)
+                Divider().overlay(SeleneTheme.ink15)
                 HStack(spacing: 0) {
                     leftCatalogColumn
-                        .frame(width: 340)
-                    Divider().background(SeleneTheme.ink15)
+                        .frame(width: canvas.u(390))
+                    Divider().overlay(SeleneTheme.ink15)
                     if tab == .epicGog && query.isEmpty {
                         epicGogStage
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -112,205 +201,781 @@ struct WindowsGamesConsoleView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                if let busy = gp.busy {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text(busy).font(.callout.weight(.medium)).foregroundStyle(.white)
-                        if let last = gp.statusLog.last {
-                            Text("· \(last)").font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                        }
-                        Spacer()
-                    }
-                    .padding(.horizontal, 24).padding(.vertical, 10)
-                    .background(Color.blue.opacity(0.28))
-                } else if let last = gp.statusLog.last {
-                    HStack {
-                        Text(last).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 24).padding(.vertical, 6)
-                    .background(Color.black.opacity(0.35))
+                statusStrip
+                if showsHints {
+                    SeleneHintsBar(
+                        left: [
+                            HintItem(.b, "Back") {
+                                SoundEffectService.shared.play(.back)
+                                router.back()
+                            },
+                            HintItem(.lb, "Previous Tab") { stepTab(by: -1) },
+                            HintItem(.rb, "Next Tab") { stepTab(by: 1) }
+                        ],
+                        right: [
+                            HintItem(.a, focusZone == .stage ? "Select" : "Open"),
+                            HintItem(.x, "Add Steam Game…") { showAddSteam = true },
+                            HintItem(.y, "Engines & SSD") { router.openSettings(.gamePort) }
+                        ],
+                        bottom: 18
+                    )
+                    .background(SeleneTheme.scrim.opacity(0.65))
                 }
+            }
+
+            if showAddSteam {
+                WindowsAddSteamOverlay(
+                    onClose: { showAddSteam = false },
+                    onAdded: { added in
+                        selectedRecipeID = added.id
+                        tab = .all
+                        query = ""
+                        focusZone = .stage
+                        stageIndex = 0
+                        showAddSteam = false
+                    }
+                )
+                .zIndex(2)
+            }
+
+            if gp.steamDownloadPresented, gp.steamDownload?.origin == .console {
+                SteamQRDownloadSheet(gamepad: .nxWindowsGamesGamepadAction)
+                    .zIndex(2)
+            }
+
+            if let kind = authPrompt {
+                GamePortStoreAuthDialog(
+                    kind: kind,
+                    gamepad: .nxWindowsGamesGamepadAction,
+                    onCancel: { authPrompt = nil },
+                    onConnect: { code in
+                        authPrompt = nil
+                        if kind == .epic { gp.signInEpic(code: code) }
+                        else { gp.signInGOG(code: code) }
+                    }
+                )
+                .zIndex(2)
             }
         }
         .onAppear {
             gp.refresh()
             if !applyFocus(), selectedRecipeID == nil { selectedRecipeID = selectedRecipe?.id }
+            installKeyMonitor()
         }
+        .onDisappear(perform: removeKeyMonitor)
         .onChange(of: gp.focusRecipeID) { _, _ in _ = applyFocus() }
-        .onReceive(NotificationCenter.default.publisher(for: .nxWindowsGamesGamepadAction)) { note in
-            guard let action = note.object as? GamepadAction else { return }
-            switch action {
-            case .cancel:
-                SoundEffectService.shared.play(.back)
-                router.back()
-            case .navigateDown:
-                stepSelection(by: 1)
-            case .navigateUp:
-                stepSelection(by: -1)
-            case .confirm:
-                if let r = selectedRecipe, let p = gp.profile(for: r), gp.busy == nil {
-                    gp.launchGame(profile: p, recipe: r)
-                }
-            default:
-                break
+        .onChange(of: stageActionIDs.count) { _, count in
+            if count == 0 {
+                stageIndex = 0
+                if focusZone == .stage { focusZone = .list }
+            } else {
+                stageIndex = min(stageIndex, count - 1)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nxWindowsGamesGamepadAction)) { note in
+            guard !hasModalOverlay else { return }
+            guard let action = note.object as? GamepadAction else { return }
+            handleGamepad(action)
         }
         .onExitCommand {
-            SoundEffectService.shared.play(.back)
-            router.back()
-        }
-        .sheet(isPresented: $showAddSteam) { addSteamSheet }
-        .sheet(item: gp.steamDownloadSheetBinding(for: .console)) { _ in SteamQRDownloadSheet() }
-        .sheet(item: $authPrompt) { kind in
-            VStack(alignment: .leading, spacing: 12) {
-                Text(kind == .epic ? "Sign In to Epic Games" : "Sign In to GOG").font(.headline)
-                Text(kind == .epic
-                     ? "Sign in on the Epic page that opened in your browser, copy the authorizationCode value, and paste it below."
-                     : "Sign in on the GOG page that opened in your browser, copy the code= value from the final URL, and paste it below.")
-                    .font(.callout).foregroundStyle(.secondary)
-                TextField("Authorization code", text: $authCode).textFieldStyle(.roundedBorder)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { authPrompt = nil }
-                    Button("Connect") {
-                        let code = authCode
-                        authPrompt = nil
-                        if kind == .epic { gp.signInEpic(code: code) }
-                        else { gp.signInGOG(code: code) }
-                    }.buttonStyle(.borderedProminent).disabled(authCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .padding(20)
-            .frame(width: 440)
+            guard !hasModalOverlay else { return }
+            handleGamepad(.cancel)
         }
     }
 
-    private func stepSelection(by delta: Int) {
+    // MARK: - Status Strip
+
+    @ViewBuilder
+    private var statusStrip: some View {
+        if let busy = gp.busy {
+            HStack(spacing: canvas.u(10)) {
+                ProgressView().controlSize(.small)
+                Text(busy)
+                    .seleneFont(15, .medium)
+                    .foregroundColor(SeleneTheme.ink)
+                if let last = gp.statusLog.last {
+                    Text("· \(last)")
+                        .seleneFont(14, .regular)
+                        .foregroundColor(SeleneTheme.ink75)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, canvas.u(28))
+            .padding(.vertical, canvas.u(10))
+            .background(SeleneTheme.focus.opacity(0.22))
+        } else if let last = gp.statusLog.last {
+            HStack {
+                Text(last)
+                    .seleneFont(13, .regular)
+                    .foregroundColor(SeleneTheme.ink75)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, canvas.u(28))
+            .padding(.vertical, canvas.u(8))
+            .background(SeleneTheme.scrim.opacity(0.5))
+        }
+    }
+
+    // MARK: - Gamepad & Keyboard Routing
+
+    private func handleGamepad(_ action: GamepadAction) {
+        switch action {
+        case .tabPrevious:
+            stepTab(by: -1)
+        case .tabNext:
+            stepTab(by: 1)
+        case .secondaryAction:
+            SoundEffectService.shared.play(.click)
+            showAddSteam = true
+        case .contextAction:
+            SoundEffectService.shared.play(.click)
+            router.openSettings(.gamePort)
+        case .cancel:
+            if searchFocused {
+                searchFocused = false
+                SoundEffectService.shared.play(.back)
+            } else if gogIDFocused {
+                gogIDFocused = false
+                SoundEffectService.shared.play(.back)
+            } else if focusZone == .stage {
+                focusZone = .list
+                SoundEffectService.shared.play(.back)
+            } else {
+                SoundEffectService.shared.play(.back)
+                router.back()
+            }
+        case .navigateUp:
+            stepVertical(by: -1)
+        case .navigateDown:
+            stepVertical(by: 1)
+        case .navigateLeft:
+            stepHorizontal(by: -1)
+        case .navigateRight:
+            stepHorizontal(by: 1)
+        case .confirm:
+            activateFocused()
+        default:
+            break
+        }
+    }
+
+    private func stepTab(by delta: Int) {
+        let all = FilterTab.allCases
+        guard let current = all.firstIndex(of: tab) else { return }
+        let next = (current + delta + all.count) % all.count
+        tab = all[next]
+        query = ""
+        stageIndex = 0
+        storeListIndex = 0
+        crossOverListIndex = 0
+        if selectedRecipe == nil { selectedRecipeID = filteredRecipes.first?.id }
+        SoundEffectService.shared.play(.focus)
+    }
+
+    private func stepVertical(by delta: Int) {
+        switch focusZone {
+        case .search:
+            if delta > 0 {
+                searchFocused = false
+                focusZone = .tabs
+                SoundEffectService.shared.play(.focus)
+            }
+        case .tabs:
+            if delta < 0 {
+                focusZone = .search
+                SoundEffectService.shared.play(.focus)
+            } else {
+                focusZone = listCount > 0 ? .list : (stageActionIDs.isEmpty ? .tabs : .stage)
+                SoundEffectService.shared.play(.focus)
+            }
+        case .list:
+            if delta < 0 && currentListIndex == 0 {
+                focusZone = .tabs
+                SoundEffectService.shared.play(.focus)
+                return
+            }
+            stepListSelection(by: delta)
+        case .stage:
+            let ids = stageActionIDs
+            guard !ids.isEmpty else { return }
+            let next = min(max(stageIndex + delta, 0), ids.count - 1)
+            if next != stageIndex {
+                stageIndex = next
+                SoundEffectService.shared.play(.focus)
+            }
+        }
+    }
+
+    private func stepHorizontal(by delta: Int) {
+        switch focusZone {
+        case .search:
+            if delta > 0 && !stageActionIDs.isEmpty {
+                searchFocused = false
+                focusZone = .stage
+                stageIndex = 0
+                SoundEffectService.shared.play(.focus)
+            }
+        case .tabs:
+            stepTab(by: delta)
+        case .list:
+            if delta > 0 && !stageActionIDs.isEmpty {
+                focusZone = .stage
+                stageIndex = min(stageIndex, stageActionIDs.count - 1)
+                SoundEffectService.shared.play(.focus)
+            }
+        case .stage:
+            if let id = focusedStageID, cycleStageAction(id: id, delta: delta) {
+                SoundEffectService.shared.play(.click)
+                return
+            }
+            if delta < 0 {
+                focusZone = .list
+                SoundEffectService.shared.play(.focus)
+            }
+        }
+    }
+
+    private var listCount: Int {
+        if tab == .epicGog && query.isEmpty { return mergedEpicAndGOGGames.count }
+        if tab == .crossOver && query.isEmpty { return gp.crossOverGames.count }
+        return filteredRecipes.count
+    }
+
+    private var currentListIndex: Int {
+        if tab == .epicGog && query.isEmpty { return storeListIndex }
+        if tab == .crossOver && query.isEmpty { return crossOverListIndex }
+        return filteredRecipes.firstIndex(where: { $0.id == selectedRecipe?.id }) ?? 0
+    }
+
+    private func stepListSelection(by delta: Int) {
+        if tab == .epicGog && query.isEmpty {
+            let count = mergedEpicAndGOGGames.count
+            guard count > 0 else { return }
+            let next = min(max(storeListIndex + delta, 0), count - 1)
+            if next != storeListIndex {
+                storeListIndex = next
+                SoundEffectService.shared.play(.focus)
+            }
+            return
+        }
+        if tab == .crossOver && query.isEmpty {
+            let count = gp.crossOverGames.count
+            guard count > 0 else { return }
+            let next = min(max(crossOverListIndex + delta, 0), count - 1)
+            if next != crossOverListIndex {
+                crossOverListIndex = next
+                SoundEffectService.shared.play(.focus)
+            }
+            return
+        }
         let list = filteredRecipes
         guard !list.isEmpty else { return }
         let idx = list.firstIndex(where: { $0.id == selectedRecipe?.id }) ?? 0
         let next = min(max(idx + delta, 0), list.count - 1)
-        selectedRecipeID = list[next].id
-        SoundEffectService.shared.play(.focus)
+        if next != idx {
+            selectedRecipeID = list[next].id
+            stageIndex = 0
+            SoundEffectService.shared.play(.focus)
+        }
+    }
+
+    private func activateFocused() {
+        switch focusZone {
+        case .search:
+            searchFocused = true
+            SoundEffectService.shared.play(.click)
+        case .tabs:
+            focusZone = listCount > 0 ? .list : (stageActionIDs.isEmpty ? .tabs : .stage)
+            SoundEffectService.shared.play(.click)
+        case .list:
+            if tab == .crossOver && query.isEmpty {
+                let items = gp.crossOverGames
+                guard items.indices.contains(crossOverListIndex) else { return }
+                SoundEffectService.shared.play(.click)
+                gp.launchCrossOverGame(items[crossOverListIndex])
+            } else if tab == .epicGog && query.isEmpty {
+                let games = mergedEpicAndGOGGames
+                guard games.indices.contains(storeListIndex) else { return }
+                let game = games[storeListIndex]
+                guard gp.busy == nil else { return }
+                SoundEffectService.shared.play(.click)
+                if game.isInstalled { gp.launchStorefrontGame(game) }
+                else if game.store == .epic { gp.downloadEpicGame(game) }
+            } else if !stageActionIDs.isEmpty {
+                focusZone = .stage
+                stageIndex = 0
+                SoundEffectService.shared.play(.click)
+            }
+        case .stage:
+            guard let id = focusedStageID else { return }
+            activateStageAction(id: id)
+        }
+    }
+
+    private func activateStageAction(id: String) {
+        if id == "epic.primary" {
+            guard gp.busy == nil else { return }
+            SoundEffectService.shared.play(.click)
+            if !gp.epicInstalled {
+                gp.job(L10n.text("Installing Epic legendary")) { k, p in
+                    _ = try await k.epic.install(progress: p)
+                    return L10n.text("Installed legendary")
+                }
+            } else if !gp.epicSignedIn {
+                NSWorkspace.shared.open(EpicStorefront.loginURL)
+                authPrompt = .epic
+            } else {
+                gp.refreshEpicLibrary()
+            }
+            return
+        }
+        if id == "epic.signout" {
+            guard gp.busy == nil else { return }
+            SoundEffectService.shared.play(.click)
+            try? gp.gameport.epic.signOut()
+            gp.refresh()
+            return
+        }
+        if id == "gog.primary" {
+            guard gp.busy == nil else { return }
+            SoundEffectService.shared.play(.click)
+            if !gp.gogInstalled {
+                gp.job(L10n.text("Installing GOG gogdl")) { k, p in
+                    _ = try await k.gog.install(progress: p)
+                    return L10n.text("Installed gogdl")
+                }
+            } else if !gp.gogSignedIn {
+                NSWorkspace.shared.open(GOGStorefront.loginURL)
+                authPrompt = .gog
+            } else {
+                let trimmed = gogDownloadID.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    gogIDFocused = true
+                } else {
+                    gogDownloadID = ""
+                    gp.downloadGOGGame(gameID: trimmed)
+                }
+            }
+            return
+        }
+        if id == "gog.signout" {
+            guard gp.busy == nil else { return }
+            SoundEffectService.shared.play(.click)
+            gp.gameport.gog.signOut()
+            gp.refresh()
+            return
+        }
+        if id.hasPrefix("store.") {
+            let gameID = String(id.dropFirst("store.".count))
+            guard gp.busy == nil, let game = mergedEpicAndGOGGames.first(where: { $0.id == gameID }) else { return }
+            SoundEffectService.shared.play(.click)
+            if game.isInstalled { gp.launchStorefrontGame(game) }
+            else if game.store == .epic { gp.downloadEpicGame(game) }
+            return
+        }
+        if id.hasPrefix("cx.") {
+            let cxID = String(id.dropFirst("cx.".count))
+            guard let item = gp.crossOverGames.first(where: { $0.id == cxID }) else { return }
+            SoundEffectService.shared.play(.click)
+            gp.launchCrossOverGame(item)
+            return
+        }
+        guard let recipe = selectedRecipe else { return }
+        let profile = gp.profile(for: recipe)
+        switch id {
+        case "action.setup":
+            guard gp.busy == nil else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.text("1-Click Setup")) { k, p in try await k.guidedSetup(progress: p) }
+        case "action.createProfile":
+            guard gp.busy == nil else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.format("Setting up %@", [recipe.title])) { k, p in
+                try k.createProfile(recipeID: recipe.id, progress: p).id
+            }
+        case "action.battlenet":
+            guard gp.busy == nil, let profile else { return }
+            SoundEffectService.shared.play(.click)
+            let bnInstalled = (try? gp.gameport.battleNet(for: profile.id).isInstalled) == true
+            if bnInstalled {
+                gp.job(L10n.format("Opening Battle.net (%@)", [recipe.title])) { k, p in
+                    _ = try k.openBattleNet(profile.id, progress: p)
+                    return L10n.text("Battle.net opened")
+                }
+            } else {
+                gp.job(L10n.text("Installing Battle.net")) { k, p in
+                    _ = try await k.battleNet(for: profile.id).install(progress: p)
+                    return L10n.text("Battle.net installer launched")
+                }
+            }
+        case "action.play":
+            guard gp.busy == nil, let profile else { return }
+            SoundEffectService.shared.play(.click)
+            gp.launchGame(profile: profile, recipe: recipe)
+        case "action.openSteam":
+            guard gp.busy == nil, let profile else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.text("Opening Steam")) { k, p in
+                _ = try k.openSteam(profile.id, progress: p)
+                return L10n.text("Steam opened")
+            }
+        case "action.stop":
+            guard gp.busy == nil, let profile else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.format("Stopping %@", [recipe.title])) { k, _ in
+                try k.stop(profile.id)
+                return L10n.text("Stopped")
+            }
+        case "action.benchmark":
+            guard gp.busy == nil, let profile else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.format("Lab Benchmark (%@)", [recipe.title])) { k, p in
+                let res = try await k.lab(profile.id, seconds: 45, progress: p)
+                if let stats = res.steady ?? res.whole {
+                    return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, res.renderer.rawValue, res.verdict.rawValue)
+                }
+                return L10n.format("Lab finished: %@", [res.verdict.rawValue])
+            }
+        case let bridgeID where bridgeID.hasPrefix("action.bridge."):
+            guard let profile, let appID = recipe.steamAppID else { return }
+            SoundEffectService.shared.play(.click)
+            if let exe = gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: recipe.title) {
+                guard gp.bridgeStatus.isReadyToLaunch && gp.busy == nil else { return }
+                gp.launchViaBridge(profile: profile, recipe: recipe, executable: exe)
+            } else {
+                gp.startSteamDownload(appID: appID, title: recipe.title, origin: .console)
+            }
+        case "perf.renderer", "perf.scaling", "perf.runner":
+            if cycleStageAction(id: id, delta: 1) {
+                SoundEffectService.shared.play(.click)
+            }
+        case "perf.pcores":
+            guard let profile else { return }
+            SoundEffectService.shared.play(.click)
+            let next = !(profile.performanceCores ?? true)
+            gp.updateProfile(profile.id) { $0.performanceCores = next }
+        case "perf.metalfx":
+            guard let profile else { return }
+            SoundEffectService.shared.play(.click)
+            let next = !(profile.metalFX == true)
+            gp.updateProfile(profile.id) { $0.metalFX = next ? true : nil }
+        case "perf.x87":
+            guard let profile else { return }
+            SoundEffectService.shared.play(.click)
+            let next = !(profile.x87Acceleration == true)
+            gp.updateProfile(profile.id) { $0.x87Acceleration = next ? true : nil }
+        case "perf.metalhud":
+            guard let profile else { return }
+            SoundEffectService.shared.play(.click)
+            let next = !profile.metalHUD
+            gp.updateProfile(profile.id) { $0.metalHUD = next }
+        case "perf.snapshot":
+            guard gp.busy == nil, let profile else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.format("Snapshot %@", [profile.id])) { k, _ in try k.snapshot(profile.id).name }
+        case "perf.rollback":
+            guard gp.busy == nil, let profile, let latest = gp.snapshots(for: profile).first else { return }
+            SoundEffectService.shared.play(.click)
+            gp.job(L10n.format("Rollback %@", [profile.id])) { k, _ in
+                _ = try k.restore(profile.id, snapshot: latest.name)
+                return L10n.format("Restored %@", [latest.name])
+            }
+        case "perf.diagnostic":
+            guard let profile else { return }
+            SoundEffectService.shared.play(.click)
+            let report = gp.gameport.diagnosticReport(profileID: profile.id)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(report, forType: .string)
+            gp.say(L10n.text("✓ Copied redacted diagnostic report"))
+        default:
+            break
+        }
+    }
+
+    private func cycleStageAction(id: String, delta: Int) -> Bool {
+        guard let recipe = selectedRecipe, let profile = gp.profile(for: recipe) else { return false }
+        switch id {
+        case "perf.renderer":
+            let all = Renderer.allCases
+            let cur = all.firstIndex(of: profile.renderer ?? recipe.renderer) ?? 0
+            let next = all[(cur + delta + all.count) % all.count]
+            gp.updateProfile(profile.id) { $0.renderer = next }
+            return true
+        case "perf.scaling":
+            let cur = profile.retinaMode == nil ? 0 : (profile.retinaMode == true ? 2 : 1)
+            let next = (cur + delta + 3) % 3
+            gp.updateProfile(profile.id) { $0.retinaMode = next == 0 ? nil : (next == 2) }
+            return true
+        case "perf.runner":
+            let all = ExecutionRunner.allCases
+            let cur = all.firstIndex(of: profile.executionRunner ?? .rosetta) ?? 0
+            let next = all[(cur + delta + all.count) % all.count]
+            gp.updateProfile(profile.id) { $0.executionRunner = next == .rosetta ? nil : next }
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard !hasModalOverlay else { return event }
+            if searchFocused || gogIDFocused {
+                if event.keyCode == 53 {
+                    handleGamepad(.cancel)
+                    return nil
+                }
+                return event
+            }
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            switch event.keyCode {
+            case 126: handleGamepad(.navigateUp)
+            case 125: handleGamepad(.navigateDown)
+            case 123: handleGamepad(.navigateLeft)
+            case 124: handleGamepad(.navigateRight)
+            case 36, 76, 49: handleGamepad(.confirm)
+            case 53: handleGamepad(.cancel)
+            case 12: handleGamepad(.tabPrevious) // Q
+            case 14: handleGamepad(.tabNext)     // E
+            case 7: handleGamepad(.secondaryAction) // X
+            case 16: handleGamepad(.contextAction)  // Y
+            default: return event
+            }
+            return nil
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
     }
 
     // MARK: - Top Bar
 
     private var topBar: some View {
-        HStack(spacing: 16) {
-            Button {
+        HStack(spacing: canvas.u(16)) {
+            consoleActionButton(
+                title: "Back",
+                systemImage: "chevron.left",
+                focused: false,
+                prominent: false
+            ) {
                 SoundEffectService.shared.play(.back)
                 router.back()
-            } label: {
-                Label("Back", systemImage: "chevron.left")
-                    .font(.headline)
             }
-            .buttonStyle(.bordered)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Windows Games · GamePort").font(.title2.bold()).foregroundStyle(.white)
-                Text("\(gp.profiles.count) ready · \(gp.recipes.count) catalog · \(gp.installedEngines.count) engines")
-                    .font(.caption).foregroundStyle(.white.opacity(0.65))
+            VStack(alignment: .leading, spacing: canvas.u(2)) {
+                Text(L10n.text("Windows Games · GamePort", context: localization))
+                    .seleneFont(26, .bold)
+                    .foregroundColor(SeleneTheme.ink)
+                Text(L10n.format("%lld ready · %lld catalog · %lld engines", [gp.profiles.count, gp.recipes.count, gp.installedEngines.count], context: localization))
+                    .seleneFont(14, .regular)
+                    .foregroundColor(SeleneTheme.ink60)
             }
 
             Spacer()
 
             if gp.installedEngines.isEmpty || gp.steamBase == nil {
-                Button {
-                    gp.job("1-Click Setup") { k, p in try await k.guidedSetup(progress: p) }
-                } label: {
-                    Label("1-Click Setup", systemImage: "sparkles")
+                consoleActionButton(
+                    title: "1-Click Setup",
+                    systemImage: "sparkles",
+                    focused: false,
+                    prominent: true,
+                    enabled: gp.busy == nil
+                ) {
+                    gp.job(L10n.text("1-Click Setup")) { k, p in try await k.guidedSetup(progress: p) }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(gp.busy != nil)
             }
 
-            Button { showAddSteam = true } label: {
-                Label("Add Steam Game…", systemImage: "plus")
+            consoleActionButton(
+                title: "Add Steam Game…",
+                systemImage: "plus",
+                focused: false,
+                prominent: false
+            ) {
+                showAddSteam = true
             }
-            .buttonStyle(.bordered)
 
-            Button {
+            consoleActionButton(
+                title: "Engines & SSD",
+                systemImage: "gearshape",
+                focused: false,
+                prominent: false
+            ) {
                 router.openSettings(.gamePort)
-            } label: {
-                Label("Engines & SSD", systemImage: "gearshape")
             }
-            .buttonStyle(.bordered)
         }
-        .padding(.horizontal, 24).padding(.vertical, 16)
+        .padding(.horizontal, canvas.u(28))
+        .padding(.vertical, canvas.u(18))
     }
 
     // MARK: - Left Catalog Column
 
     private var leftCatalogColumn: some View {
-        VStack(spacing: 10) {
-            TextField("Search \(gp.recipes.count) Windows games…", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, 14).padding(.top, 12)
+        VStack(spacing: canvas.u(12)) {
+            HStack(spacing: canvas.u(10)) {
+                Image(systemName: "magnifyingglass")
+                    .seleneFont(16, .medium)
+                    .foregroundColor(SeleneTheme.ink60)
+                TextField(L10n.format("Search %lld Windows games…", [gp.recipes.count], context: localization), text: $query)
+                    .textFieldStyle(.plain)
+                    .seleneFont(16, .regular)
+                    .foregroundColor(SeleneTheme.ink)
+                    .focused($searchFocused)
+                    .onSubmit {
+                        searchFocused = false
+                        focusZone = .list
+                    }
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .seleneFont(16, .regular)
+                            .foregroundColor(SeleneTheme.ink60)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, canvas.u(14))
+            .padding(.vertical, canvas.u(10))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(SeleneTheme.glassLight)
+            )
+            .seleneRowFocus(focusZone == .search || searchFocused, radius: canvas.u(SeleneTheme.rowRadius))
+            .padding(.horizontal, canvas.u(16))
+            .padding(.top, canvas.u(14))
+            .onTapGesture {
+                focusZone = .search
+                searchFocused = true
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: canvas.u(8)) {
                     ForEach(FilterTab.allCases) { t in
                         let active = tab == t && query.isEmpty
-                        Button(t.rawValue) {
+                        let focused = focusZone == .tabs && tab == t
+                        Button {
                             tab = t
                             query = ""
+                            stageIndex = 0
+                            focusZone = .tabs
                             SoundEffectService.shared.play(.click)
+                        } label: {
+                            Text(L10n.text(t.rawValue, context: localization))
+                                .seleneFont(14, .semibold)
+                                .foregroundColor(focused ? SeleneTheme.onFocus : (active ? SeleneTheme.ink : SeleneTheme.ink75))
+                                .padding(.horizontal, canvas.u(14))
+                                .padding(.vertical, canvas.u(7))
+                                .background(
+                                    Capsule().fill(
+                                        focused ? SeleneTheme.focus
+                                            : (active ? SeleneTheme.glassSolid : SeleneTheme.glassLight)
+                                    )
+                                )
+                                .overlay(
+                                    Capsule().strokeBorder(
+                                        active && !focused ? SeleneTheme.focus.opacity(0.6) : SeleneTheme.ink15,
+                                        lineWidth: max(1, canvas.u(1))
+                                    )
+                                )
                         }
                         .buttonStyle(.plain)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
-                        .foregroundStyle(.white)
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, canvas.u(16))
             }
 
             ScrollView {
-                LazyVStack(spacing: 6) {
+                LazyVStack(spacing: canvas.u(8)) {
                     if tab == .epicGog && query.isEmpty {
                         let allStoreGames = mergedEpicAndGOGGames
                         if allStoreGames.isEmpty {
-                            Text("Sign in to Epic or GOG on the right to see your games here.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
+                            Text(L10n.text("Sign in to Epic or GOG on the right to see your games here.", context: localization))
+                                .seleneFont(14, .regular)
+                                .foregroundColor(SeleneTheme.ink60)
+                                .padding(canvas.u(16))
                         } else {
-                            ForEach(allStoreGames) { g in
-                                HStack(spacing: 10) {
-                                    Image(systemName: g.isInstalled ? "play.circle.fill" : "arrow.down.circle")
-                                        .foregroundStyle(g.isInstalled ? .green : .purple)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(g.title).font(.callout.weight(.medium)).foregroundStyle(.white).lineLimit(1)
-                                        Text("\(g.store.displayName) · \(g.isInstalled ? "Installed" : "Owned")")
-                                            .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                            ForEach(Array(allStoreGames.enumerated()), id: \.element.id) { idx, g in
+                                let focused = focusZone == .list && storeListIndex == idx
+                                Button {
+                                    storeListIndex = idx
+                                    focusZone = .list
+                                    SoundEffectService.shared.play(.click)
+                                    if g.isInstalled { gp.launchStorefrontGame(g) }
+                                    else if g.store == .epic { gp.downloadEpicGame(g) }
+                                } label: {
+                                    HStack(spacing: canvas.u(12)) {
+                                        Image(systemName: g.isInstalled ? "play.circle.fill" : "arrow.down.circle")
+                                            .seleneFont(18, .medium)
+                                            .foregroundColor(focused ? SeleneTheme.onFocus : (g.isInstalled ? SeleneTheme.success : SeleneTheme.focus))
+                                        VStack(alignment: .leading, spacing: canvas.u(2)) {
+                                            Text(g.title)
+                                                .seleneFont(16, .medium)
+                                                .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
+                                                .lineLimit(1)
+                                            Text("\(g.store.displayName) · \(L10n.text(g.isInstalled ? "Installed" : "Owned", context: localization))")
+                                                .seleneFont(13, .regular)
+                                                .foregroundColor(focused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.ink60)
+                                        }
+                                        Spacer()
                                     }
-                                    Spacer()
+                                    .padding(canvas.u(10))
+                                    .background(
+                                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                                            .fill(focused ? SeleneTheme.focus : SeleneTheme.glassLight)
+                                    )
                                 }
-                                .padding(8)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                                .buttonStyle(.plain)
                             }
                         }
                     } else if tab == .crossOver && query.isEmpty {
                         if gp.crossOverGames.isEmpty {
-                            Text(gp.crossOverInstallation != nil
-                                 ? "CrossOver detected — no Steam/Battle.net/Epic/GOG bottle games found yet."
-                                 : "CrossOver.app not installed. PowerKit engines handle everything automatically.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
+                            Text(L10n.text(
+                                gp.crossOverInstallation != nil
+                                    ? "CrossOver detected — no Steam/Battle.net/Epic/GOG bottle games found yet."
+                                    : "CrossOver.app not installed. PowerKit engines handle everything automatically.",
+                                context: localization
+                            ))
+                            .seleneFont(14, .regular)
+                            .foregroundColor(SeleneTheme.ink60)
+                            .padding(canvas.u(16))
                         } else {
-                            ForEach(gp.crossOverGames) { item in
-                                Button { gp.launchCrossOverGame(item) } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: "shippingbox.fill").foregroundStyle(.orange)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(item.title).font(.callout.weight(.medium)).foregroundStyle(.white).lineLimit(1)
-                                            Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange.opacity(0.85))
+                            ForEach(Array(gp.crossOverGames.enumerated()), id: \.element.id) { idx, item in
+                                let focused = focusZone == .list && crossOverListIndex == idx
+                                Button {
+                                    crossOverListIndex = idx
+                                    focusZone = .list
+                                    SoundEffectService.shared.play(.click)
+                                    gp.launchCrossOverGame(item)
+                                } label: {
+                                    HStack(spacing: canvas.u(12)) {
+                                        Image(systemName: "shippingbox.fill")
+                                            .seleneFont(18, .medium)
+                                            .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.untested)
+                                        VStack(alignment: .leading, spacing: canvas.u(2)) {
+                                            Text(item.title)
+                                                .seleneFont(16, .medium)
+                                                .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
+                                                .lineLimit(1)
+                                            Text(L10n.format("Bottle: %@", [item.bottleName], context: localization))
+                                                .seleneFont(13, .regular)
+                                                .foregroundColor(focused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.untested)
                                         }
                                         Spacer()
-                                        Image(systemName: "play.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
+                                        Image(systemName: "play.fill")
+                                            .seleneFont(14, .medium)
+                                            .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink75)
                                     }
-                                    .padding(8)
-                                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                                    .padding(canvas.u(10))
+                                    .background(
+                                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                                            .fill(focused ? SeleneTheme.focus : SeleneTheme.glassLight)
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -321,43 +986,57 @@ struct WindowsGamesConsoleView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12).padding(.bottom, 16)
+                .padding(.horizontal, canvas.u(14))
+                .padding(.bottom, canvas.u(18))
             }
         }
     }
 
     private func catalogRow(_ recipe: Recipe) -> some View {
         let isSelected = selectedRecipe?.id == recipe.id
+        let isFocused = focusZone == .list && isSelected
         let hasProfile = gp.profile(for: recipe) != nil
         let fps = recipe.steamAppID.flatMap { gp.communityVerdicts[$0]?.first?.avgFPS }
         return Button {
             selectedRecipeID = recipe.id
+            focusZone = .list
+            stageIndex = 0
             SoundEffectService.shared.play(.focus)
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: canvas.u(12)) {
                 posterThumb(appID: recipe.steamAppID)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: canvas.u(3)) {
                     Text(recipe.title)
-                        .font(.callout.weight(isSelected ? .bold : .medium))
-                        .foregroundStyle(.white)
+                        .seleneFont(16, isSelected ? .bold : .medium)
+                        .foregroundColor(isFocused ? SeleneTheme.onFocus : SeleneTheme.ink)
                         .lineLimit(1)
-                    HStack(spacing: 6) {
+                    HStack(spacing: canvas.u(6)) {
                         if hasProfile {
-                            Text("Ready").font(.caption2.bold()).foregroundStyle(.green)
+                            Text(L10n.text("Ready", context: localization))
+                                .seleneFont(12, .bold)
+                                .foregroundColor(isFocused ? SeleneTheme.onFocus : SeleneTheme.success)
                         }
                         Text(recipe.renderer.rawValue.uppercased())
-                            .font(.caption2.monospaced()).foregroundStyle(.white.opacity(0.6))
+                            .seleneFont(12, .regular, design: .monospaced)
+                            .foregroundColor(isFocused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.ink60)
                         if let fps {
-                            Text("· \(Int(fps.rounded())) FPS").font(.caption2).foregroundStyle(.cyan)
+                            Text(L10n.format("· %lld FPS", [Int(fps.rounded())], context: localization))
+                                .seleneFont(12, .medium)
+                                .foregroundColor(isFocused ? SeleneTheme.onFocus : SeleneTheme.focus)
                         }
                     }
                 }
                 Spacer()
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, canvas.u(12))
+            .padding(.vertical, canvas.u(9))
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? Color.white.opacity(0.18) : Color.white.opacity(0.04))
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(isFocused ? SeleneTheme.focus : (isSelected ? SeleneTheme.glass : SeleneTheme.glassLight.opacity(0.65)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .strokeBorder(isSelected && !isFocused ? SeleneTheme.focus.opacity(0.55) : .clear, lineWidth: max(1, canvas.u(1.5)))
             )
         }
         .buttonStyle(.plain)
@@ -370,16 +1049,20 @@ struct WindowsGamesConsoleView: View {
                 if let img = phase.image {
                     img.resizable().aspectRatio(contentMode: .fill)
                 } else {
-                    Color.white.opacity(0.08)
+                    SeleneTheme.glassLight
                 }
             }
-            .frame(width: 34, height: 48)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .frame(width: canvas.u(38), height: canvas.u(54))
+            .clipShape(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.coverRadius), style: .continuous))
         } else {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 34, height: 48)
-                .overlay(Image(systemName: "gamecontroller").font(.caption).foregroundStyle(.white.opacity(0.5)))
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.coverRadius), style: .continuous)
+                .fill(SeleneTheme.glassLight)
+                .frame(width: canvas.u(38), height: canvas.u(54))
+                .overlay(
+                    Image(systemName: "gamecontroller")
+                        .seleneFont(14, .regular)
+                        .foregroundColor(SeleneTheme.ink60)
+                )
         }
     }
 
@@ -394,80 +1077,95 @@ struct WindowsGamesConsoleView: View {
             let ac = AntiCheatDB.bundled.entry(for: recipe)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: canvas.u(20)) {
                     heroBanner(recipe: recipe, profile: profile)
-
-                    // Primary Action Row
                     actionRow(recipe: recipe, profile: profile)
 
-                    // Live Launch Progress + Self-Healing Recovery Card
                     if let profile {
                         launchCard(profile: profile, recipe: recipe)
                     }
 
-                    // Smart External Launchers (Obelisk for Linux-EAC, Siliconium for CoD, Mac Steam, CrossOver)
                     externalBar(recipe: recipe, ac: ac)
 
-                    // Clean-Room Steam Bridge (Zero Windows Steam)
                     if let profile, recipe.launch != .battlenet, recipe.steamAppID != nil {
                         bridgeCard(profile: profile, recipe: recipe, ac: ac)
                     }
 
-                    // 1-Click CrossOver Bottle Quick-Launch Strip (when CrossOver bottles have games)
                     if !gp.crossOverGames.isEmpty {
                         crossOverBottlesStrip
                     }
 
-                    // 1-Click Epic / GOG / Heroic Quick-Launch Strip
                     if !gp.storefrontGames.isEmpty {
                         storefrontGamesStrip
                     }
 
                     // Compatibility + Live RAM-Tier Verdicts
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: canvas.u(8)) {
+                        HStack(spacing: canvas.u(8)) {
                             Image(systemName: evidence.level == .blocked ? "xmark.octagon.fill" : "checkmark.shield.fill")
-                                .foregroundStyle(evidence.level == .blocked ? .red : .green)
-                            Text(evidence.title).font(.headline).foregroundStyle(.white)
+                                .seleneFont(18, .semibold)
+                                .foregroundColor(evidence.level == .blocked ? SeleneTheme.danger : SeleneTheme.success)
+                            Text(evidence.title)
+                                .seleneFont(18, .semibold)
+                                .foregroundColor(SeleneTheme.ink)
                         }
                         if let detail = evidence.detail {
-                            Text(detail).font(.callout).foregroundStyle(.white.opacity(0.75))
+                            Text(detail)
+                                .seleneFont(15, .regular)
+                                .foregroundColor(SeleneTheme.ink75)
                         }
                         if !verdicts.isEmpty {
-                            Divider().background(SeleneTheme.ink15)
-                            Text("Community RAM-Tier Results").font(.caption.bold()).foregroundStyle(.cyan)
+                            Divider().overlay(SeleneTheme.ink15)
+                            Text(L10n.text("Community RAM-Tier Results", context: localization))
+                                .seleneFont(14, .bold)
+                                .foregroundColor(SeleneTheme.focus)
                             ForEach(verdicts.prefix(4)) { v in
-                                Text("• \(v.summary)").font(.caption).foregroundStyle(.white.opacity(0.85))
+                                Text("• \(v.summary)")
+                                    .seleneFont(14, .regular)
+                                    .foregroundColor(SeleneTheme.ink82)
                             }
                         }
                     }
-                    .padding(14)
+                    .padding(canvas.u(16))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .fill(SeleneTheme.glassLight)
+                    )
 
-                    // Performance Pack + Lab + Snapshots (when profile exists)
                     if let profile {
                         performancePackCard(profile: profile, recipe: recipe)
                     }
 
                     if !recipe.notes.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Game Notes").font(.headline).foregroundStyle(.white)
+                        VStack(alignment: .leading, spacing: canvas.u(6)) {
+                            Text(L10n.text("Game Notes", context: localization))
+                                .seleneFont(18, .semibold)
+                                .foregroundColor(SeleneTheme.ink)
                             ForEach(recipe.notes, id: \.self) { note in
-                                Text("• \(note)").font(.callout).foregroundStyle(.white.opacity(0.75))
+                                Text("• \(note)")
+                                    .seleneFont(15, .regular)
+                                    .foregroundColor(SeleneTheme.ink75)
                             }
                         }
-                        .padding(14)
+                        .padding(canvas.u(16))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                        .background(
+                            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                .fill(SeleneTheme.glassLight)
+                        )
                     }
                 }
-                .padding(24)
+                .padding(canvas.u(28))
             }
         } else {
-            VStack(spacing: 12) {
-                Image(systemName: "desktopcomputer").font(.largeTitle).foregroundStyle(.white.opacity(0.5))
-                Text("Select any Windows game to configure or play").foregroundStyle(.white.opacity(0.7))
+            VStack(spacing: canvas.u(14)) {
+                Image(systemName: "desktopcomputer")
+                    .seleneFont(40, .regular)
+                    .foregroundColor(SeleneTheme.ink60)
+                Text(L10n.text("Select any Windows game to configure or play", context: localization))
+                    .seleneFont(18, .regular)
+                    .foregroundColor(SeleneTheme.ink75)
             }
         }
     }
@@ -479,171 +1177,213 @@ struct WindowsGamesConsoleView: View {
                     if let img = phase.image {
                         img.resizable().aspectRatio(contentMode: .fill)
                     } else {
-                        Color.white.opacity(0.06)
+                        SeleneTheme.glassLight
                     }
                 }
-                .frame(height: 190)
+                .frame(height: canvas.u(210))
                 .clipped()
-                .overlay(
-                    LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                )
+                .overlay(SeleneTheme.heroBottomScrim)
             } else {
-                Color.white.opacity(0.07).frame(height: 130)
+                SeleneTheme.glassLight.frame(height: canvas.u(140))
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(recipe.title).font(.largeTitle.bold()).foregroundStyle(.white)
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: canvas.u(5)) {
+                Text(recipe.title)
+                    .seleneFont(34, .bold)
+                    .foregroundColor(SeleneTheme.ink)
+                HStack(spacing: canvas.u(10)) {
                     if let appID = recipe.steamAppID {
-                        Text("Steam \(appID)").font(.caption.monospaced()).foregroundStyle(.white.opacity(0.8))
+                        Text(L10n.format("Steam %lld", [appID], context: localization))
+                            .seleneFont(14, .regular, design: .monospaced)
+                            .foregroundColor(SeleneTheme.ink82)
                     }
-                    Text("Renderer: \((profile?.renderer ?? recipe.renderer).displayName)")
-                        .font(.caption).foregroundStyle(.white.opacity(0.85))
+                    Text(L10n.format("Renderer: %@", [(profile?.renderer ?? recipe.renderer).displayName], context: localization))
+                        .seleneFont(14, .medium)
+                        .foregroundColor(SeleneTheme.ink82)
                     if let profile {
-                        Text("· Engine: \(profile.engineID)").font(.caption.monospaced()).foregroundStyle(.cyan)
+                        Text(L10n.format("· Engine: %@", [profile.engineID], context: localization))
+                            .seleneFont(14, .regular, design: .monospaced)
+                            .foregroundColor(SeleneTheme.focus)
                     }
                 }
             }
-            .padding(18)
+            .padding(canvas.u(20))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
     }
 
     @ViewBuilder
     private func actionRow(recipe: Recipe, profile: Profile?) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: canvas.u(12)) {
             if gp.installedEngines.isEmpty {
-                Button {
-                    gp.job("1-Click Setup") { k, p in try await k.guidedSetup(progress: p) }
-                } label: {
-                    Label("Set up GamePort first", systemImage: "sparkles")
+                consoleActionButton(
+                    title: "Set up GamePort first",
+                    systemImage: "sparkles",
+                    focused: focusedStageID == "action.setup",
+                    prominent: true,
+                    enabled: gp.busy == nil
+                ) {
+                    activateStageAction(id: "action.setup")
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
             } else if let profile {
                 if recipe.launch == .battlenet {
                     let bnInstalled = (try? gp.gameport.battleNet(for: profile.id).isInstalled) == true
-                    if bnInstalled {
-                        Button {
-                            gp.job("Opening Battle.net (\(recipe.title))") { k, p in
-                                _ = try k.openBattleNet(profile.id, progress: p)
-                                return "Battle.net opened"
-                            }
-                        } label: {
-                            Label("Open Battle.net", systemImage: "play.fill")
-                        }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
-                    } else {
-                        Button {
-                            gp.job("Installing Battle.net") { k, p in
-                                _ = try await k.battleNet(for: profile.id).install(progress: p)
-                                return "Battle.net installer launched"
-                            }
-                        } label: {
-                            Label("Install Battle.net", systemImage: "arrow.down.circle.fill")
-                        }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                    consoleActionButton(
+                        title: bnInstalled ? "Open Battle.net" : "Install Battle.net",
+                        systemImage: bnInstalled ? "play.fill" : "arrow.down.circle.fill",
+                        focused: focusedStageID == "action.battlenet",
+                        prominent: true,
+                        enabled: gp.busy == nil
+                    ) {
+                        activateStageAction(id: "action.battlenet")
                     }
                 } else {
-                    Button {
-                        gp.launchGame(profile: profile, recipe: recipe)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
+                    consoleActionButton(
+                        title: "Play",
+                        systemImage: "play.fill",
+                        focused: focusedStageID == "action.play",
+                        prominent: true,
+                        enabled: gp.busy == nil
+                    ) {
+                        activateStageAction(id: "action.play")
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
 
-                    Button {
-                        gp.job("Opening Steam") { k, p in _ = try k.openSteam(profile.id, progress: p); return "Steam opened" }
-                    } label: {
-                        Label("Open Steam", systemImage: "arrow.down.circle")
+                    consoleActionButton(
+                        title: "Open Steam",
+                        systemImage: "arrow.down.circle",
+                        focused: focusedStageID == "action.openSteam",
+                        prominent: false,
+                        enabled: gp.busy == nil
+                    ) {
+                        activateStageAction(id: "action.openSteam")
                     }
-                    .buttonStyle(.bordered).controlSize(.large)
                 }
 
-                Button {
-                    gp.job("Stopping \(recipe.title)") { k, _ in try k.stop(profile.id); return "Stopped" }
-                } label: {
-                    Label("Stop", systemImage: "stop.fill")
+                consoleActionButton(
+                    title: "Stop",
+                    systemImage: "stop.fill",
+                    focused: focusedStageID == "action.stop",
+                    prominent: false,
+                    enabled: gp.busy == nil
+                ) {
+                    activateStageAction(id: "action.stop")
                 }
-                .buttonStyle(.bordered).controlSize(.large)
 
                 if recipe.steamAppID != nil {
-                    Button {
-                        gp.job("Lab Benchmark (\(recipe.title))") { k, p in
-                            let res = try await k.lab(profile.id, seconds: 45, progress: p)
-                            if let stats = res.steady ?? res.whole {
-                                return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, res.renderer.rawValue, res.verdict.rawValue)
-                            }
-                            return "Lab finished: \(res.verdict.rawValue)"
-                        }
-                    } label: {
-                        Label("Benchmark FPS", systemImage: "gauge.with.dots.needle.67percent")
+                    consoleActionButton(
+                        title: "Benchmark FPS",
+                        systemImage: "gauge.with.dots.needle.67percent",
+                        focused: focusedStageID == "action.benchmark",
+                        prominent: false,
+                        enabled: gp.busy == nil
+                    ) {
+                        activateStageAction(id: "action.benchmark")
                     }
-                    .buttonStyle(.bordered).controlSize(.large)
                 }
             } else {
-                Button {
-                    gp.job("Setting up \(recipe.title)") { k, p in
-                        try k.createProfile(recipeID: recipe.id, progress: p).id
-                    }
-                } label: {
-                    Label("Set up Windows Environment", systemImage: "plus.circle.fill")
+                consoleActionButton(
+                    title: "Set up Windows Environment",
+                    systemImage: "plus.circle.fill",
+                    focused: focusedStageID == "action.createProfile",
+                    prominent: true,
+                    enabled: gp.busy == nil
+                ) {
+                    activateStageAction(id: "action.createProfile")
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
             }
         }
-        .disabled(gp.busy != nil)
     }
 
     @ViewBuilder
     private func launchCard(profile: Profile, recipe: Recipe) -> some View {
         switch gp.launchState {
         case .startingSteam(let id) where id == profile.id:
-            HStack(spacing: 8) {
+            HStack(spacing: canvas.u(10)) {
                 ProgressView().controlSize(.small)
-                Text("Starting Windows Steam…").foregroundStyle(.white)
-            }.padding(12).background(Color.blue.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
+                Text(L10n.text("Starting Windows Steam…", context: localization))
+                    .seleneFont(16, .medium)
+                    .foregroundColor(SeleneTheme.ink)
+            }
+            .padding(canvas.u(14))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(SeleneTheme.focus.opacity(0.18))
+            )
         case .waitingForGame(let id, let title) where id == profile.id:
-            HStack(spacing: 8) {
+            HStack(spacing: canvas.u(10)) {
                 ProgressView().controlSize(.small)
-                Text("Launching \(title)…").foregroundStyle(.white)
-            }.padding(12).background(Color.blue.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
+                Text(L10n.format("Launching %@…", [title], context: localization))
+                    .seleneFont(16, .medium)
+                    .foregroundColor(SeleneTheme.ink)
+            }
+            .padding(canvas.u(14))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(SeleneTheme.focus.opacity(0.18))
+            )
         case .preparing(let id, _) where id == profile.id:
             GameLaunchStatusPanel(profile: profile, recipe: recipe)
         case .running(let id, let sec, let fps) where id == profile.id:
-            HStack(spacing: 8) {
-                Image(systemName: "play.circle.fill").foregroundStyle(.green)
-                let fpsText = fps.map { " · \(Int($0.rounded())) FPS" } ?? ""
-                Text("Running (\(sec)s)\(fpsText)").foregroundStyle(.white)
-            }.padding(12).background(Color.green.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: canvas.u(10)) {
+                Image(systemName: "play.circle.fill")
+                    .seleneFont(18, .semibold)
+                    .foregroundColor(SeleneTheme.success)
+                if let fps {
+                    Text(L10n.format("Running (%llds) · %lld FPS", [sec, Int(fps.rounded())], context: localization))
+                        .seleneFont(16, .medium)
+                        .foregroundColor(SeleneTheme.ink)
+                } else {
+                    Text(L10n.format("Running (%llds)", [sec], context: localization))
+                        .seleneFont(16, .medium)
+                        .foregroundColor(SeleneTheme.ink)
+                }
+            }
+            .padding(canvas.u(14))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(SeleneTheme.success.opacity(0.18))
+            )
         case .needsAttention(let id, let diagnosis) where id == profile.id:
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: canvas.u(12)) {
                 Label(diagnosis.headline, systemImage: "wrench.and.screwdriver.fill")
-                    .font(.headline).foregroundStyle(.orange)
-                Text(diagnosis.explanation).font(.callout).foregroundStyle(.white.opacity(0.8))
+                    .seleneFont(18, .semibold)
+                    .foregroundColor(SeleneTheme.untested)
+                Text(diagnosis.explanation)
+                    .seleneFont(15, .regular)
+                    .foregroundColor(SeleneTheme.ink82)
                 ForEach(diagnosis.actions) { action in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(action.title).font(.callout.bold()).foregroundStyle(.white)
-                            Text(action.detail).font(.caption).foregroundStyle(.white.opacity(0.7))
+                    HStack(spacing: canvas.u(12)) {
+                        VStack(alignment: .leading, spacing: canvas.u(2)) {
+                            Text(action.title)
+                                .seleneFont(15, .bold)
+                                .foregroundColor(SeleneTheme.ink)
+                            Text(action.detail)
+                                .seleneFont(13, .regular)
+                                .foregroundColor(SeleneTheme.ink75)
                         }
                         Spacer()
-                        Button("Fix & Retry") {
+                        consoleActionButton(title: "Fix & Retry", focused: false, prominent: true, compact: true) {
                             gp.applyRecovery(action, to: profile, recipe: recipe, retry: true)
-                        }.buttonStyle(.borderedProminent).controlSize(.small)
+                        }
                     }
                 }
-                HStack {
-                    Button("Copy Diagnostic Report") {
+                HStack(spacing: canvas.u(10)) {
+                    consoleActionButton(title: "Copy Diagnostic Report", focused: false, prominent: false, compact: true) {
                         let report = gp.gameport.diagnosticReport(profileID: profile.id, diagnosis: diagnosis)
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(report, forType: .string)
-                        gp.say("✓ Copied redacted diagnostic report")
-                    }.controlSize(.small)
+                        gp.say(L10n.text("✓ Copied redacted diagnostic report"))
+                    }
                     Spacer()
-                    Button("Dismiss") { gp.launchState = .idle }.controlSize(.small)
+                    consoleActionButton(title: "Dismiss", focused: false, prominent: false, compact: true) {
+                        gp.launchState = .idle
+                    }
                 }
             }
-            .padding(14)
-            .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+            .padding(canvas.u(16))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                    .fill(SeleneTheme.untested.opacity(0.16))
+            )
         default:
             EmptyView()
         }
@@ -657,59 +1397,83 @@ struct WindowsGamesConsoleView: View {
         let cxBottle = recipe.steamAppID.flatMap { gp.externalEnv.crossoverBottle(containingAppID: $0) }
 
         if showObelisk || showSiliconium || macGame != nil || cxBottle != nil {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: canvas.u(10)) {
                 if showObelisk {
                     HStack {
-                        Label("Linux-supported anti-cheat (\(ac?.antiCheats.joined(separator: ", ") ?? "EAC/BattlEye")): can also run via Obelisk.",
-                              systemImage: "shield.lefthalf.filled")
-                            .font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Label(
+                            L10n.format("Linux-supported anti-cheat (%@): can also run via Obelisk.", [ac?.antiCheats.joined(separator: ", ") ?? "EAC/BattlEye"], context: localization),
+                            systemImage: "shield.lefthalf.filled"
+                        )
+                        .seleneFont(14, .regular)
+                        .foregroundColor(SeleneTheme.ink82)
                         Spacer()
                         if let app = gp.externalEnv.obeliskApp {
-                            Button("Run with Obelisk") { NSWorkspace.shared.open(app) }.controlSize(.small)
+                            consoleActionButton(title: "Run with Obelisk", focused: false, prominent: false, compact: true) {
+                                NSWorkspace.shared.open(app)
+                            }
                         } else if let url = URL(string: ExternalEnvironment.obeliskWebsite) {
-                            Link("Get Obelisk…", destination: url).font(.caption.bold())
+                            consoleActionButton(title: "Get Obelisk…", focused: false, prominent: false, compact: true) {
+                                NSWorkspace.shared.open(url)
+                            }
                         }
                     }
                 }
                 if showSiliconium {
                     HStack {
-                        Label("Also supported by Siliconium (Plutonium / IW4X / CoD4X / BOIII).",
-                              systemImage: "bolt.circle.fill")
-                            .font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Label(
+                            L10n.text("Also supported by Siliconium (Plutonium / IW4X / CoD4X / BOIII).", context: localization),
+                            systemImage: "bolt.circle.fill"
+                        )
+                        .seleneFont(14, .regular)
+                        .foregroundColor(SeleneTheme.ink82)
                         Spacer()
                         if let app = gp.externalEnv.siliconiumApp {
-                            Button("Run with Siliconium") { NSWorkspace.shared.open(app) }.controlSize(.small)
+                            consoleActionButton(title: "Run with Siliconium", focused: false, prominent: false, compact: true) {
+                                NSWorkspace.shared.open(app)
+                            }
                         } else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) {
-                            Link("Get Siliconium…", destination: url).font(.caption.bold())
+                            consoleActionButton(title: "Get Siliconium…", focused: false, prominent: false, compact: true) {
+                                NSWorkspace.shared.open(url)
+                            }
                         }
                     }
                 }
                 if let macGame, let url = URL(string: "steam://rungameid/\(macGame.appID)") {
                     HStack {
-                        Label("Installed in Mac Steam.", systemImage: "desktopcomputer")
-                            .font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Label(L10n.text("Installed in Mac Steam.", context: localization), systemImage: "desktopcomputer")
+                            .seleneFont(14, .regular)
+                            .foregroundColor(SeleneTheme.ink82)
                         Spacer()
-                        Button("Play in Mac Steam") { NSWorkspace.shared.open(url) }.controlSize(.small)
+                        consoleActionButton(title: "Play in Mac Steam", focused: false, prominent: false, compact: true) {
+                            NSWorkspace.shared.open(url)
+                        }
                     }
                 }
                 if let cxBottle, let appID = recipe.steamAppID, gp.externalEnv.crossoverApp != nil {
                     HStack {
-                        Label("Installed in CrossOver bottle \"\(cxBottle.name)\".", systemImage: "shippingbox")
-                            .font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Label(
+                            L10n.format("Installed in CrossOver bottle \"%@\".", [cxBottle.name], context: localization),
+                            systemImage: "shippingbox"
+                        )
+                        .seleneFont(14, .regular)
+                        .foregroundColor(SeleneTheme.ink82)
                         Spacer()
-                        Button("1-Click Play via CrossOver") {
+                        consoleActionButton(title: "1-Click Play via CrossOver", focused: false, prominent: false, compact: true) {
                             gp.launchCrossOverGame(CrossOverBottleLaunchItem(
                                 bottleName: cxBottle.name,
                                 bottlePath: cxBottle.path,
                                 title: recipe.title,
                                 kind: .steam(appID: appID)
                             ))
-                        }.controlSize(.small)
+                        }
                     }
                 }
             }
-            .padding(12)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            .padding(canvas.u(14))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                    .fill(SeleneTheme.glassLight)
+            )
         }
     }
 
@@ -718,64 +1482,96 @@ struct WindowsGamesConsoleView: View {
         if let appID = recipe.steamAppID, gp.bridgeStatus.overlayInstalled {
             let vac = SteamBridge.vacDecision(for: ac)
             let downloadedExe = gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: recipe.title)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Label("Zero Windows Steam (GamePort Bridge)", systemImage: "bolt.horizontal.circle.fill")
-                        .font(.callout.bold()).foregroundStyle(.cyan)
+            let bridgeActionID = "action.bridge.\(appID)"
+            VStack(alignment: .leading, spacing: canvas.u(8)) {
+                HStack(spacing: canvas.u(10)) {
+                    Label(L10n.text("Zero Windows Steam (GamePort Bridge)", context: localization), systemImage: "bolt.horizontal.circle.fill")
+                        .seleneFont(16, .bold)
+                        .foregroundColor(SeleneTheme.focus)
                     Spacer()
                     if case .blocked = vac {
-                        Text("VAC game · use Windows Steam").font(.caption).foregroundStyle(.orange)
+                        Text(L10n.text("VAC game · use Windows Steam", context: localization))
+                            .seleneFont(13, .medium)
+                            .foregroundColor(SeleneTheme.untested)
                     } else if let exe = downloadedExe {
-                        Button("Play via Bridge") {
+                        consoleActionButton(
+                            title: "Play via Bridge",
+                            focused: focusedStageID == bridgeActionID,
+                            prominent: true,
+                            compact: true,
+                            enabled: gp.bridgeStatus.isReadyToLaunch && gp.busy == nil
+                        ) {
                             gp.launchViaBridge(profile: profile, recipe: recipe, executable: exe)
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
-                        .disabled(!gp.bridgeStatus.isReadyToLaunch || gp.busy != nil)
                     } else {
-                        Button(gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true ? "Show Download" : "Download Game") {
+                        let active = gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true
+                        consoleActionButton(
+                            title: active ? "Show Download" : "Download Game",
+                            focused: focusedStageID == bridgeActionID,
+                            prominent: false,
+                            compact: true
+                        ) {
                             gp.startSteamDownload(appID: appID, title: recipe.title, origin: .console)
                         }
-                        .buttonStyle(.bordered).controlSize(.small)
                     }
                 }
                 if case .allowed = vac {
-                    Text(downloadedExe != nil
-                         ? "Depot ready (\(downloadedExe!.lastPathComponent)). \(gp.bridgeStatus.isReadyToLaunch ? "Connected to native Mac Steam." : "Install & run native Mac Steam.app to launch.")"
-                         : "Downloads the Windows game in-app (sign in once with the Steam Mobile App QR code) without running Windows Steam.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.72))
+                    let detailText: String = {
+                        if let exe = downloadedExe {
+                            let status = gp.bridgeStatus.isReadyToLaunch
+                                ? L10n.text("Connected to native Mac Steam.", context: localization)
+                                : L10n.text("Install & run native Mac Steam.app to launch.", context: localization)
+                            return L10n.format("Depot ready (%@). %@", [exe.lastPathComponent, status], context: localization)
+                        }
+                        return L10n.text("Downloads the Windows game in-app (sign in once with the Steam Mobile App QR code) without running Windows Steam.", context: localization)
+                    }()
+                    Text(detailText)
+                        .seleneFont(14, .regular)
+                        .foregroundColor(SeleneTheme.ink75)
                 }
             }
-            .padding(12)
-            .background(Color.cyan.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+            .padding(canvas.u(14))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                    .fill(SeleneTheme.focus.opacity(0.12))
+            )
         }
     }
 
     private var crossOverBottlesStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("1-Click CrossOver Bottle Games (\(gp.crossOverGames.count))", systemImage: "shippingbox.fill")
-                .font(.caption.bold()).foregroundStyle(.orange)
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
+            Label(
+                L10n.format("1-Click CrossOver Bottle Games (%lld)", [gp.crossOverGames.count], context: localization),
+                systemImage: "shippingbox.fill"
+            )
+            .seleneFont(14, .bold)
+            .foregroundColor(SeleneTheme.untested)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: canvas.u(10)) {
                     ForEach(gp.crossOverGames.prefix(12)) { item in
                         Button {
                             gp.launchCrossOverGame(item)
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "play.fill").font(.caption2)
-                                Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
-                                Text("· \(item.bottleName)").font(.caption2).foregroundStyle(.white.opacity(0.65))
+                            HStack(spacing: canvas.u(6)) {
+                                Image(systemName: "play.fill").seleneFont(12, .medium)
+                                Text(item.title).seleneFont(14, .semibold).lineLimit(1)
+                                Text("· \(item.bottleName)").seleneFont(12, .regular).foregroundColor(SeleneTheme.ink75)
                             }
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .padding(.horizontal, canvas.u(12))
+                            .padding(.vertical, canvas.u(7))
+                            .background(Capsule().fill(SeleneTheme.untested.opacity(0.18)))
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(.white)
+                        .foregroundColor(SeleneTheme.ink)
                     }
                 }
             }
         }
-        .padding(12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .padding(canvas.u(14))
+        .background(
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                .fill(SeleneTheme.glassLight)
+        )
     }
 
     private var mergedEpicAndGOGGames: [StorefrontGame] {
@@ -792,318 +1588,729 @@ struct WindowsGamesConsoleView: View {
 
     private var epicGogStage: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Epic Games, GOG & Heroic").font(.largeTitle.bold()).foregroundStyle(.white)
-                Text("Download Windows games natively at full macOS speed and launch straight on CrossOver.app (0 MB) or GamePort PowerKit — zero Epic Games Launcher or GOG Galaxy in RAM.")
-                    .font(.callout).foregroundStyle(.white.opacity(0.75))
+            VStack(alignment: .leading, spacing: canvas.u(20)) {
+                Text(L10n.text("Epic Games, GOG & Heroic", context: localization))
+                    .seleneFont(32, .bold)
+                    .foregroundColor(SeleneTheme.ink)
+                Text(L10n.text("Download Windows games natively at full macOS speed and launch straight on CrossOver.app (0 MB) or GamePort PowerKit — zero Epic Games Launcher or GOG Galaxy in RAM.", context: localization))
+                    .seleneFont(16, .regular)
+                    .foregroundColor(SeleneTheme.ink75)
 
-                HStack(spacing: 12) {
+                HStack(spacing: canvas.u(14)) {
                     // Epic Games card
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Epic Games (legendary \(EpicStorefront.version))", systemImage: "gamecontroller.fill")
-                            .font(.headline).foregroundStyle(.purple)
-                        Text(gp.epicSignedIn ? "Connected\(gp.epicAccount.map { " as \($0)" } ?? "") · \(gp.epicLibrary.count) Windows titles" : (gp.epicInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 13.5 MB"))
-                            .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        HStack {
+                    VStack(alignment: .leading, spacing: canvas.u(10)) {
+                        Label(
+                            L10n.format("Epic Games (legendary %@)", [EpicStorefront.version], context: localization),
+                            systemImage: "gamecontroller.fill"
+                        )
+                        .seleneFont(18, .semibold)
+                        .foregroundColor(SeleneTheme.focus)
+                        Text(epicStatusText)
+                            .seleneFont(14, .regular)
+                            .foregroundColor(SeleneTheme.ink75)
+                        HStack(spacing: canvas.u(10)) {
                             if !gp.epicInstalled {
-                                Button("Install legendary") {
-                                    gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
-                                }.buttonStyle(.borderedProminent)
+                                consoleActionButton(
+                                    title: "Install legendary",
+                                    focused: focusedStageID == "epic.primary",
+                                    prominent: true,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "epic.primary") }
                             } else if !gp.epicSignedIn {
-                                Button("Sign In to Epic") {
-                                    NSWorkspace.shared.open(EpicStorefront.loginURL)
-                                    authCode = ""
-                                    authPrompt = .epic
-                                }.buttonStyle(.borderedProminent)
+                                consoleActionButton(
+                                    title: "Sign In to Epic",
+                                    focused: focusedStageID == "epic.primary",
+                                    prominent: true,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "epic.primary") }
                             } else {
-                                Button("Refresh Library") { gp.refreshEpicLibrary() }.buttonStyle(.bordered)
-                                Button("Sign Out") { try? gp.gameport.epic.signOut(); gp.refresh() }.buttonStyle(.bordered)
+                                consoleActionButton(
+                                    title: "Refresh Library",
+                                    focused: focusedStageID == "epic.primary",
+                                    prominent: false,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "epic.primary") }
+                                consoleActionButton(
+                                    title: "Sign Out",
+                                    focused: focusedStageID == "epic.signout",
+                                    prominent: false,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "epic.signout") }
                             }
-                        }.disabled(gp.busy != nil)
+                        }
                     }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(canvas.u(16))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .fill(SeleneTheme.glassLight)
+                    )
 
                     // GOG card
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("GOG (gogdl \(GOGStorefront.version) · DRM-Free)", systemImage: "opticaldisc.fill")
-                            .font(.headline).foregroundStyle(.cyan)
-                        Text(gp.gogSignedIn ? "Connected · DRM-free native downloads" : (gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB"))
-                            .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        HStack {
+                    VStack(alignment: .leading, spacing: canvas.u(10)) {
+                        Label(
+                            L10n.format("GOG (gogdl %@ · DRM-Free)", [GOGStorefront.version], context: localization),
+                            systemImage: "opticaldisc.fill"
+                        )
+                        .seleneFont(18, .semibold)
+                        .foregroundColor(SeleneTheme.focus)
+                        Text(gogStatusText)
+                            .seleneFont(14, .regular)
+                            .foregroundColor(SeleneTheme.ink75)
+                        HStack(spacing: canvas.u(10)) {
                             if !gp.gogInstalled {
-                                Button("Install gogdl") {
-                                    gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
-                                }.buttonStyle(.borderedProminent)
+                                consoleActionButton(
+                                    title: "Install gogdl",
+                                    focused: focusedStageID == "gog.primary",
+                                    prominent: true,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "gog.primary") }
                             } else if !gp.gogSignedIn {
-                                Button("Sign In to GOG") {
-                                    NSWorkspace.shared.open(GOGStorefront.loginURL)
-                                    authCode = ""
-                                    authPrompt = .gog
-                                }.buttonStyle(.borderedProminent)
+                                consoleActionButton(
+                                    title: "Sign In to GOG",
+                                    focused: focusedStageID == "gog.primary",
+                                    prominent: true,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "gog.primary") }
                             } else {
-                                TextField("GOG Game ID", text: $gogDownloadID).textFieldStyle(.roundedBorder).frame(maxWidth: 130)
-                                Button("Download") {
-                                    let id = gogDownloadID
-                                    gogDownloadID = ""
-                                    gp.downloadGOGGame(gameID: id)
-                                }.buttonStyle(.borderedProminent).disabled(gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
-                                Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }.buttonStyle(.bordered)
+                                TextField(L10n.text("GOG Game ID", context: localization), text: $gogDownloadID)
+                                    .textFieldStyle(.plain)
+                                    .seleneFont(14, .regular, design: .monospaced)
+                                    .foregroundColor(SeleneTheme.ink)
+                                    .focused($gogIDFocused)
+                                    .padding(.horizontal, canvas.u(10))
+                                    .padding(.vertical, canvas.u(7))
+                                    .frame(maxWidth: canvas.u(150))
+                                    .background(
+                                        RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous)
+                                            .fill(SeleneTheme.glass)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous)
+                                            .strokeBorder(gogIDFocused ? SeleneTheme.focus : SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
+                                    )
+                                consoleActionButton(
+                                    title: "Download",
+                                    focused: focusedStageID == "gog.primary",
+                                    prominent: true,
+                                    compact: true,
+                                    enabled: gp.busy == nil && !gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty
+                                ) { activateStageAction(id: "gog.primary") }
+                                consoleActionButton(
+                                    title: "Sign Out",
+                                    focused: focusedStageID == "gog.signout",
+                                    prominent: false,
+                                    compact: true,
+                                    enabled: gp.busy == nil
+                                ) { activateStageAction(id: "gog.signout") }
                             }
-                        }.disabled(gp.busy != nil)
+                        }
                     }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(canvas.u(16))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .fill(SeleneTheme.glassLight)
+                    )
                 }
 
                 let games = mergedEpicAndGOGGames
                 if !games.isEmpty {
-                    Text("Your Epic, GOG & Heroic Library (\(games.count))").font(.headline).foregroundStyle(.white)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                    Text(L10n.format("Your Epic, GOG & Heroic Library (%lld)", [games.count], context: localization))
+                        .seleneFont(18, .semibold)
+                        .foregroundColor(SeleneTheme.ink)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: canvas.u(230)), spacing: canvas.u(14))], spacing: canvas.u(14)) {
                         ForEach(games) { game in
-                            VStack(alignment: .leading, spacing: 8) {
+                            let actionID = "store.\(game.id)"
+                            let focused = focusedStageID == actionID
+                            VStack(alignment: .leading, spacing: canvas.u(8)) {
                                 if let url = game.artworkURL {
                                     AsyncImage(url: url) { phase in
                                         if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                        else { Color.white.opacity(0.08) }
+                                        else { SeleneTheme.glass }
                                     }
-                                    .frame(height: 120).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .frame(height: canvas.u(120))
+                                    .clipped()
+                                    .clipShape(RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous))
                                 }
-                                Text(game.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
-                                Text(game.store.displayName).font(.caption2).foregroundStyle(.white.opacity(0.65))
+                                Text(game.title)
+                                    .seleneFont(16, .bold)
+                                    .foregroundColor(SeleneTheme.ink)
+                                    .lineLimit(1)
+                                Text(game.store.displayName)
+                                    .seleneFont(13, .regular)
+                                    .foregroundColor(SeleneTheme.ink60)
                                 HStack {
                                     if game.isInstalled {
-                                        Button {
-                                            gp.launchStorefrontGame(game)
-                                        } label: {
-                                            Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-                                        }
-                                        .buttonStyle(.borderedProminent).controlSize(.small)
+                                        consoleActionButton(
+                                            title: "Play",
+                                            systemImage: "play.fill",
+                                            focused: focused,
+                                            prominent: true,
+                                            compact: true,
+                                            fullWidth: true,
+                                            enabled: gp.busy == nil
+                                        ) { gp.launchStorefrontGame(game) }
                                     } else if game.store == .epic {
-                                        Button {
-                                            gp.downloadEpicGame(game)
-                                        } label: {
-                                            Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
-                                        }
-                                        .buttonStyle(.bordered).controlSize(.small)
+                                        consoleActionButton(
+                                            title: "Download",
+                                            systemImage: "arrow.down.circle",
+                                            focused: focused,
+                                            prominent: false,
+                                            compact: true,
+                                            fullWidth: true,
+                                            enabled: gp.busy == nil
+                                        ) { gp.downloadEpicGame(game) }
                                     }
-                                }.disabled(gp.busy != nil)
+                                }
                             }
-                            .padding(12)
-                            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                            .padding(canvas.u(12))
+                            .background(
+                                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                    .fill(SeleneTheme.glassLight)
+                            )
+                            .seleneRowFocus(focused, radius: canvas.u(SeleneTheme.contentRadius))
                         }
                     }
                 }
             }
-            .padding(24)
+            .padding(canvas.u(28))
         }
+    }
+
+    private var epicStatusText: String {
+        if gp.epicSignedIn {
+            if let acct = gp.epicAccount {
+                return L10n.format("Connected as %@ · %lld Windows titles", [acct, gp.epicLibrary.count], context: localization)
+            }
+            return L10n.format("Connected · %lld Windows titles", [gp.epicLibrary.count], context: localization)
+        }
+        return L10n.text(gp.epicInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 13.5 MB", context: localization)
+    }
+
+    private var gogStatusText: String {
+        if gp.gogSignedIn {
+            return L10n.text("Connected · DRM-free native downloads", context: localization)
+        }
+        return L10n.text(gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB", context: localization)
     }
 
     private var crossOverStage: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("CrossOver Mode (0 MB Engine & 1-Click Bottles)").font(.largeTitle.bold()).foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: canvas.u(20)) {
+                Text(L10n.text("CrossOver Mode (0 MB Engine & 1-Click Bottles)", context: localization))
+                    .seleneFont(32, .bold)
+                    .foregroundColor(SeleneTheme.ink)
                 if let cx = gp.crossOverInstallation {
-                    HStack(spacing: 12) {
-                        Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(.green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("CrossOver \(cx.version ?? "") connected at \(cx.appURL.path)").font(.headline).foregroundStyle(.white)
-                            Text("Available as a 0 MB system engine for all PowerKit, Epic, GOG & Steam Bridge games — plus 1-click bottle launch below.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.75))
+                    HStack(spacing: canvas.u(14)) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .seleneFont(26, .semibold)
+                            .foregroundColor(SeleneTheme.success)
+                        VStack(alignment: .leading, spacing: canvas.u(3)) {
+                            Text(L10n.format("CrossOver %@ connected at %@", [cx.version ?? "", cx.appURL.path], context: localization))
+                                .seleneFont(18, .semibold)
+                                .foregroundColor(SeleneTheme.ink)
+                            Text(L10n.text("Available as a 0 MB system engine for all PowerKit, Epic, GOG & Steam Bridge games — plus 1-click bottle launch below.", context: localization))
+                                .seleneFont(14, .regular)
+                                .foregroundColor(SeleneTheme.ink75)
                         }
                     }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(canvas.u(16))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .fill(SeleneTheme.success.opacity(0.14))
+                    )
                 } else {
-                    HStack(spacing: 12) {
-                        Image(systemName: "sparkles").font(.title2).foregroundStyle(.cyan)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("CrossOver.app not installed — GamePort PowerKit is active").font(.headline).foregroundStyle(.white)
-                            Text("You don't need CrossOver! GamePort PowerKit runs your games with free built-in engines, DXMT/DXVK/D3DMetal, and APFS snapshots.")
-                                .font(.caption).foregroundStyle(.white.opacity(0.75))
+                    HStack(spacing: canvas.u(14)) {
+                        Image(systemName: "sparkles")
+                            .seleneFont(26, .semibold)
+                            .foregroundColor(SeleneTheme.focus)
+                        VStack(alignment: .leading, spacing: canvas.u(3)) {
+                            Text(L10n.text("CrossOver.app not installed — GamePort PowerKit is active", context: localization))
+                                .seleneFont(18, .semibold)
+                                .foregroundColor(SeleneTheme.ink)
+                            Text(L10n.text("You don't need CrossOver! GamePort PowerKit runs your games with free built-in engines, DXMT/DXVK/D3DMetal, and APFS snapshots.", context: localization))
+                                .seleneFont(14, .regular)
+                                .foregroundColor(SeleneTheme.ink75)
                         }
                     }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(canvas.u(16))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .fill(SeleneTheme.focus.opacity(0.12))
+                    )
                 }
 
                 if !gp.crossOverGames.isEmpty {
-                    Text("Discovered CrossOver Bottle Games (\(gp.crossOverGames.count))").font(.headline).foregroundStyle(.white)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                    Text(L10n.format("Discovered CrossOver Bottle Games (%lld)", [gp.crossOverGames.count], context: localization))
+                        .seleneFont(18, .semibold)
+                        .foregroundColor(SeleneTheme.ink)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: canvas.u(230)), spacing: canvas.u(14))], spacing: canvas.u(14)) {
                         ForEach(gp.crossOverGames) { item in
-                            VStack(alignment: .leading, spacing: 8) {
+                            let focused = focusedStageID == "cx.\(item.id)"
+                            VStack(alignment: .leading, spacing: canvas.u(8)) {
                                 if case .steam(let appID) = item.kind, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
                                     AsyncImage(url: url) { phase in
                                         if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                        else { Color.orange.opacity(0.12) }
+                                        else { SeleneTheme.untested.opacity(0.14) }
                                     }
-                                    .frame(height: 100).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .frame(height: canvas.u(105))
+                                    .clipped()
+                                    .clipShape(RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous))
                                 }
-                                Text(item.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
-                                Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange)
-                                Button {
+                                Text(item.title)
+                                    .seleneFont(16, .bold)
+                                    .foregroundColor(SeleneTheme.ink)
+                                    .lineLimit(1)
+                                Text(L10n.format("Bottle: %@", [item.bottleName], context: localization))
+                                    .seleneFont(13, .regular)
+                                    .foregroundColor(SeleneTheme.untested)
+                                consoleActionButton(
+                                    title: "1-Click Play",
+                                    systemImage: "play.fill",
+                                    focused: focused,
+                                    prominent: true,
+                                    compact: true,
+                                    fullWidth: true
+                                ) {
                                     gp.launchCrossOverGame(item)
-                                } label: {
-                                    Label("1-Click Play", systemImage: "play.fill").frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.borderedProminent).controlSize(.small)
                             }
-                            .padding(12)
-                            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                            .padding(canvas.u(12))
+                            .background(
+                                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                    .fill(SeleneTheme.untested.opacity(0.10))
+                            )
+                            .seleneRowFocus(focused, radius: canvas.u(SeleneTheme.contentRadius))
                         }
                     }
                 }
             }
-            .padding(24)
+            .padding(canvas.u(28))
         }
     }
 
     private var storefrontGamesStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("1-Click Epic / GOG / Heroic Games (\(gp.storefrontGames.count))", systemImage: "gamecontroller.fill")
-                .font(.caption.bold()).foregroundStyle(.purple)
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
+            Label(
+                L10n.format("1-Click Epic / GOG / Heroic Games (%lld)", [gp.storefrontGames.count], context: localization),
+                systemImage: "gamecontroller.fill"
+            )
+            .seleneFont(14, .bold)
+            .foregroundColor(SeleneTheme.focus)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: canvas.u(10)) {
                     ForEach(gp.storefrontGames.prefix(12)) { game in
                         Button {
                             gp.launchStorefrontGame(game)
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "play.fill").font(.caption2)
-                                Text(game.title).font(.caption.weight(.semibold)).lineLimit(1)
-                                Text("· \(game.store.displayName)").font(.caption2).foregroundStyle(.white.opacity(0.65))
+                            HStack(spacing: canvas.u(6)) {
+                                Image(systemName: "play.fill").seleneFont(12, .medium)
+                                Text(game.title).seleneFont(14, .semibold).lineLimit(1)
+                                Text("· \(game.store.displayName)").seleneFont(12, .regular).foregroundColor(SeleneTheme.ink75)
                             }
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color.purple.opacity(0.22), in: Capsule())
+                            .padding(.horizontal, canvas.u(12))
+                            .padding(.vertical, canvas.u(7))
+                            .background(Capsule().fill(SeleneTheme.focus.opacity(0.18)))
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(.white)
+                        .foregroundColor(SeleneTheme.ink)
                     }
                 }
             }
         }
-        .padding(12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .padding(canvas.u(14))
+        .background(
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                .fill(SeleneTheme.glassLight)
+        )
     }
 
     private func performancePackCard(profile: Profile, recipe: Recipe) -> some View {
         let snaps = gp.snapshots(for: profile)
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Apple Silicon Performance Pack & Safety Net").font(.headline).foregroundStyle(.white)
-            HStack(spacing: 16) {
-                Picker("Renderer", selection: Binding<Renderer>(
-                    get: { profile.renderer ?? recipe.renderer },
-                    set: { r in gp.updateProfile(profile.id) { $0.renderer = r } }
-                )) {
-                    ForEach(Renderer.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) }
-                }.frame(maxWidth: 220)
+        let scalingLabel: String = {
+            if profile.retinaMode == nil { return L10n.text("Auto", context: localization) }
+            return L10n.text(profile.retinaMode == true ? "Retina HiDPI" : "1× Native (Faster)", context: localization)
+        }()
 
-                Picker("Scaling", selection: Binding<Int>(
-                    get: { profile.retinaMode == nil ? 0 : (profile.retinaMode == true ? 2 : 1) },
-                    set: { v in gp.updateProfile(profile.id) { $0.retinaMode = v == 0 ? nil : (v == 2) } }
-                )) {
-                    Text("Auto").tag(0)
-                    Text("1× Native (Faster)").tag(1)
-                    Text("Retina HiDPI").tag(2)
-                }.frame(maxWidth: 220)
+        return VStack(alignment: .leading, spacing: canvas.u(14)) {
+            Text(L10n.text("Apple Silicon Performance Pack & Safety Net", context: localization))
+                .seleneFont(18, .semibold)
+                .foregroundColor(SeleneTheme.ink)
 
-                Picker("Runner", selection: Binding<ExecutionRunner>(
-                    get: { profile.executionRunner ?? .rosetta },
-                    set: { r in gp.updateProfile(profile.id) { $0.executionRunner = r == .rosetta ? nil : r } }
-                )) {
-                    ForEach(ExecutionRunner.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.frame(maxWidth: 200)
+            HStack(spacing: canvas.u(12)) {
+                perfCycleTile(
+                    label: "Renderer",
+                    value: (profile.renderer ?? recipe.renderer).rawValue.uppercased(),
+                    focused: focusedStageID == "perf.renderer"
+                ) { activateStageAction(id: "perf.renderer") }
+
+                perfCycleTile(
+                    label: "Scaling",
+                    value: scalingLabel,
+                    focused: focusedStageID == "perf.scaling"
+                ) { activateStageAction(id: "perf.scaling") }
+
+                perfCycleTile(
+                    label: "Runner",
+                    value: (profile.executionRunner ?? .rosetta).rawValue,
+                    focused: focusedStageID == "perf.runner"
+                ) { activateStageAction(id: "perf.runner") }
             }
 
-            HStack(spacing: 20) {
-                Toggle("P-Cores", isOn: Binding(
-                    get: { profile.performanceCores ?? true },
-                    set: { on in gp.updateProfile(profile.id) { $0.performanceCores = on } }
-                ))
-                Toggle("MetalFX", isOn: Binding(
-                    get: { profile.metalFX == true },
-                    set: { on in gp.updateProfile(profile.id) { $0.metalFX = on ? true : nil } }
-                ))
-                Toggle("x87sidecar", isOn: Binding(
-                    get: { profile.x87Acceleration == true },
-                    set: { on in gp.updateProfile(profile.id) { $0.x87Acceleration = on ? true : nil } }
-                ))
-                Toggle("Metal HUD", isOn: Binding(
-                    get: { profile.metalHUD },
-                    set: { on in gp.updateProfile(profile.id) { $0.metalHUD = on } }
-                ))
-            }.foregroundStyle(.white)
+            HStack(spacing: canvas.u(12)) {
+                perfToggleChip(
+                    title: "P-Cores",
+                    isOn: profile.performanceCores ?? true,
+                    focused: focusedStageID == "perf.pcores"
+                ) { activateStageAction(id: "perf.pcores") }
 
-            Divider().background(SeleneTheme.ink15)
+                perfToggleChip(
+                    title: "MetalFX",
+                    isOn: profile.metalFX == true,
+                    focused: focusedStageID == "perf.metalfx"
+                ) { activateStageAction(id: "perf.metalfx") }
 
-            HStack {
-                Text("APFS Snapshots (\(snaps.count))").font(.callout.bold()).foregroundStyle(.white)
+                perfToggleChip(
+                    title: "x87sidecar",
+                    isOn: profile.x87Acceleration == true,
+                    focused: focusedStageID == "perf.x87"
+                ) { activateStageAction(id: "perf.x87") }
+
+                perfToggleChip(
+                    title: "Metal HUD",
+                    isOn: profile.metalHUD,
+                    focused: focusedStageID == "perf.metalhud"
+                ) { activateStageAction(id: "perf.metalhud") }
+            }
+
+            Divider().overlay(SeleneTheme.ink15)
+
+            HStack(spacing: canvas.u(10)) {
+                Text(L10n.format("APFS Snapshots (%lld)", [snaps.count], context: localization))
+                    .seleneFont(15, .bold)
+                    .foregroundColor(SeleneTheme.ink)
                 Spacer()
-                Button("Snapshot Now") {
-                    gp.job("Snapshot \(profile.id)") { k, _ in try k.snapshot(profile.id).name }
-                }.controlSize(.small).disabled(gp.busy != nil)
+                consoleActionButton(
+                    title: "Snapshot Now",
+                    focused: focusedStageID == "perf.snapshot",
+                    prominent: false,
+                    compact: true,
+                    enabled: gp.busy == nil
+                ) { activateStageAction(id: "perf.snapshot") }
+
                 if let latest = snaps.first {
-                    Button("Rollback to \(latest.name)") {
-                        gp.job("Rollback \(profile.id)") { k, _ in
-                            _ = try k.restore(profile.id, snapshot: latest.name)
-                            return "Restored \(latest.name)"
-                        }
-                    }.controlSize(.small).disabled(gp.busy != nil)
+                    consoleActionButton(
+                        title: L10n.format("Rollback to %@", [latest.name], context: localization),
+                        focused: focusedStageID == "perf.rollback",
+                        prominent: false,
+                        compact: true,
+                        enabled: gp.busy == nil,
+                        verbatimTitle: true
+                    ) { activateStageAction(id: "perf.rollback") }
                 }
-                Button("Copy Diagnostic Report") {
-                    let report = gp.gameport.diagnosticReport(profileID: profile.id)
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(report, forType: .string)
-                    gp.say("✓ Copied redacted diagnostic report")
-                }.controlSize(.small)
+
+                consoleActionButton(
+                    title: "Copy Diagnostic Report",
+                    focused: focusedStageID == "perf.diagnostic",
+                    prominent: false,
+                    compact: true
+                ) { activateStageAction(id: "perf.diagnostic") }
             }
         }
-        .padding(14)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .padding(canvas.u(16))
+        .background(
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                .fill(SeleneTheme.glassLight)
+        )
     }
 
-    // MARK: - Add Any Steam Game Sheet
+    // MARK: - Selene Controls
 
-    private var addSteamSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Add Any Steam Windows Game").font(.title2.bold())
-            HStack {
-                TextField("Search Steam Store or paste App ID / URL…", text: $steamSearch)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { runSteamSearch() }
-                Button("Search") { runSteamSearch() }.disabled(searchingSteam)
+    private func consoleActionButton(
+        title: String,
+        systemImage: String? = nil,
+        focused: Bool,
+        prominent: Bool,
+        compact: Bool = false,
+        fullWidth: Bool = false,
+        enabled: Bool = true,
+        verbatimTitle: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let solid = (focused || prominent) && enabled
+        let labelText = verbatimTitle ? title : L10n.text(title, context: localization)
+        return Button(action: action) {
+            HStack(spacing: canvas.u(7)) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .seleneFont(compact ? 13 : 15, .semibold)
+                }
+                Text(labelText)
+                    .seleneFont(compact ? 14 : 16, .semibold)
+                    .lineLimit(1)
             }
-            if searchingSteam { ProgressView("Searching Steam…") }
-            List(steamResults) { item in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(item.name).font(.headline)
-                        Text("Steam App ID: \(item.id)").font(.caption).foregroundStyle(.secondary)
-                    }
+            .foregroundColor(solid ? SeleneTheme.onFocus : (enabled ? SeleneTheme.ink : SeleneTheme.ink60))
+            .padding(.horizontal, canvas.u(compact ? 14 : 18))
+            .padding(.vertical, canvas.u(compact ? 8 : 11))
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background(
+                Capsule().fill(
+                    focused && enabled ? SeleneTheme.focus
+                        : (prominent && enabled ? SeleneTheme.focus.opacity(0.85) : SeleneTheme.glass)
+                )
+            )
+            .overlay(
+                Capsule().strokeBorder(
+                    focused ? SeleneTheme.focus : SeleneTheme.ink15,
+                    lineWidth: max(1, canvas.u(focused ? 2 : 1))
+                )
+            )
+            .shadow(color: focused && enabled ? SeleneTheme.focusGlow : .clear, radius: canvas.u(14))
+            .scaleEffect(focused && !reduceMotion ? 1.03 : 1)
+            .animation(SeleneTheme.quick, value: focused)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private func perfCycleTile(
+        label: String,
+        value: String,
+        focused: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: canvas.u(4)) {
+                Text(L10n.text(label, context: localization))
+                    .seleneFont(12, .medium)
+                    .foregroundColor(focused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.ink60)
+                HStack(spacing: canvas.u(6)) {
+                    Text(value)
+                        .seleneFont(15, .semibold)
+                        .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
+                        .lineLimit(1)
                     Spacer()
-                    Button("Add") {
-                        do {
-                            let added = try gp.gameport.addCustomSteamGame(appID: item.id, title: item.name, renderer: .dxmt)
-                            gp.refresh()
-                            selectedRecipeID = added.id
-                            tab = .all
-                            showAddSteam = false
-                            gp.say("✓ Added \(added.title)")
-                        } catch {
-                            gp.say("✗ \(error)")
-                        }
-                    }.buttonStyle(.borderedProminent)
+                    Image(systemName: "chevron.left.chevron.right")
+                        .seleneFont(11, .medium)
+                        .foregroundColor(focused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.ink60)
                 }
             }
-            HStack {
-                Spacer()
-                Button("Close") { showAddSteam = false }
+            .padding(.horizontal, canvas.u(12))
+            .padding(.vertical, canvas.u(9))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(focused ? SeleneTheme.focus : SeleneTheme.glass)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func perfToggleChip(
+        title: String,
+        isOn: Bool,
+        focused: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: canvas.u(8)) {
+                Text(L10n.text(title, context: localization))
+                    .seleneFont(14, .medium)
+                    .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
+                SeleneSwitch(isOn: isOn, focused: focused)
+            }
+            .padding(.horizontal, canvas.u(12))
+            .padding(.vertical, canvas.u(8))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                    .fill(focused ? SeleneTheme.focus : SeleneTheme.glass)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Add Any Steam Game Selene Overlay
+
+private struct WindowsAddSteamOverlay: View {
+    @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.nxAppLocale) private var localization
+    @ObservedObject var gp = GamePortConsoleModel.shared
+
+    let onClose: () -> Void
+    let onAdded: (Recipe) -> Void
+
+    @State private var steamSearch = ""
+    @State private var steamResults: [SteamStore.SearchResult] = []
+    @State private var searchingSteam = false
+    @State private var selectedIndex = 0
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        ZStack {
+            SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
+                .onTapGesture(perform: close)
+
+            VStack(alignment: .leading, spacing: canvas.u(16)) {
+                Text(L10n.text("Add Any Steam Windows Game", context: localization))
+                    .seleneFont(26, .bold)
+                    .foregroundColor(SeleneTheme.ink)
+
+                HStack(spacing: canvas.u(10)) {
+                    TextField(L10n.text("Search Steam Store or paste App ID / URL…", context: localization), text: $steamSearch)
+                        .textFieldStyle(.plain)
+                        .seleneFont(16, .regular)
+                        .foregroundColor(SeleneTheme.ink)
+                        .focused($searchFocused)
+                        .onSubmit { runSteamSearch() }
+                        .padding(.horizontal, canvas.u(14))
+                        .padding(.vertical, canvas.u(11))
+                        .background(
+                            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                                .fill(SeleneTheme.glassLight)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                                .strokeBorder(searchFocused ? SeleneTheme.focus : SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
+                        )
+
+                    SelenePillButton(
+                        title: "Search",
+                        minWidth: 120,
+                        height: 46,
+                        horizontalPadding: 20,
+                        focused: false,
+                        enabled: !searchingSteam
+                    ) {
+                        runSteamSearch()
+                    }
+                }
+
+                if searchingSteam {
+                    HStack(spacing: canvas.u(10)) {
+                        ProgressView().controlSize(.small)
+                        Text(L10n.text("Searching Steam…", context: localization))
+                            .seleneFont(15, .regular)
+                            .foregroundColor(SeleneTheme.ink75)
+                    }
+                }
+
+                ScrollView {
+                    LazyVStack(spacing: canvas.u(8)) {
+                        ForEach(Array(steamResults.enumerated()), id: \.element.id) { idx, item in
+                            let focused = !searchFocused && selectedIndex == idx
+                            HStack(spacing: canvas.u(12)) {
+                                VStack(alignment: .leading, spacing: canvas.u(2)) {
+                                    Text(item.name)
+                                        .seleneFont(17, .semibold)
+                                        .foregroundColor(SeleneTheme.ink)
+                                        .lineLimit(1)
+                                    Text(L10n.format("Steam App ID: %lld", [item.id], context: localization))
+                                        .seleneFont(13, .regular, design: .monospaced)
+                                        .foregroundColor(SeleneTheme.ink60)
+                                }
+                                Spacer()
+                                SelenePillButton(
+                                    title: "Add",
+                                    minWidth: 96,
+                                    height: 40,
+                                    horizontalPadding: 18,
+                                    focused: focused
+                                ) {
+                                    add(item)
+                                }
+                            }
+                            .padding(.horizontal, canvas.u(14))
+                            .padding(.vertical, canvas.u(10))
+                            .background(
+                                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.rowRadius), style: .continuous)
+                                    .fill(SeleneTheme.glassLight)
+                            )
+                            .seleneRowFocus(focused, radius: canvas.u(SeleneTheme.rowRadius))
+                        }
+                    }
+                }
+                .frame(maxHeight: canvas.u(260))
+
+                HStack {
+                    Spacer()
+                    SelenePillButton(
+                        title: "Close",
+                        minWidth: 130,
+                        height: 48,
+                        horizontalPadding: 24,
+                        focused: false,
+                        action: close
+                    )
+                }
+            }
+            .padding(canvas.u(28))
+            .frame(width: canvas.u(640))
+            .background(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.modalRadius), style: .continuous)
+                    .fill(SeleneTheme.glassCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.modalRadius), style: .continuous)
+                    .strokeBorder(SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
+            )
+            .shadow(color: .black.opacity(0.55), radius: canvas.u(36), y: canvas.u(18))
+        }
+        .onAppear { searchFocused = true }
+        .onExitCommand(perform: close)
+        .onReceive(NotificationCenter.default.publisher(for: .nxWindowsGamesGamepadAction)) { note in
+            guard let action = note.object as? GamepadAction else { return }
+            switch action {
+            case .cancel:
+                close()
+            case .navigateDown:
+                searchFocused = false
+                if !steamResults.isEmpty {
+                    selectedIndex = min(selectedIndex + 1, steamResults.count - 1)
+                    SoundEffectService.shared.play(.focus)
+                }
+            case .navigateUp:
+                searchFocused = false
+                if !steamResults.isEmpty {
+                    selectedIndex = max(selectedIndex - 1, 0)
+                    SoundEffectService.shared.play(.focus)
+                }
+            case .confirm:
+                if !searchFocused, steamResults.indices.contains(selectedIndex) {
+                    add(steamResults[selectedIndex])
+                } else {
+                    runSteamSearch()
+                }
+            default:
+                break
             }
         }
-        .padding(20)
-        .frame(width: 520, height: 420)
+    }
+
+    private func close() {
+        SoundEffectService.shared.play(.back)
+        onClose()
+    }
+
+    private func add(_ item: SteamStore.SearchResult) {
+        SoundEffectService.shared.play(.click)
+        do {
+            let added = try gp.gameport.addCustomSteamGame(appID: item.id, title: item.name, renderer: .dxmt)
+            gp.refresh()
+            gp.say(L10n.format("✓ Added %@", [added.title]))
+            onAdded(added)
+        } catch {
+            gp.say("✗ \(error)")
+        }
     }
 
     private func runSteamSearch() {
@@ -1112,10 +2319,12 @@ struct WindowsGamesConsoleView: View {
         if let id = SteamStore.parseAppID(q) {
             searchingSteam = true
             Task {
-                let title = (try? await SteamStore.fetchTitle(appID: id)) ?? "Steam Game \(id)"
+                let title = (try? await SteamStore.fetchTitle(appID: id)) ?? L10n.format("Steam Game %lld", [id])
                 await MainActor.run {
                     steamResults = [SteamStore.SearchResult(id: id, name: title)]
+                    selectedIndex = 0
                     searchingSteam = false
+                    searchFocused = false
                 }
             }
             return
@@ -1125,7 +2334,9 @@ struct WindowsGamesConsoleView: View {
             let results = (try? await SteamStore.search(q)) ?? []
             await MainActor.run {
                 steamResults = results
+                selectedIndex = 0
                 searchingSteam = false
+                if !results.isEmpty { searchFocused = false }
             }
         }
     }

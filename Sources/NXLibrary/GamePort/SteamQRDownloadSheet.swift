@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 import GamePortKit
+import NXLibraryCore
 import SwiftUI
 
 /// One native in-app Steam download (GamePortKit `SteamQRDownloader`, powered by DepotDownloader).
@@ -55,11 +56,11 @@ struct SteamDownloadSession: Identifiable, Equatable {
             phase = .signIn(code)
             statusLine = nil
         case .waitingForMobileApproval:
-            statusLine = "Waiting for approval in the Steam Mobile App…"
+            statusLine = L10n.text("Waiting for approval in the Steam Mobile App…")
         case .signedIn(let acct):
             account = acct
             statusLine = nil
-            phase = .preparing("Signed in as \(acct) — preparing download…")
+            phase = .preparing(L10n.format("Signed in as %@ — preparing download…", [acct]))
         case .downloading(let pct, let detail):
             phase = .downloading(percent: pct, detail: detail)
         case .updateChecked(let changed):
@@ -70,37 +71,52 @@ struct SteamDownloadSession: Identifiable, Equatable {
     }
 }
 
-/// Arcane Glass sheet: Steam Mobile QR sign-in, then a live download progress bar.
+/// Selene glass overlay dialog: Steam Mobile QR sign-in, then a live download progress bar.
 struct SteamQRDownloadSheet: View {
+    @Environment(\.seleneCanvas) private var canvas
     @ObservedObject var gp = GamePortConsoleModel.shared
+    var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
+
+    @State private var focus: SeleneConfirmButton = .confirm
+    @State private var keyMonitor: Any?
 
     var body: some View {
-        Group {
+        ZStack {
+            SeleneTheme.scrim45
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { dismissOrHide() }
+
             if let session = gp.steamDownload {
                 content(session)
-            } else {
-                Color.clear.frame(width: 1, height: 1)
+                    .padding(.horizontal, canvas.u(36))
+                    .padding(.vertical, canvas.u(32))
+                    .frame(width: canvas.u(680))
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(28), style: .continuous)
+                            .fill(SeleneTheme.glassCard)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: canvas.u(28), style: .continuous)
+                            .strokeBorder(SeleneTheme.ink.opacity(0.16), lineWidth: max(1, canvas.u(1)))
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: canvas.u(28), style: .continuous))
+                    .shadow(color: .black.opacity(0.55), radius: canvas.u(30))
+                    .environment(\.seleneMinimumFont, 12)
             }
         }
-        .padding(28)
-        .frame(width: 520)
-        .background(
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                LinearGradient(
-                    colors: [SeleneTheme.glassSolid, SeleneTheme.scrim.opacity(0.55)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-            .ignoresSafeArea()
-        )
-        .interactiveDismissDisabled(gp.steamDownload?.isActive == true)
+        .onAppear(perform: installKeyMonitor)
+        .onDisappear(perform: removeKeyMonitor)
+        .onExitCommand { cancelOrDismiss() }
+        .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
+            guard let action = note.object as? GamepadAction else { return }
+            handleGamepad(action)
+        }
     }
 
     @ViewBuilder
     private func content(_ session: SteamDownloadSession) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: canvas.u(20)) {
             header(session)
 
             switch session.phase {
@@ -117,9 +133,11 @@ struct SteamQRDownloadSheet: View {
             }
 
             if session.vacNote {
-                Label("This game uses VAC. Without Windows Steam it is for offline and local matches only.", systemImage: "shield.lefthalf.filled")
-                    .font(.system(size: 12))
-                    .foregroundColor(.orange.opacity(0.95))
+                Label(L10n.text("This game uses VAC. Without Windows Steam it is for offline and local matches only."),
+                      systemImage: "shield.lefthalf.filled")
+                    .seleneFont(13)
+                    .foregroundColor(SeleneTheme.untested)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             footer(session)
@@ -127,17 +145,20 @@ struct SteamQRDownloadSheet: View {
     }
 
     private func header(_ session: SteamDownloadSession) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: canvas.u(14)) {
             Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 26, weight: .semibold))
+                .seleneFont(28, .semibold)
                 .foregroundColor(SeleneTheme.ink)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.isUpdate ? "Update \(session.title)" : "Download \(session.title)")
-                    .font(.system(size: 19, weight: .bold))
+            VStack(alignment: .leading, spacing: canvas.u(2)) {
+                Text(session.isUpdate
+                     ? L10n.format("Update %@", [session.title])
+                     : L10n.format("Download %@", [session.title]))
+                    .seleneFont(24, .semibold)
                     .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
-                Text(session.account.map { "Windows version · Steam account \($0)" } ?? "Windows version · no Windows Steam needed")
-                    .font(.system(size: 12, weight: .medium))
+                Text(session.account.map { L10n.format("Windows version · Steam account %@", [$0]) }
+                     ?? L10n.text("Windows version · no Windows Steam needed"))
+                    .seleneFont(14, .medium)
                     .foregroundColor(SeleneTheme.ink60)
             }
             Spacer()
@@ -145,27 +166,27 @@ struct SteamQRDownloadSheet: View {
     }
 
     private func signIn(_ code: SteamQRCode, status: String?) -> some View {
-        HStack(alignment: .center, spacing: 22) {
+        HStack(alignment: .center, spacing: canvas.u(22)) {
             SteamQRCodeView(code: code)
-                .frame(width: 196, height: 196)
-                .padding(12)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
-                .accessibilityLabel("Steam sign-in QR code")
+                .frame(width: canvas.u(196), height: canvas.u(196))
+                .padding(canvas.u(12))
+                .background(Color.white, in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
+                .shadow(color: .black.opacity(0.35), radius: canvas.u(12), y: canvas.u(4))
+                .accessibilityLabel(L10n.text("Steam sign-in QR code"))
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Scan with the Steam Mobile App to sign in once — no password needed")
-                    .font(.system(size: 16, weight: .semibold))
+            VStack(alignment: .leading, spacing: canvas.u(10)) {
+                Text(L10n.text("Scan with the Steam Mobile App to sign in once — no password needed"))
+                    .seleneFont(17, .semibold)
                     .foregroundColor(SeleneTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("In the Steam app, tap the shield (Steam Guard) and choose Scan a QR code. Arcane Portal remembers the sign-in, so later downloads start straight away.")
-                    .font(.system(size: 12))
+                Text(L10n.text("In the Steam app, tap the shield (Steam Guard) and choose Scan a QR code. Arcane Portal remembers the sign-in, so later downloads start straight away."))
+                    .seleneFont(14)
                     .foregroundColor(SeleneTheme.ink75)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: canvas.u(8)) {
                     ProgressView().controlSize(.small)
-                    Text(status ?? "Waiting for approval in the Steam Mobile App…")
-                        .font(.system(size: 12, weight: .medium))
+                    Text(status ?? L10n.text("Waiting for approval in the Steam Mobile App…"))
+                        .seleneFont(14, .medium)
                         .foregroundColor(SeleneTheme.ink82)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -174,32 +195,33 @@ struct SteamQRDownloadSheet: View {
     }
 
     private func working(_ message: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: canvas.u(12)) {
             ProgressView().controlSize(.small)
             Text(message)
-                .font(.system(size: 14, weight: .medium))
+                .seleneFont(16, .medium)
                 .foregroundColor(SeleneTheme.ink90)
                 .lineLimit(2)
         }
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: canvas.u(64), alignment: .leading)
     }
 
     private func downloading(percent: Double, detail: String, status: String?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
             HStack(alignment: .firstTextBaseline) {
                 Text(String(format: "%.1f%%", percent))
-                    .font(.system(size: 30, weight: .bold).monospacedDigit())
+                    .seleneFont(32, .bold)
+                    .monospacedDigit()
                     .foregroundColor(SeleneTheme.ink)
                 Spacer()
-                Text(status ?? "Downloading")
-                    .font(.system(size: 12, weight: .medium))
+                Text(status ?? L10n.text("Downloading"))
+                    .seleneFont(14, .medium)
                     .foregroundColor(SeleneTheme.ink60)
                     .lineLimit(1)
             }
             GlassProgressBar(fraction: percent / 100)
-                .frame(height: 10)
+                .frame(height: canvas.u(10))
             Text(detail)
-                .font(.system(size: 12).monospaced())
+                .seleneFont(13, .regular, design: .monospaced)
                 .foregroundColor(SeleneTheme.ink75)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -209,56 +231,162 @@ struct SteamQRDownloadSheet: View {
     private func completed(_ exe: URL?, updateChanged: Bool?) -> some View {
         let text: String
         switch updateChanged {
-        case false?: text = "Already up to date — nothing to download"
-        case true?: text = "Updated to the latest version — ready to play"
-        case nil: text = exe.map { "Ready to play — \($0.lastPathComponent)" } ?? "Download finished"
+        case false?: text = L10n.text("Already up to date — nothing to download")
+        case true?: text = L10n.text("Updated to the latest version — ready to play")
+        case nil: text = exe.map { L10n.format("Ready to play — %@", [$0.lastPathComponent]) } ?? L10n.text("Download finished")
         }
-        return VStack(alignment: .leading, spacing: 10) {
-            GlassProgressBar(fraction: 1).frame(height: 10)
+        return VStack(alignment: .leading, spacing: canvas.u(10)) {
+            GlassProgressBar(fraction: 1).frame(height: canvas.u(10))
             Label(text, systemImage: "checkmark.circle.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.green)
+                .seleneFont(16, .semibold)
+                .foregroundColor(SeleneTheme.success)
         }
     }
 
     private func failed(_ message: String) -> some View {
         Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.system(size: 13, weight: .medium))
-            .foregroundColor(.orange)
+            .seleneFont(14, .medium)
+            .foregroundColor(SeleneTheme.untested)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
     }
 
     private func footer(_ session: SteamDownloadSession) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: canvas.u(14)) {
             if case .signIn(let code) = session.phase, let url = code.url {
-                Button("Copy Link") {
+                Button(L10n.text("Copy Link")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(url, forType: .string)
+                    SoundEffectService.shared.play(.click)
                 }
-                .buttonStyle(.link)
-                .font(.system(size: 12))
+                .buttonStyle(.plain)
+                .seleneFont(14, .semibold)
+                .foregroundColor(SeleneTheme.focus)
             }
             Spacer()
             if session.isActive {
                 if case .downloading = session.phase {
-                    Button("Hide") { gp.dismissSteamDownload() }
-                        .keyboardShortcut(.defaultAction)
+                    SelenePillButton(title: "Cancel", minWidth: 140, height: 48, horizontalPadding: 24,
+                                     focused: focus == .cancel) {
+                        SoundEffectService.shared.play(.back)
+                        gp.cancelSteamDownload()
+                    }
+                    .onHover { if $0 { focus = .cancel } }
+
+                    SelenePillButton(title: "Hide", minWidth: 140, height: 48, horizontalPadding: 24,
+                                     focused: focus == .confirm) {
+                        SoundEffectService.shared.play(.click)
+                        gp.dismissSteamDownload()
+                    }
+                    .onHover { if $0 { focus = .confirm } }
+                } else {
+                    SelenePillButton(title: "Cancel", minWidth: 160, height: 48, horizontalPadding: 28,
+                                     focused: true) {
+                        SoundEffectService.shared.play(.back)
+                        gp.cancelSteamDownload()
+                    }
                 }
-                Button("Cancel", role: .cancel) { gp.cancelSteamDownload() }
-                    .keyboardShortcut(.cancelAction)
             } else if case .failed = session.phase {
-                Button("Close") { gp.dismissSteamDownload() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Try Again") { gp.retrySteamDownload() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                SelenePillButton(title: "Close", minWidth: 140, height: 48, horizontalPadding: 24,
+                                 focused: focus == .cancel) {
+                    SoundEffectService.shared.play(.back)
+                    gp.dismissSteamDownload()
+                }
+                .onHover { if $0 { focus = .cancel } }
+
+                SelenePillButton(title: "Try Again", minWidth: 160, height: 48, horizontalPadding: 24,
+                                 focused: focus == .confirm) {
+                    SoundEffectService.shared.play(.click)
+                    gp.retrySteamDownload()
+                }
+                .onHover { if $0 { focus = .confirm } }
             } else {
-                Button("Done") { gp.dismissSteamDownload() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                SelenePillButton(title: "Done", minWidth: 160, height: 48, horizontalPadding: 28,
+                                 focused: true) {
+                    SoundEffectService.shared.play(.click)
+                    gp.dismissSteamDownload()
+                }
             }
         }
+        .padding(.top, canvas.u(6))
+    }
+
+    private func dismissOrHide() {
+        guard let session = gp.steamDownload else { return }
+        if !session.isActive {
+            SoundEffectService.shared.play(.back)
+            gp.dismissSteamDownload()
+        } else if case .downloading = session.phase {
+            SoundEffectService.shared.play(.back)
+            gp.dismissSteamDownload()
+        }
+    }
+
+    private func cancelOrDismiss() {
+        guard let session = gp.steamDownload else { return }
+        SoundEffectService.shared.play(.back)
+        if session.isActive {
+            if case .downloading = session.phase {
+                gp.dismissSteamDownload()
+            } else {
+                gp.cancelSteamDownload()
+            }
+        } else {
+            gp.dismissSteamDownload()
+        }
+    }
+
+    private func handleGamepad(_ action: GamepadAction) {
+        guard let session = gp.steamDownload else { return }
+        switch action {
+        case .navigateLeft:
+            if focus != .cancel {
+                focus = .cancel
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateRight:
+            if focus != .confirm {
+                focus = .confirm
+                SoundEffectService.shared.play(.focus)
+            }
+        case .confirm:
+            SoundEffectService.shared.play(.click)
+            if session.isActive {
+                if case .downloading = session.phase {
+                    if focus == .cancel { gp.cancelSteamDownload() } else { gp.dismissSteamDownload() }
+                } else {
+                    gp.cancelSteamDownload()
+                }
+            } else if case .failed = session.phase {
+                if focus == .cancel { gp.dismissSteamDownload() } else { gp.retrySteamDownload() }
+            } else {
+                gp.dismissSteamDownload()
+            }
+        case .cancel:
+            cancelOrDismiss()
+        default:
+            break
+        }
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            switch event.keyCode {
+            case 123: handleGamepad(.navigateLeft)
+            case 124: handleGamepad(.navigateRight)
+            case 36, 76, 49: handleGamepad(.confirm)
+            case 53: handleGamepad(.cancel)
+            default: return event
+            }
+            return nil
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
     }
 }
 
@@ -323,29 +451,32 @@ struct GlassProgressBar: View {
 
 /// Compact row shown under Spotlight / in the Console while a hidden download keeps running.
 struct SteamDownloadMiniStatus: View {
+    @Environment(\.seleneCanvas) private var canvas
     @ObservedObject var gp = GamePortConsoleModel.shared
     let origin: SteamDownloadSession.Origin
 
     var body: some View {
         if let s = gp.steamDownload, s.origin == origin, !gp.steamDownloadPresented {
-            HStack(spacing: 10) {
+            HStack(spacing: canvas.u(10)) {
                 Image(systemName: s.isActive ? "arrow.down.circle" : "exclamationmark.triangle.fill")
-                    .foregroundColor(SeleneTheme.ink82)
-                Text(s.title).font(.system(size: 13, weight: .semibold)).foregroundColor(SeleneTheme.ink)
+                    .seleneFont(14)
+                    .foregroundColor(s.isActive ? SeleneTheme.ink82 : SeleneTheme.untested)
+                Text(s.title).seleneFont(13, .semibold).foregroundColor(SeleneTheme.ink)
                 if let pct = s.progress {
-                    GlassProgressBar(fraction: pct / 100).frame(width: 160, height: 6)
-                    Text(String(format: "%.0f%%", pct)).font(.system(size: 12).monospacedDigit()).foregroundColor(SeleneTheme.ink75)
+                    GlassProgressBar(fraction: pct / 100).frame(width: canvas.u(160), height: canvas.u(6))
+                    Text(String(format: "%.0f%%", pct)).seleneFont(12).monospacedDigit().foregroundColor(SeleneTheme.ink75)
                 } else if case .failed = s.phase {
-                    Text("Failed").font(.system(size: 12)).foregroundColor(.orange)
+                    Text(L10n.text("Failed")).seleneFont(12).foregroundColor(SeleneTheme.untested)
                 } else {
                     ProgressView().controlSize(.mini)
                 }
-                Button("Show") { gp.steamDownloadPresented = true }
-                    .buttonStyle(.link)
-                    .font(.system(size: 12))
+                Button(L10n.text("Show")) { gp.steamDownloadPresented = true }
+                    .buttonStyle(.plain)
+                    .seleneFont(12, .semibold)
+                    .foregroundColor(SeleneTheme.focus)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, canvas.u(12))
+            .padding(.vertical, canvas.u(6))
             .background(SeleneTheme.glass, in: Capsule())
         }
     }

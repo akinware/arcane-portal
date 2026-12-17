@@ -111,25 +111,29 @@ struct SeleneToggleRow: View {
 }
 
 struct SeleneValueRow: View {
+    let rowID: String
     let title: String
     let subtitle: String?
     let info: String?
+    let verbatimTitle: Bool
     let value: String
     let actionTitle: String?
     let action: (() -> Void)?
 
-    init(_ title: String, subtitle: String? = nil, info: String? = nil, value: String,
+    init(_ title: String, id: String? = nil, subtitle: String? = nil, info: String? = nil, verbatimTitle: Bool = false, value: String,
                 actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.rowID = id ?? title
         self.title = title
         self.subtitle = subtitle
         self.info = info
+        self.verbatimTitle = verbatimTitle
         self.value = value
         self.actionTitle = actionTitle
         self.action = action
     }
 
     var body: some View {
-        SeleneRow(title, subtitle: subtitle, info: info) {
+        SeleneRow(title, id: rowID, subtitle: subtitle, info: info, verbatimTitle: verbatimTitle) {
             HStack(spacing: 10) {
                 SeleneValueChip(text: value)
                 if let actionTitle, let action {

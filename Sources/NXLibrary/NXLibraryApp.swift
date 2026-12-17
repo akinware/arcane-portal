@@ -14,6 +14,7 @@ extension Notification.Name {
     static let nxSpotlightGamepadAction = Notification.Name("NXSpotlightGamepadAction")
     static let nxCollectionGamepadAction = Notification.Name("NXCollectionGamepadAction")
     static let nxGameOptionsGamepadAction = Notification.Name("NXGameOptionsGamepadAction")
+    static let nxSteamDownloadGamepadAction = Notification.Name("NXSteamDownloadGamepadAction")
     static let nxSetupCheckGamepadAction = Notification.Name("NXSetupCheckGamepadAction")
     static let nxArcaneWelcomeGamepadAction = Notification.Name("NXArcaneWelcomeGamepadAction")
     static let nxThemePickerGamepadAction = Notification.Name("NXThemePickerGamepadAction")

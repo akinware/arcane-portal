@@ -172,6 +172,22 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
+            if let game = viewModel.hubOptionsGame {
+                HubGameOptionsSheet(
+                    viewModel: viewModel,
+                    game: game,
+                    onOpenCatalog: { router.openWindowsGames() },
+                    onClose: {
+                        viewModel.hubOptionsGame = nil
+                        gamePort.hubOptionsGameID = nil
+                    }
+                )
+                .opacity(opacityBelowCover(2))
+                .allowsHitTesting(!currentBackdropCover.covers(2))
+                .id(game.id)
+                .transition(overlayTransition)
+                .zIndex(2)
+            }
             if let game = viewModel.hubArtworkGame {
                 ChangeArtworkView(viewModel: viewModel, subject: PersonalizationSubject(hub: game)) {
                     viewModel.hubArtworkGame = nil
@@ -182,8 +198,16 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
+            if gamePort.steamDownloadPresented, gamePort.steamDownload?.origin == .spotlight {
+                SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction)
+                    .transition(.opacity)
+                    .zIndex(3)
+            }
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)
+        .onChange(of: gamePort.hubOptionsGameID) { _, id in
+            viewModel.hubOptionsGame = id.flatMap { gamePort.unifiedGamesByID[$0] }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxHubChangeArtwork)) { note in
             guard let game = note.object as? UnifiedHubGame, !viewModel.isGameOptionsOpen else { return }
             viewModel.hubArtworkGame = game

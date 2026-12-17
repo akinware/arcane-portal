@@ -21,6 +21,7 @@ struct AppShellView: View {
     @StateObject var nativeMenus = NativeMenuCommands.shared
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject var localization = AppLocalization.shared
+    @ObservedObject var gamePort = GamePortConsoleModel.shared
     @State var gestureKeyMonitor: Any?
     /// Rescans the Steam source when Steam rewrites a manifest (a download finishing, a game installed or removed).
     @State var steamWatcher = SteamManifestWatcher()
@@ -234,6 +235,8 @@ struct AppShellView: View {
                 viewModel.dismissRemoveGame()
             } else if showsUpdateOffer {
                 updater.later()
+            } else if gamePort.steamDownloadPresented, gamePort.steamDownload?.origin == .spotlight {
+                NotificationCenter.default.post(name: .nxSteamDownloadGamepadAction, object: GamepadAction.cancel)
             } else if viewModel.isGameOptionsOpen {
                 // Game options steps back (dialog, then Edit details) or closes.
                 NotificationCenter.default.post(name: .nxGameOptionsGamepadAction, object: GamepadAction.cancel)

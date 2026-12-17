@@ -60,7 +60,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Equatable {
         case .sources: return L10n.text("Steam libraries, refresh and how Play opens Steam.")
         case .libraryGames: return L10n.text("Launch screen, Surprise me, session card and hidden games.")
         case .storage: return L10n.text("Storage usage, logs, metadata and artwork caches, save backups.")
-        case .gamePort: return "GamePort engines (CrossOver, Wine 11.21), External APFS SSD, x87sidecar, AArchX, and external launchers."
+        case .gamePort: return L10n.text("GamePort engines (CrossOver, Wine 11.21), External APFS SSD, x87sidecar, AArchX, and external launchers.")
         case .engine: return L10n.text("Engine pin, toolchain gate and setup.")
         case .keys: return L10n.text("Import, replace or detect prod.keys.")
         case .library: return L10n.text("Folders, scans and box covers.")
