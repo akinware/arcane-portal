@@ -256,3 +256,83 @@ final class ModCatalogSnapshotsAllTests: XCTestCase {
         XCTAssertEqual(snapshots.loadAll(matches: matches).map(\.gameName), ["A"])
     }
 }
+
+final class ModStoreOverlayValidationTests: XCTestCase {
+    private var dir: URL!
+    private let tid = "0100000000010000"
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("ModStoreValidation-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func makeStore(support: URL? = nil) -> ModStore {
+        let supportFolder = support ?? dir.appendingPathComponent("nxnative/\(tid)")
+        let recordsFile = dir.appendingPathComponent("records/\(tid).json")
+        return ModStore(supportFolder: supportFolder, recordsFile: recordsFile, titleID: tid,
+                        canWrite: { true }, trash: { try FileManager.default.removeItem(at: $0) })
+    }
+
+    private func createMod(_ folderName: String, in store: ModStore) throws {
+        let romfs = store.modsFolder.appendingPathComponent(folderName).appendingPathComponent("romfs")
+        try FileManager.default.createDirectory(at: romfs, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: romfs.appendingPathComponent("a.bin"))
+    }
+
+    func testSetOnRejectsNewlinesColonsAndControlCharactersWithoutWritingEnv() throws {
+        let store = makeStore()
+        let invalidNames = [
+            "safe_mod\nARCANE_INERT_MARKER=1\n#",
+            "bad\rmod",
+            "bad:mod",
+            "bad\u{0007}mod",
+        ]
+        for name in invalidNames {
+            try createMod(name, in: store)
+            XCTAssertThrowsError(try store.setOn(true, folderName: name), "folder: \(name.debugDescription)") { error in
+                XCTAssertEqual(error as? ModStoreError, .invalidName(name))
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: store.envFile.path))
+        }
+    }
+
+    func testPreExistingRecordWithNewlineIsTreatedAsOffInModsAndSync() throws {
+        let store = makeStore()
+        let validName = "ValidMod"
+        let evilName = "safe_mod\nARCANE_INERT_MARKER=1\n#"
+        try createMod(validName, in: store)
+        try createMod(evilName, in: store)
+
+        let records = [
+            ModRecord(folderName: validName, isOn: true),
+            ModRecord(folderName: evilName, isOn: true),
+        ]
+        try FileManager.default.createDirectory(at: store.recordsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(records).write(to: store.recordsFile, options: .atomic)
+
+        let listed = store.mods()
+        XCTAssertEqual(listed.first { $0.folderName == validName }?.isOn, true)
+        XCTAssertEqual(listed.first { $0.folderName == evilName }?.isOn, false)
+
+        try store.sync()
+        let envText = try String(contentsOf: store.envFile, encoding: .utf8)
+        XCTAssertEqual(envText, "DM_ROMFS_OVERLAY=\(store.modsFolder.appendingPathComponent("\(validName)/romfs").path)\n")
+        XCTAssertFalse(envText.contains("ARCANE_INERT_MARKER"))
+    }
+
+    func testSetOnRejectsModWhenParentPathContainsInvalidCharacter() throws {
+        for badParent in ["bad:parent", "bad\nparent"] {
+            let support = dir.appendingPathComponent(badParent).appendingPathComponent("nxnative/\(tid)")
+            let store = makeStore(support: support)
+            try createMod("NormalMod", in: store)
+            XCTAssertThrowsError(try store.setOn(true, folderName: "NormalMod")) { error in
+                XCTAssertEqual(error as? ModStoreError, .invalidName("NormalMod"))
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: store.envFile.path))
+        }
+    }
+}

@@ -34,13 +34,13 @@ public struct ModConflict: Equatable, Sendable {
     public var message: String { L10n.format("%@ and %@ change the same files: the upper one wins.", [String(describing: upper), String(describing: lower)]) }
 }
 
-public enum ModStoreError: Error, Equatable {
+public enum ModStoreError: Error, Equatable, Sendable {
     /// The game is running: its launcher read the overlay at start and the mods stay as they are until it quits.
     case notAllowed
     /// The folder holds no RomFS tree.
     case notAMod(String)
-    /// `:` separates `DM_ROMFS_OVERLAY`'s folders, so a folder name with one cannot be on.
-    case colonInName(String)
+    /// The folder name (or its path) contains `:`, a line break, or a control character, so it cannot be in `DM_ROMFS_OVERLAY`.
+    case invalidName(String)
     /// The active mods' paths would not fit the launcher's line (`overlayLimit`).
     case overlayTooLong
     case writeFailed(String)
@@ -55,6 +55,15 @@ public struct ModStore {
     /// must fit in 4095 (dm/mac/launcher.c `env_file`); the host keeps the value in `overlay[4096]`.
     public static let overlayLimit = 4077
     public static let overlayKey = "DM_ROMFS_OVERLAY"
+    private static let unsafeOverlayCharacters = CharacterSet(charactersIn: ":")
+        .union(.controlCharacters)
+        .union(.newlines)
+
+    /// Whether a mod folder name or RomFS path is safe to place in `DM_ROMFS_OVERLAY`
+    /// (no `:` separator, line breaks, NUL, or control characters).
+    public static func isValidOverlayComponent(_ string: String) -> Bool {
+        !string.isEmpty && !string.unicodeScalars.contains { unsafeOverlayCharacters.contains($0) }
+    }
 
     public let supportFolder: URL
     public let recordsFile: URL
@@ -161,8 +170,10 @@ public struct ModStore {
         try change { list in
             guard let index = list.firstIndex(where: { $0.folderName == folderName }) else { return }
             if on {
-                guard list[index].romfs != nil else { throw ModStoreError.notAMod(folderName) }
-                guard !folderName.contains(":") else { throw ModStoreError.colonInName(folderName) }
+                guard let romfs = list[index].romfs else { throw ModStoreError.notAMod(folderName) }
+                guard Self.isValidOverlayComponent(folderName), Self.isValidOverlayComponent(romfs.path) else {
+                    throw ModStoreError.invalidName(folderName)
+                }
             }
             list[index].isOn = on
         }
@@ -201,7 +212,8 @@ public struct ModStore {
         }
         var list = mods()
         if previous == nil, turnOn, let index = list.firstIndex(where: { $0.folderName == name }),
-           list[index].romfs != nil, !name.contains(":") {
+           let romfs = list[index].romfs,
+           Self.isValidOverlayComponent(name), Self.isValidOverlayComponent(romfs.path) {
             list[index].isOn = true
             if let value = overlay(for: list), value.utf8.count > Self.overlayLimit { list[index].isOn = false }
         }
@@ -265,11 +277,15 @@ public struct ModStore {
     private func mod(_ name: String, on: Bool) -> LocalMod {
         let folder = modsFolder.appendingPathComponent(name)
         let romfs = ModFolderScanner.romfs(in: folder, titleID: titleID)
-        return LocalMod(folderName: name, folder: folder, romfs: romfs, isOn: on && romfs != nil && !name.contains(":"))
+        let validOverlay = Self.isValidOverlayComponent(name)
+            && romfs.map { Self.isValidOverlayComponent($0.path) } == true
+        return LocalMod(folderName: name, folder: folder, romfs: romfs, isOn: on && validOverlay)
     }
 
     private func overlay(for list: [LocalMod]) -> String? {
-        let paths = list.filter { $0.isOn }.compactMap { $0.romfs?.path }
+        let paths = list.filter { $0.isOn }
+            .compactMap { $0.romfs?.path }
+            .filter { Self.isValidOverlayComponent($0) }
         return paths.isEmpty ? nil : paths.joined(separator: ":")
     }
 

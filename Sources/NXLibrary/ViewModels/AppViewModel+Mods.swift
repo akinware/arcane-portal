@@ -39,7 +39,11 @@ extension AppViewModel {
         switch error {
         case .notAllowed: return "Quit the game to change its mods."
         case .notAMod(let name): return "\(name) isn't a mod: it needs a romfs folder."
-        case .colonInName(let name): return "Rename the folder \(name): its name can't contain ':'."
+        case .invalidName(let name):
+            let display = name.unicodeScalars.map {
+                CharacterSet.controlCharacters.union(.newlines).contains($0) ? " " : String($0)
+            }.joined()
+            return "Rename the folder \(display): its name can't contain ':', line breaks, or control characters."
         case .overlayTooLong: return "Too many mods are on for one game. Turn one off first."
         case .writeFailed(let reason): return "The mods could not be saved: \(reason)"
         }

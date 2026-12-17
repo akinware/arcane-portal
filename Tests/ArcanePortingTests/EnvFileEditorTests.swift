@@ -76,4 +76,36 @@ final class EnvFileEditorTests: XCTestCase {
         let merged = GameRuntimeConfig().mergedEnvContent(existing: "DM_ROMFS_OVERLAY=/a/romfs:/b c/romfs\n")
         XCTAssertTrue(merged.components(separatedBy: "\n").contains("DM_ROMFS_OVERLAY=/a/romfs:/b c/romfs"))
     }
+
+    func testRejectsInvalidKeysWithoutModifyingFile() throws {
+        let initial = "DM_FPS_TARGET=60\n"
+        try write(initial)
+        for badKey in ["", "#COMMENT", "A=B", "A B", "A\tB", "A\nB", "A\rB", "A\r\nB", "A\0B"] {
+            XCTAssertThrowsError(try EnvFileEditor.set(badKey, to: "1", in: env), "key: \(badKey.debugDescription)") { error in
+                XCTAssertEqual(error as? EnvFileEditorError, .invalidKey)
+            }
+            XCTAssertThrowsError(try EnvFileEditor.set(badKey, to: nil, in: env), "remove key: \(badKey.debugDescription)") { error in
+                XCTAssertEqual(error as? EnvFileEditorError, .invalidKey)
+            }
+        }
+        XCTAssertEqual(read(), initial)
+    }
+
+    func testRejectsValuesWithNewlinesOrNulWithoutModifyingFile() throws {
+        let initial = "DM_FPS_TARGET=60\n"
+        try write(initial)
+        for badValue in ["/a\nINJECTED=1", "/a\rINJECTED=1", "/a\r\nINJECTED=1", "/a\0INJECTED=1", "/a\u{2028}INJECTED=1"] {
+            XCTAssertThrowsError(try EnvFileEditor.set(key, to: badValue, in: env), "value: \(badValue.debugDescription)") { error in
+                XCTAssertEqual(error as? EnvFileEditorError, .invalidValue)
+            }
+        }
+        XCTAssertEqual(read(), initial)
+    }
+
+    func testRejectsInvalidValueOnMissingFileWithoutCreatingIt() {
+        XCTAssertThrowsError(try EnvFileEditor.set(key, to: "/a\nINJECTED=1", in: env)) { error in
+            XCTAssertEqual(error as? EnvFileEditorError, .invalidValue)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: env.path))
+    }
 }
