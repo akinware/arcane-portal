@@ -199,7 +199,7 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
-            if gamePort.steamDownloadPresented, gamePort.steamDownload?.origin == .spotlight {
+            if showsSteamDownloadOverlay {
                 SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction)
                     .transition(.opacity)
                     .zIndex(3)

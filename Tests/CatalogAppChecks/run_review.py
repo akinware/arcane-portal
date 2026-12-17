@@ -217,6 +217,7 @@ final class NativeMenus { var isTracking = false }
     var showsSettingsNotice = false
     var showsInstallFailure = false
     var showsUpdateOffer = false
+    var showsSteamDownloadOverlay = false
     var dialogActions: [GamepadAction] = []
     var isHomeRoute: Bool { router.route == .library || router.route == .collection }
     func availability() -> NativeMenuAvailability { nativeMenuAvailability }

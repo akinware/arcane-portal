@@ -106,7 +106,7 @@ extension AppShellView {
                 menuInput(action)
                 return
             }
-            if gamePort.steamDownloadPresented, gamePort.steamDownload?.origin == .spotlight {
+            if showsSteamDownloadOverlay {
                 NotificationCenter.default.post(name: .nxSteamDownloadGamepadAction, object: action)
                 return
             }
