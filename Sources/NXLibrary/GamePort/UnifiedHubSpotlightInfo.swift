@@ -66,9 +66,6 @@ struct UnifiedHubSpotlightInfo: View {
         .onChange(of: activityAnnouncement) { _, _ in announceActivity() }
         .onDisappear { resetActivityAnnouncements() }
         .task(id: "\(game.id)|\(game.preferredLogoURL?.absoluteString ?? "")") { await loadLogo() }
-        .sheet(isPresented: optionsPresented) {
-            HubGameOptionsSheet(game: game, onOpenCatalog: onOpenCatalog)
-        }
         .sheet(item: gp.steamDownloadSheetBinding(for: .spotlight)) { _ in SteamQRDownloadSheet() }
     }
 
@@ -263,11 +260,6 @@ struct UnifiedHubSpotlightInfo: View {
     private var recipeOfProfile: Recipe? {
         if case .profile(_, let recipe) = game.kind { return recipe }
         return nil
-    }
-
-    private var optionsPresented: Binding<Bool> {
-        Binding(get: { gp.hubOptionsGameID == game.id },
-                set: { if !$0, gp.hubOptionsGameID == game.id { gp.hubOptionsGameID = nil } })
     }
 
     // MARK: - Art and motion

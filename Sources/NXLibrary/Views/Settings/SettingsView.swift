@@ -40,6 +40,8 @@ struct SettingsView: View {
     /// A palette change redraws the whole screen; selection and focus live here and survive it.
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject private var igdb = IGDBSettings.shared
+    @ObservedObject private var gp = GamePortConsoleModel.shared
+    @State private var storageMoveFocus: SeleneConfirmButton = .cancel
     @Environment(\.nxAppLocale) private var localization
 
     init(initialSection: SettingsSection,
@@ -114,6 +116,16 @@ struct SettingsView: View {
             if igdb.isEditing {
                 IGDBCredentialsDialog(model: igdb) { igdb.isEditing = false }
             }
+        }
+        .overlay {
+            if let pending = gp.pendingStorageMove {
+                StorageMoveConfirmOverlay(gp: gp, pending: pending, focus: $storageMoveFocus,
+                                          onError: storageMoveErrorHandler)
+                    .transition(.opacity)
+            }
+        }
+        .onChange(of: gp.pendingStorageMove != nil) { _, open in
+            if open { storageMoveFocus = .cancel }
         }
         .opacity(showingControls ? 0.001 : 1)
         .allowsHitTesting(!showingControls)
@@ -366,6 +378,10 @@ struct SettingsView: View {
     private func handleGamepad(_ action: GamepadAction) {
         // The key dialog takes the controller while it is open.
         if viewModel.isEditingSteamGridDBKey || igdb.isEditing { return }
+        if gp.pendingStorageMove != nil {
+            handleStorageMoveConfirm(action)
+            return
+        }
         if localePicker != nil {
             NotificationCenter.default.post(name: .nxLocalePickerGamepadAction, object: action)
             return
@@ -382,9 +398,13 @@ struct SettingsView: View {
         case .confirm:
             if focusArea == .sidebar {
                 enterSection()
-            } else if let row = focusedRow, row.isEnabled {
-                SoundEffectService.shared.play(.click)
-                row.press(button: rowButton)
+            } else if let row = focusedRow {
+                if row.isEnabled {
+                    SoundEffectService.shared.play(.click)
+                    row.press(button: rowButton)
+                } else {
+                    SoundEffectService.shared.play(.error)
+                }
             }
         case .cancel:
             handleBack()
@@ -392,6 +412,37 @@ struct SettingsView: View {
             resetSection()
         case .menu:
             router.isMenuPresented = true
+        default:
+            break
+        }
+    }
+
+    /// Storage-move failures land in the Settings notice, like the other GamePort Settings errors.
+    private var storageMoveErrorHandler: GamePortSettingsErrorHandler {
+        { [viewModel] title, message, retry in
+            viewModel.showSettingsNotice(title: title, message: message, retry: retry)
+        }
+    }
+
+    private func handleStorageMoveConfirm(_ action: GamepadAction) {
+        switch action {
+        case .navigateLeft, .navigateRight:
+            let next: SeleneConfirmButton = action == .navigateLeft ? .cancel : .confirm
+            if storageMoveFocus != next {
+                storageMoveFocus = next
+                SoundEffectService.shared.play(.focus)
+            }
+        case .confirm:
+            if storageMoveFocus == .confirm {
+                SoundEffectService.shared.play(.click)
+                gp.confirmStorageMove(onError: storageMoveErrorHandler)
+            } else {
+                SoundEffectService.shared.play(.focus)
+                gp.cancelPendingStorageMove()
+            }
+        case .cancel:
+            SoundEffectService.shared.play(.focus)
+            gp.cancelPendingStorageMove()
         default:
             break
         }

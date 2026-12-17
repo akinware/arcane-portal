@@ -172,6 +172,23 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
+            if let game = viewModel.windowsOptionsGame {
+                WindowsOptionsView(
+                    viewModel: viewModel,
+                    game: game,
+                    origin: viewModel.gameOptionsOrigin,
+                    onClose: { viewModel.windowsOptionsGame = nil },
+                    onOpenCatalog: {
+                        viewModel.windowsOptionsGame = nil
+                        router.openWindowsGames()
+                    }
+                )
+                .opacity(opacityBelowCover(2))
+                .allowsHitTesting(!currentBackdropCover.covers(2))
+                .id(game.id)
+                .transition(overlayTransition)
+                .zIndex(2)
+            }
             if let game = viewModel.hubArtworkGame {
                 ChangeArtworkView(viewModel: viewModel, subject: PersonalizationSubject(hub: game)) {
                     viewModel.hubArtworkGame = nil

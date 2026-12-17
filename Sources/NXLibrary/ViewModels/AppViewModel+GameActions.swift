@@ -12,6 +12,7 @@ extension AppViewModel {
         gameOptionsOrigin = origin
         gameOptionsOpensMods = opensMods
         steamOptionsGame = nil
+        windowsOptionsGame = nil
         gameForSettingsSheet = game
     }
 
@@ -20,7 +21,16 @@ extension AppViewModel {
         guard game.integration == .steam else { return }
         gameOptionsOrigin = origin
         gameForSettingsSheet = nil
+        windowsOptionsGame = nil
         steamOptionsGame = game
+    }
+
+    /// Opens a Windows game's Options (`WindowsOptionsView`), remembering the screen it was opened from.
+    func openWindowsOptions(_ game: UnifiedHubGame, from origin: GameOptionsOrigin) {
+        gameOptionsOrigin = origin
+        gameForSettingsSheet = nil
+        steamOptionsGame = nil
+        windowsOptionsGame = game
     }
 
     /// Flips the favorite heart and saves the library.
