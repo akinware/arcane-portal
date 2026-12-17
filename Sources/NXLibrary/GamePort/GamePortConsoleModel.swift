@@ -4,6 +4,24 @@ import GamePortKit
 import NXLibraryCore
 import SwiftUI
 
+/// A user-facing error scoped to one Windows game or GamePort profile on Spotlight,
+/// with explicit Dismiss and optional Retry actions.
+struct GamePortGameError: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let retryTitle: String
+    let retry: (@MainActor () -> Void)?
+    let occurredAt = Date()
+
+    init(title: String, message: String, retryTitle: String = "Retry", retry: (@MainActor () -> Void)? = nil) {
+        self.title = title
+        self.message = message
+        self.retryTitle = retryTitle
+        self.retry = retry
+    }
+}
+
 /// Shared bridge connecting Arcane's Console UI to `GamePortKit`.
 /// All real operations live in `GamePortKit` so CLI, GamePort.app, and Arcane stay 100% in sync.
 @MainActor
@@ -73,7 +91,11 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var storageMoveProgress: StorageMoveProgress?
     @Published var storageMoveCancelRequested = false
     var storageMoveCancellation: StorageMoveCancellationBox?
+    var storageMoveErrorHandler: GamePortSettingsErrorHandler?
+    /// Diagnostic console log for Windows Games inspection (never surfaced directly as a Spotlight error).
     @Published var statusLog: [String] = []
+    /// Scoped per-game or per-profile Spotlight errors with Dismiss and Retry actions.
+    @Published var gameErrors: [GamePortGameErrorKey: GamePortGameError] = [:]
     @Published var steamDownload: SteamDownloadSession?
     @Published var steamDownloadPresented = false
     /// A Windows game Play handed to Mac Steam, while GamePort watches for it (`startInMacSteam`).
@@ -303,39 +325,136 @@ final class GamePortConsoleModel: ObservableObject {
         if statusLog.count > 200 { statusLog.removeFirst(statusLog.count - 200) }
     }
 
-    func launchCrossOverGame(_ item: CrossOverBottleLaunchItem) {
+    // MARK: - Scoped Spotlight game errors
+
+    func gameError(for game: UnifiedHubGame) -> GamePortGameError? {
+        if let error = gameErrors[.game(game.id)] { return error }
+        if case .profile(let profile, _) = game.kind, let error = gameErrors[.profile(profile.id)] {
+            return error
+        }
+        return nil
+    }
+
+    func setGameError(
+        for game: UnifiedHubGame,
+        title: String,
+        message: String,
+        retryTitle: String = "Retry",
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        gameErrors[.game(game.id)] = GamePortGameError(
+            title: title,
+            message: message,
+            retryTitle: retryTitle,
+            retry: retry
+        )
+    }
+
+    func setGameError(
+        forProfileID profileID: String,
+        title: String,
+        message: String,
+        retryTitle: String = "Retry",
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        gameErrors[.profile(profileID)] = GamePortGameError(
+            title: title,
+            message: message,
+            retryTitle: retryTitle,
+            retry: retry
+        )
+    }
+
+    func clearGameError(for game: UnifiedHubGame) {
+        gameErrors.removeValue(forKey: .game(game.id))
+        if case .profile(let profile, _) = game.kind {
+            gameErrors.removeValue(forKey: .profile(profile.id))
+        }
+    }
+
+    func clearGameError(forProfileID profileID: String) {
+        gameErrors.removeValue(forKey: .profile(profileID))
+        gameErrors.removeValue(forKey: .game(UnifiedHubGame.stableUUID(for: "hub:profile:\(profileID)")))
+    }
+
+    func launchCrossOverGame(_ item: CrossOverBottleLaunchItem, game: UnifiedHubGame? = nil) {
         guard busy == nil else { return }
+        if let game { clearGameError(for: game) }
         do {
             _ = try CrossOverSupport.launch(item: item, installation: crossOverInstallation)
             say("✓ Launched \(item.title) via CrossOver bottle \"\(item.bottleName)\"")
         } catch {
             say("✗ \(error)")
+            if let game {
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not start \(item.title) in CrossOver bottle \"\(item.bottleName)\". Check that CrossOver is installed and try again."
+                )
+                setGameError(
+                    for: game,
+                    title: "Could not start \(item.title)",
+                    message: message,
+                    retry: { [weak self] in self?.launchCrossOverGame(item, game: game) }
+                )
+            }
         }
     }
 
-    func launchStorefrontGame(_ game: StorefrontGame) {
-        job("Launching \(game.title) (\(game.store.displayName))") { kit, progress in
+    func launchStorefrontGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil) {
+        if let hubGame { clearGameError(for: hubGame) }
+        job(
+            "Launching \(game.title) (\(game.store.displayName))",
+            onError: { [weak self] error in
+                guard let self, let hubGame else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not launch \(game.title) through \(game.store.displayName). Try again."
+                )
+                self.setGameError(
+                    for: hubGame,
+                    title: "Could not start \(game.title)",
+                    message: message,
+                    retry: { [weak self] in self?.launchStorefrontGame(game, hubGame: hubGame) }
+                )
+            }
+        ) { kit, progress in
             _ = try kit.launchStorefrontGame(game, progress: progress)
             return "Launched \(game.title)"
         }
     }
 
-    func signInEpic(code: String) {
-        job("Signing in to Epic Games") { kit, _ in
+    func signInEpic(code: String, onError: (@MainActor (Error) -> Void)? = nil) {
+        job("Signing in to Epic Games", onError: onError) { kit, _ in
             try kit.epic.authenticate(authorizationCode: code)
             return "Signed in to Epic Games"
         }
     }
 
-    func signInGOG(code: String) {
-        job("Signing in to GOG") { kit, _ in
+    func signInGOG(code: String, onError: (@MainActor (Error) -> Void)? = nil) {
+        job("Signing in to GOG", onError: onError) { kit, _ in
             try kit.gog.authenticate(authorizationCode: code)
             return "Signed in to GOG"
         }
     }
 
-    func downloadEpicGame(_ game: StorefrontGame) {
-        job("Downloading \(game.title) (Epic)") { kit, progress in
+    func downloadEpicGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil) {
+        if let hubGame { clearGameError(for: hubGame) }
+        job(
+            "Downloading \(game.title) (Epic)",
+            onError: { [weak self] error in
+                guard let self, let hubGame else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not download \(game.title) from Epic Games. Check your connection and Epic sign-in, then try again."
+                )
+                self.setGameError(
+                    for: hubGame,
+                    title: "Download failed",
+                    message: message,
+                    retry: { [weak self] in self?.downloadEpicGame(game, hubGame: hubGame) }
+                )
+            }
+        ) { kit, progress in
             _ = try await kit.epic.download(appName: game.appID, progress: progress)
             return "Downloaded \(game.title)"
         }
@@ -360,15 +479,41 @@ final class GamePortConsoleModel: ObservableObject {
         title: String,
         executable: URL,
         allowVACOverride: Bool = false,
+        game: UnifiedHubGame? = nil,
         resolveProfile: @escaping @Sendable (GamePort, @escaping ProgressHandler) throws -> String
     ) {
         if launchState.isLaunching { return }
         if case .running = launchState { return }
         guard busy == nil else { return }
+        if let game { clearGameError(for: game) }
         lastBridgeLaunch = (title, executable, allowVACOverride, resolveProfile)
         launchMonitorTask?.cancel()
         SoundEffectService.shared.play(.launch)
-        job("Launching \(title) via Bridge") { kit, progress in
+        job(
+            "Launching \(title) via Bridge",
+            onError: { [weak self] error in
+                guard let self, let game else { return }
+                if case .needsAttention = self.launchState { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not start \(title) through the Steam Bridge. Make sure Mac Steam is running and try again."
+                )
+                self.setGameError(
+                    for: game,
+                    title: "Could not start \(title)",
+                    message: message,
+                    retry: { [weak self] in
+                        self?.launchViaBridge(
+                            title: title,
+                            executable: executable,
+                            allowVACOverride: allowVACOverride,
+                            game: game,
+                            resolveProfile: resolveProfile
+                        )
+                    }
+                )
+            }
+        ) { kit, progress in
             let profileID = try resolveProfile(kit, progress)
             let started = Date()
             @Sendable func show(_ step: String) {
@@ -490,7 +635,11 @@ final class GamePortConsoleModel: ObservableObject {
                 return
             } catch {
                 guard let self, self.steamDownload?.id == sessionID else { return }
-                self.steamDownload?.phase = .failed("\(error)")
+                let friendly = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not download \(title). Check your connection and Steam sign-in, then try again."
+                )
+                self.steamDownload?.phase = .failed(friendly)
                 self.say("✗ \(title): \(error)")
                 self.refresh()
             }
@@ -544,9 +693,12 @@ final class GamePortConsoleModel: ObservableObject {
         )
     }
 
-    /// Runs `work` in the background with progress in the status line. `then` runs on the main actor after a
-    /// successful job, once the lists are refreshed.
-    func job(_ title: String, then: (@MainActor () -> Void)? = nil,
+    /// Runs `work` in the background with progress in the diagnostic status log. `then` runs on the main actor
+    /// after a successful job and `onError` runs on the main actor after a failed job — always after `busy` is cleared
+    /// and state is refreshed.
+    func job(_ title: String,
+             then: (@MainActor () -> Void)? = nil,
+             onError: (@MainActor (Error) -> Void)? = nil,
              _ work: @escaping @Sendable (GamePort, @escaping ProgressHandler) async throws -> String?) {
         guard busy == nil else { return }
         busy = title
@@ -554,19 +706,27 @@ final class GamePortConsoleModel: ObservableObject {
         let kit = self.gameport
         Task.detached {
             let progress: ProgressHandler = { msg in Task { @MainActor in self.say("  \(msg)") } }
-            let succeeded: Bool
+            let outcome: Result<String?, Error>
             do {
-                let done = try await work(kit, progress)
-                await MainActor.run { self.say("✓ \(done ?? title)") }
-                succeeded = true
+                outcome = .success(try await work(kit, progress))
             } catch {
-                await MainActor.run { self.say("✗ \(error)") }
-                succeeded = false
+                outcome = .failure(error)
             }
-            await MainActor.run { [succeeded] in
+            await MainActor.run {
+                switch outcome {
+                case .success(let done):
+                    self.say("✓ \(done ?? title)")
+                case .failure(let error):
+                    self.say("✗ \(error)")
+                }
                 self.busy = nil
                 self.refresh()
-                if succeeded { then?() }
+                switch outcome {
+                case .success:
+                    then?()
+                case .failure(let error):
+                    onError?(error)
+                }
             }
         }
     }
@@ -576,9 +736,15 @@ final class GamePortConsoleModel: ObservableObject {
             var p = try gameport.profiles.load(profileID)
             mutate(&p)
             try gameport.profiles.save(p)
+            clearGameError(forProfileID: profileID)
             refresh()
         } catch {
             say("✗ \(error)")
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "GamePort could not save the settings for this game. Try again."
+            )
+            setGameError(forProfileID: profileID, title: "Could not save game settings", message: message)
         }
     }
 
@@ -591,6 +757,7 @@ final class GamePortConsoleModel: ObservableObject {
             default: break
             }
         }
+        clearGameError(forProfileID: profile.id)
         launchMonitorTask?.cancel()
         launchState = .startingSteam(profileID: profile.id)
         SoundEffectService.shared.play(.launch)
@@ -606,7 +773,22 @@ final class GamePortConsoleModel: ObservableObject {
         let bootstrapStart = fileSize(bootstrapLog)
         let marks = kit.steamLaunchLogMarks(profile.id)
 
-        job("Launching \(recipe.title)") { kit, progress in
+        job(
+            "Launching \(recipe.title)",
+            onError: { [weak self] error in
+                guard let self else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not start \(recipe.title) through Windows Steam. Try again."
+                )
+                self.setGameError(
+                    forProfileID: profile.id,
+                    title: "Could not start \(recipe.title)",
+                    message: message,
+                    retry: { [weak self] in self?.launchGame(profile: profile, recipe: recipe) }
+                )
+            }
+        ) { kit, progress in
             do {
                 _ = try kit.play(profile.id, progress: progress)
             } catch {
@@ -686,16 +868,47 @@ final class GamePortConsoleModel: ObservableObject {
         Task.detached {
             do {
                 try kit.stop(profileID)
-                await MainActor.run { self.say("✓ Stopped") }
+                await MainActor.run {
+                    self.clearGameError(forProfileID: profileID)
+                    self.say("✓ Stopped")
+                }
             } catch {
-                await MainActor.run { self.say("✗ \(error)") }
+                await MainActor.run {
+                    self.say("✗ \(error)")
+                    let message = GamePortErrorPresentation.message(
+                        for: error,
+                        fallback: "GamePort could not stop the running Windows process. Try again or use Stop All Windows Apps in Settings."
+                    )
+                    self.setGameError(
+                        forProfileID: profileID,
+                        title: "Could not stop game",
+                        message: message,
+                        retry: { [weak self] in self?.stopLaunch(profileID: profileID) }
+                    )
+                }
             }
         }
     }
 
     func applyRecovery(_ action: RecoveryAction, to profile: Profile, recipe: Recipe, retry: Bool) {
+        clearGameError(forProfileID: profile.id)
         launchState = .idle
-        job(action.title) { kit, progress in
+        job(
+            action.title,
+            onError: { [weak self] error in
+                guard let self else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not apply \(action.title). Try again."
+                )
+                self.setGameError(
+                    forProfileID: profile.id,
+                    title: "\(action.title) failed",
+                    message: message,
+                    retry: { [weak self] in self?.applyRecovery(action, to: profile, recipe: recipe, retry: retry) }
+                )
+            }
+        ) { kit, progress in
             let msg = try kit.applyRecovery(action.kind, to: profile.id, progress: progress)
             if retry {
                 let updated = try kit.profiles.load(profile.id)
