@@ -109,14 +109,14 @@ struct ThemePickerView: View {
                 guard transfer.itemID == nil else { return [] }
                 if let item = browse.focusedItem {
                     let have = theme.wallpapers.contains { $0.id == OnlineDownload.wallpaperID(for: item) }
-                    return [HintItem(.x, L10n.text("Open page"), action: { NSWorkspace.shared.open(item.pageURL) }),
+                    return [HintItem(.x, L10n.text("Open page"), action: { openPage(item.pageURL) }),
                             HintItem(.a, have ? L10n.text("Done") : L10n.text("Download"), action: accept)]
                 }
                 return browse.category.isSearch ? [HintItem(.a, L10n.text("Search"), action: accept)] : []
             }
             var hints: [HintItem] = []
             if case .wallpaper(let id) = focusedBackground, let credit = theme.credits[id] {
-                hints.append(HintItem(.x, L10n.text("Open page"), action: { NSWorkspace.shared.open(credit.pageURL) }))
+                hints.append(HintItem(.x, L10n.text("Open page"), action: { openPage(credit.pageURL) }))
             }
             if case .wallpaper(let id) = focusedBackground, ThemeStore.isRemovable(id) {
                 hints.append(HintItem(.y, L10n.text("Remove"), action: removeFocused))
@@ -130,6 +130,11 @@ struct ThemePickerView: View {
             hints.append(HintItem(.a, verb, action: accept))
             return hints
         }
+    }
+
+    func openPage(_ url: URL) {
+        guard BackgroundSourceID.isHTTPS(url) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private var dots: some View {

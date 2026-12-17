@@ -98,6 +98,63 @@ final class OnlineBackgroundsTests: XCTestCase {
         XCTAssertEqual(detail.title, "Black background")
     }
 
+    func testWallhavenRejectsUntrustedURLs() throws {
+        let payload = Data("""
+        {"data":[
+         {"id":"ok1","url":"https://wallhaven.cc/w/ok1","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/ok/wallhaven-ok1.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/ok/ok1.jpg"}},
+         {"id":"ok2","url":"HTTPS://ALPHA.WALLHAVEN.CC/w/ok2","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/ok/wallhaven-ok2.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/ok/ok2.jpg"}},
+         {"id":"badfile","url":"file:///System/Applications/Calculator.app","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badscheme","url":"arcane-inert-test://marker","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badhttp","url":"http://wallhaven.cc/w/qrppoq","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badhost","url":"https://evil.example/w/qrppoq","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badpath","url":"https://wallhaven.cc/w/badpath","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"http://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"https://th.wallhaven.cc/lg/qr/qrppoq.jpg"}},
+         {"id":"badthumb","url":"https://wallhaven.cc/w/badthumb","purity":"sfw","category":"anime",
+          "dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/qr/wallhaven-qrppoq.png",
+          "thumbs":{"large":"file:///tmp/thumb.jpg"}}
+        ],
+        "meta":{"current_page":1,"last_page":1}}
+        """.utf8)
+        let page = try WallhavenAPI.parseSearch(payload)
+        XCTAssertEqual(page.items.map(\.sourceID), ["ok1", "ok2"])
+    }
+
+    func testTrustedPageURLAllowlists() {
+        XCTAssertTrue(BackgroundSourceID.wallhaven.isTrustedPageURL(URL(string: "https://wallhaven.cc/w/qrppoq")!))
+        XCTAssertTrue(BackgroundSourceID.wallhaven.isTrustedPageURL(URL(string: "HTTPS://W.WALLHAVEN.CC/w/qrppoq")!))
+        XCTAssertFalse(BackgroundSourceID.wallhaven.isTrustedPageURL(URL(string: "https://evilwallhaven.cc/w/qrppoq")!))
+        if let leadingDot = URL(string: "https://.wallhaven.cc/w/qrppoq") {
+            XCTAssertFalse(BackgroundSourceID.wallhaven.isTrustedPageURL(leadingDot))
+        }
+        XCTAssertFalse(BackgroundSourceID.wallhaven.isTrustedPageURL(URL(string: "http://wallhaven.cc/w/qrppoq")!))
+        XCTAssertFalse(BackgroundSourceID.wallhaven.isTrustedPageURL(URL(string: "file:///System/Applications/Calculator.app")!))
+        XCTAssertFalse(BackgroundSourceID.wallhaven.isTrustedPageURL(URL(string: "arcane-inert-test://marker")!))
+
+        XCTAssertTrue(BackgroundSourceID.danbooru.isTrustedPageURL(URL(string: "https://danbooru.donmai.us/posts/1")!))
+        XCTAssertFalse(BackgroundSourceID.danbooru.isTrustedPageURL(URL(string: "https://sub.danbooru.donmai.us/posts/1")!))
+        XCTAssertFalse(BackgroundSourceID.danbooru.isTrustedPageURL(URL(string: "https://wallhaven.cc/w/qrppoq")!))
+
+        XCTAssertTrue(BackgroundSourceID.motionbgs.isTrustedPageURL(URL(string: "https://motionbgs.com/slug")!))
+        XCTAssertTrue(BackgroundSourceID.motionbgs.isTrustedPageURL(URL(string: "https://www.motionbgs.com/slug")!))
+        XCTAssertFalse(BackgroundSourceID.motionbgs.isTrustedPageURL(URL(string: "https://evilmotionbgs.com/slug")!))
+
+        XCTAssertTrue(BackgroundSourceID.steam.isTrustedPageURL(URL(string: "https://store.steampowered.com/points/shop/app/1091500")!))
+        XCTAssertFalse(BackgroundSourceID.steam.isTrustedPageURL(URL(string: "https://steamcommunity.com/app/1091500")!))
+    }
+
     // MARK: - Danbooru
 
     private func tags(_ url: URL?) -> [String] {
@@ -223,6 +280,34 @@ final class OnlineBackgroundsTests: XCTestCase {
                                       pageURL: URL(string: "https://danbooru.donmai.us/posts/1")!, width: 3840, height: 2160)
         try BackgroundCredits.save(["online/danbooru-1": credit], to: file)
         XCTAssertEqual(BackgroundCredits.load(from: file), ["online/danbooru-1": credit])
+    }
+
+    func testCreditsLoadDropsUntrustedPageURLs() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(BackgroundCredits.fileName)
+        let trusted = BackgroundCredit(source: .wallhaven, title: "Safe", author: "alice",
+                                       pageURL: URL(string: "https://wallhaven.cc/w/qrppoq")!, width: 3840, height: 2160)
+        let credits: [String: BackgroundCredit] = [
+            "online/wallhaven-ok": trusted,
+            "online/wallhaven-file": BackgroundCredit(source: .wallhaven, title: "Bad", author: nil,
+                                                      pageURL: URL(string: "file:///System/Applications/Calculator.app")!,
+                                                      width: 3840, height: 2160),
+            "online/wallhaven-scheme": BackgroundCredit(source: .wallhaven, title: "Bad", author: nil,
+                                                        pageURL: URL(string: "arcane-inert-test://marker")!,
+                                                        width: 3840, height: 2160),
+            "online/wallhaven-http": BackgroundCredit(source: .wallhaven, title: "Bad", author: nil,
+                                                      pageURL: URL(string: "http://wallhaven.cc/w/qrppoq")!,
+                                                      width: 3840, height: 2160),
+            "online/wallhaven-evil": BackgroundCredit(source: .wallhaven, title: "Bad", author: nil,
+                                                      pageURL: URL(string: "https://evil.example/w/qrppoq")!,
+                                                      width: 3840, height: 2160),
+            "online/danbooru-mismatch": BackgroundCredit(source: .danbooru, title: "Bad", author: nil,
+                                                         pageURL: URL(string: "https://wallhaven.cc/w/qrppoq")!,
+                                                         width: 3840, height: 2160),
+        ]
+        try BackgroundCredits.save(credits, to: file)
+        XCTAssertEqual(BackgroundCredits.load(from: file), ["online/wallhaven-ok": trusted])
     }
 
     // MARK: - Browsing a source

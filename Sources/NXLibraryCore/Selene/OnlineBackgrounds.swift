@@ -31,6 +31,28 @@ public enum BackgroundSourceID: String, CaseIterable, Codable, Sendable {
         case .steam: return SteamAPI.categories
         }
     }
+
+    /// Only `https` with a non-empty host.
+    public static func isHTTPS(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty else { return false }
+        return true
+    }
+
+    /// Only `https` on this source's own host(s), so remote listings and persisted credits
+    /// cannot make Arcane open local files, custom URL schemes, or untrusted sites.
+    public func isTrustedPageURL(_ url: URL) -> Bool {
+        guard Self.isHTTPS(url), let host = url.host?.lowercased() else { return false }
+        switch self {
+        case .wallhaven: return Self.matchesDomain(host, "wallhaven.cc")
+        case .danbooru: return host == "danbooru.donmai.us"
+        case .motionbgs: return Self.matchesDomain(host, "motionbgs.com")
+        case .steam: return host == "store.steampowered.com"
+        }
+    }
+
+    private static func matchesDomain(_ host: String, _ domain: String) -> Bool {
+        host == domain || (host.hasSuffix(".\(domain)") && !host.hasPrefix("."))
+    }
 }
 
 /// One chip above a source's grid. "search" asks for the player's words.
@@ -179,8 +201,10 @@ public enum WallhavenAPI {
     public static func parseSearch(_ data: Data) throws -> OnlinePage {
         let search = try JSONDecoder().decode(Search.self, from: data)
         let items = search.data.compactMap { item -> OnlineBackground? in
-            guard item.purity == "sfw", let page = URL(string: item.url), let file = URL(string: item.path),
-                  let thumb = URL(string: item.thumbs.large ?? item.path) else { return nil }
+            guard item.purity == "sfw",
+                  let page = URL(string: item.url), BackgroundSourceID.wallhaven.isTrustedPageURL(page),
+                  let file = URL(string: item.path), BackgroundSourceID.isHTTPS(file),
+                  let thumb = URL(string: item.thumbs.large ?? item.path), BackgroundSourceID.isHTTPS(thumb) else { return nil }
             return OnlineBackground(source: .wallhaven, sourceID: item.id, kind: .image,
                                     title: readableTag(item.category ?? "Wallhaven"), author: nil,
                                     width: item.dimension_x, height: item.dimension_y,
@@ -524,8 +548,9 @@ public enum BackgroundCredits {
     public static let fileName = "credits.json"
 
     public static func load(from file: URL) -> [String: BackgroundCredit] {
-        guard let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONDecoder().decode([String: BackgroundCredit].self, from: data)) ?? [:]
+        guard let data = try? Data(contentsOf: file),
+              let decoded = try? JSONDecoder().decode([String: BackgroundCredit].self, from: data) else { return [:] }
+        return decoded.filter { $0.value.source.isTrustedPageURL($0.value.pageURL) }
     }
 
     public static func save(_ credits: [String: BackgroundCredit], to file: URL) throws {
