@@ -3,10 +3,12 @@ import NXLibraryCore
 
 struct SeleneSwitch: View {
     @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.nxAppLocale) private var localization
     @Binding var isOn: Bool
+    var label: String? = nil
 
     var body: some View {
-        Button {
+        let control = Button {
             isOn.toggle()
             SoundEffectService.shared.play(.key)
         } label: {
@@ -22,7 +24,13 @@ struct SeleneSwitch: View {
         }
         .buttonStyle(.plain)
         .animation(SeleneTheme.quick, value: isOn)
-        .accessibilityValue(isOn ? L10n.text("On") : L10n.text("Off"))
+        .accessibilityValue(isOn ? L10n.text("On", context: localization) : L10n.text("Off", context: localization))
         .accessibilityAddTraits(.isButton)
+
+        if let label, !label.isEmpty {
+            control.accessibilityLabel(label)
+        } else {
+            control
+        }
     }
 }
