@@ -195,4 +195,22 @@ final class ArtworkStoreTests: XCTestCase {
         XCTAssertEqual(first, second)
         XCTAssertEqual(client.calls, 1)
     }
+
+    func testStoreDownsamplesAndValidatesImageData() async {
+        let store = ArtworkStore(cacheDirectory: tempDir(), client: FakeClient())
+        let invalid = Data("<html>not an image</html>".utf8)
+        XCTAssertFalse(ArtworkStore.isValidImageData(invalid))
+        XCTAssertFalse(ArtworkStore.isValidImageData(Data()))
+        let rejected = await store.store(invalid, titleID: "0100", kind: .boxart)
+        XCTAssertNil(rejected)
+        XCTAssertNil(store.cachedURL(titleID: "0100", kind: .boxart))
+
+        let valid = imageData(width: 2400, height: 1800)
+        XCTAssertTrue(ArtworkStore.isValidImageData(valid))
+        let saved = await store.store(valid, titleID: "0100", kind: .boxart)
+        XCTAssertNotNil(saved)
+        XCTAssertEqual(saved, store.cachedURL(titleID: "0100", kind: .boxart))
+        let image = NSImage(contentsOf: saved!)!
+        XCTAssertLessThanOrEqual(max(image.size.width, image.size.height), 1400)
+    }
 }
