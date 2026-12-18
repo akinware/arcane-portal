@@ -32,6 +32,19 @@ jobs:
           xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           "$xcode/Contents/Developer/usr/bin/xcodebuild" -version
+      - name: Lint Python scripts
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          version: "0.17.8"
+          args: check
+          src: scripts/ Tests/
+      - name: Lint shell scripts
+        run: |
+          bash -n scripts/*.sh
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            brew install shellcheck
+          fi
+          shellcheck scripts/*.sh
       - name: Publication inputs
         run: |
           python3 scripts/check_publication.py
@@ -40,6 +53,11 @@ jobs:
         run: python3 -m unittest discover -s Tests/PublicationChecks
       - name: Swift tests
         run: swift test --build-system swiftbuild
+      - name: Offscreen metadata text layout check
+        run: |
+          xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+            scripts/check_metadata_text_layout.swift -o /tmp/nxlibrary-text-layout
+          /tmp/nxlibrary-text-layout
       - name: Application regressions without UI
         run: |
           for check in Tests/CatalogAppChecks/run_*.py; do

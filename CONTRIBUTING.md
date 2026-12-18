@@ -40,13 +40,19 @@ Open one pull request in each repository and link them.
    and [conventions](docs/working-on-it/conventions.md) first: new code follows an existing recipe there.
 3. Update the documents the change touches in the same pull request (`docs/working-on-it/file-map.md`, the area's
    document, `CHANGELOG.md` under **Unreleased**).
-4. Run the checks:
+4. Run the checks (or install the local git hooks with `pre-commit install` and run `pre-commit run --all-files`):
 
    ~~~sh
+   ruff check scripts/ Tests/
+   bash -n scripts/*.sh
+   shellcheck scripts/*.sh
    python3 scripts/check_publication.py
    python3 scripts/check_localizations.py
    python3 -m unittest discover -s Tests/PublicationChecks
    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --build-system swiftbuild
+   xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+     scripts/check_metadata_text_layout.swift -o /tmp/nxlibrary-text-layout
+   /tmp/nxlibrary-text-layout
    bash scripts/build_app.sh
    codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
    ~~~

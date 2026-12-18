@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Validate translated copy and the localization resources shipped in a built app."""
 import argparse
-from collections import Counter
 import json
-from pathlib import Path
 import plistlib
 import re
+from collections import Counter
+from pathlib import Path
 from xml.parsers.expat import ExpatError
 
 LANGUAGES = ('en', 'it', 'fr', 'de', 'es', 'pt-BR', 'zh-Hans')

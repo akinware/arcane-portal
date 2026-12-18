@@ -5,12 +5,12 @@ Compiles the actual store/loader and focus/menu methods. Replaces only their
 surrounding UI state and external services; Core readers use generated files.
 Run after swift test, like run_notices.py.
 """
-from pathlib import Path
 import os
+import re
 import struct
 import subprocess
 import tempfile
-import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN

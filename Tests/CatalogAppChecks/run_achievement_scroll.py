@@ -5,13 +5,14 @@ No windows, screenshots or UI automation. Graphics and external data use small
 stand-ins; the list, selection model, scroll model and geometry group are real.
 Run after swift test on macOS.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
+
 source = (ROOT / 'Sources/NXLibrary/Views/Spotlight/AchievementsScreen.swift').read_text()
 start = source.index('private struct AchievementsList: View')
 end = source.index('\n/// The trophies,', start)

@@ -1,0 +1,14 @@
+# Strict Python linting for automation scripts and test helpers in scripts/ and Tests/.
+target-version = "py39"
+
+[lint]
+select = [
+    "E9",      # Syntax and IO errors
+    "F",       # Pyflakes
+    "W",       # pycodestyle warnings
+    "B",       # flake8-bugbear
+    "UP",      # pyupgrade
+    "I",       # isort (import order, including I001)
+    "EXE",     # flake8-executable (shebangs & executable bits, including EXE001)
+    "PLW1510", # subprocess.run without explicit check=
+]
