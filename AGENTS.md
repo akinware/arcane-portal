@@ -74,7 +74,20 @@ Name a branch after its topic (for example `storage-move` or `0.3.0`). Never nam
 The user performs interactive app and game checks. Never use computer-use tools or other UI automation. Agents run automated tests and build/install the app, then report any manual checks that remain.
 
 ```bash
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+python3 scripts/check_publication.py
+python3 scripts/check_localizations.py
+python3 -m unittest discover -s Tests/PublicationChecks
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --build-system swiftbuild
+failed=()
+for check in Tests/CatalogAppChecks/run_*.py; do
+  python3 "$check" || failed+=("$check")
+done
+(( ${#failed[@]} == 0 )) || { printf 'Failed: %s\n' "${failed[@]}"; false; }
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swiftc \
+  Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+  scripts/check_metadata_text_layout.swift \
+  -o /tmp/nxlibrary-text-layout
+/tmp/nxlibrary-text-layout
 bash scripts/build_app.sh
 codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
 ```
