@@ -90,42 +90,43 @@ struct SetupCheckView: View {
 
     private func card(_ item: SetupItem, index: Int) -> some View {
         let focused = focus == .card(index)
-        return VStack(spacing: 0) {
-            MaterialIconView(Self.icon(item.id), size: 26)
-                .foregroundColor(SeleneTheme.glyph)
-                .frame(height: canvas.u(30))
-            Text(L10n.text(item.title))
-                .seleneFont(18, .semibold)
-                .foregroundColor(SeleneTheme.ink)
-                .lineLimit(1)
-                .padding(.top, canvas.u(8))
-            StatusChip(item: item, popping: popping.contains(item.id))
-                .padding(.top, canvas.u(10))
-            if item.state == .working {
-                SetupProgressBar(progress: item.progress)
-                    .frame(width: canvas.u(176), height: canvas.u(5))
-                    .padding(.top, canvas.u(12))
-                    .transition(.opacity)
+        return SeleneActionButton(action: { move(to: .card(index)); activate() }) {
+            VStack(spacing: 0) {
+                MaterialIconView(Self.icon(item.id), size: 26)
+                    .foregroundColor(SeleneTheme.glyph)
+                    .frame(height: canvas.u(30))
+                Text(L10n.text(item.title))
+                    .seleneFont(18, .semibold)
+                    .foregroundColor(SeleneTheme.ink)
+                    .lineLimit(1)
+                    .padding(.top, canvas.u(8))
+                StatusChip(item: item, popping: popping.contains(item.id))
+                    .padding(.top, canvas.u(10))
+                if item.state == .working {
+                    SetupProgressBar(progress: item.progress)
+                        .frame(width: canvas.u(176), height: canvas.u(5))
+                        .padding(.top, canvas.u(12))
+                        .transition(.opacity)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .padding(.top, canvas.u(20))
+            .padding(.horizontal, canvas.u(16))
+            .frame(width: canvas.u(Self.cardSize.width), height: canvas.u(Self.cardSize.height))
+            .background(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
+                .fill(SeleneTheme.glassCard))
+            .overlay(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
+                .strokeBorder(focused ? SeleneTheme.focus : SeleneTheme.ink15,
+                              lineWidth: canvas.u(focused ? 3 : 1)))
+            .shadow(color: focused ? SeleneTheme.focusGlow : .clear, radius: canvas.u(18))
+            .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
+            .animation(reduceMotion ? nil : SeleneTheme.focusIn, value: focused)
         }
-        .padding(.top, canvas.u(20))
-        .padding(.horizontal, canvas.u(16))
-        .frame(width: canvas.u(Self.cardSize.width), height: canvas.u(Self.cardSize.height))
-        .background(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
-            .fill(SeleneTheme.glassCard))
-        .overlay(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
-            .strokeBorder(focused ? SeleneTheme.focus : SeleneTheme.ink15,
-                          lineWidth: canvas.u(focused ? 3 : 1)))
-        .shadow(color: focused ? SeleneTheme.focusGlow : .clear, radius: canvas.u(18))
-        .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-        .animation(reduceMotion ? nil : SeleneTheme.focusIn, value: focused)
         .opacity(risen ? 1 : 0)
         .offset(y: risen || reduceMotion ? 0 : canvas.u(24))
         .animation(reduceMotion ? nil : SeleneTheme.standard.delay(0.14 + Double(index) * 0.045), value: risen)
-        .contentShape(Rectangle())
         .onHover { if $0 { move(to: .card(index)) } }
-        .onTapGesture { move(to: .card(index)); activate() }
+        .accessibilityAddTraits(focused ? .isSelected : [])
     }
 
     static func icon(_ id: SetupItemID) -> MaterialIcon {

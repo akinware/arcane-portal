@@ -63,7 +63,7 @@ struct AddGameView: View {
             VStack(spacing: 0) {
                 column(rows, focused: focused)
                 if showsHints {
-                    SeleneHintsBar(left: [HintItem(.b, backLabel)], right: [HintItem(.a, aLabel(focused))],
+                    SeleneHintsBar(left: [HintItem(.b, backLabel, action: handleBack)], right: [HintItem(.a, aLabel(focused))],
                                    bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
                         .opacity(confirmDiscard ? 0 : 1)
                 }
@@ -133,11 +133,8 @@ struct AddGameView: View {
                                 .padding(.bottom, canvas.u(12))
                         }
                         ForEach(rows) { row in
-                            AddGameRowView(row: row, focused: row.id == focused?.id && !confirmDiscard,
-                                           editing: $editing)
+                            addGameRow(row, focused: row.id == focused?.id && !confirmDiscard)
                                 .id(row.id)
-                                .contentShape(Rectangle())
-                                .onTapGesture { click(row) }
                         }
                     }
                     // The clip would shave the first row's focus border.
@@ -277,6 +274,46 @@ struct AddGameView: View {
             action()
         case .heading, .note:
             break
+        }
+    }
+
+    @ViewBuilder
+    private func addGameRow(_ row: AddGameRow, focused: Bool) -> some View {
+        switch row.kind {
+        case .field:
+            AddGameRowView(row: row, focused: focused, editing: $editing)
+        case .heading, .note:
+            AddGameRowView(row: row, focused: false, editing: $editing)
+        case .warning(let action) where action == nil:
+            AddGameRowView(row: row, focused: false, editing: $editing)
+        default:
+            SeleneActionButton(
+                accessibilityLabel: rowAccessibilityLabel(row),
+                accessibilityValue: rowAccessibilityValue(row),
+                disabled: !row.enabled || confirmDiscard,
+                action: { click(row) }
+            ) {
+                AddGameRowView(row: row, focused: focused, editing: $editing)
+            }
+            .accessibilityAddTraits(row.checked ? .isSelected : [])
+        }
+    }
+
+    private func rowAccessibilityLabel(_ row: AddGameRow) -> String {
+        [row.title, row.about].compactMap { value in
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }.joined(separator: ". ")
+    }
+
+    private func rowAccessibilityValue(_ row: AddGameRow) -> String? {
+        switch row.kind {
+        case .toggle(let isOn):
+            return isOn.wrappedValue ? L10n.text("On") : L10n.text("Off")
+        case .choice(let values, let index, _):
+            return values.indices.contains(index) ? values[index] : nil
+        default:
+            return nil
         }
     }
 
