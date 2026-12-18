@@ -1017,12 +1017,8 @@ struct WindowsGamesConsoleView: View {
     @ViewBuilder
     private func posterThumb(appID: Int?) -> some View {
         if let appID, let url = GamePortConsoleModel.steamPosterURL(appID: appID) {
-            AsyncImage(url: url) { phase in
-                if let img = phase.image {
-                    img.resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Color.white.opacity(0.08)
-                }
+            BoundedRemoteImage(url: url, maxPixelSize: 256, client: .steamCDN) {
+                Color.white.opacity(0.08)
             }
             .frame(width: 34, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1134,12 +1130,8 @@ struct WindowsGamesConsoleView: View {
     private func heroBanner(recipe: Recipe, profile: Profile?) -> some View {
         ZStack(alignment: .bottomLeading) {
             if let appID = recipe.steamAppID, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
-                AsyncImage(url: url) { phase in
-                    if let img = phase.image {
-                        img.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        Color.white.opacity(0.06)
-                    }
+                BoundedRemoteImage(url: url, maxPixelSize: 1600, client: .steamCDN) {
+                    Color.white.opacity(0.06)
                 }
                 .frame(height: 190)
                 .clipped()
@@ -1582,10 +1574,9 @@ struct WindowsGamesConsoleView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
                             ForEach(Array(games.enumerated()), id: \.element.id) { idx, game in
                                 VStack(alignment: .leading, spacing: 8) {
-                                    if let url = game.artworkURL {
-                                        AsyncImage(url: url) { phase in
-                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                            else { Color.white.opacity(0.08) }
+                                    if let url = game.artworkURL, RemoteMediaURL.isPublicHTTPS(url) {
+                                        BoundedRemoteImage(url: url, maxPixelSize: 600) {
+                                            Color.white.opacity(0.08)
                                         }
                                         .frame(height: 120).clipped()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1664,9 +1655,8 @@ struct WindowsGamesConsoleView: View {
                             ForEach(Array(gp.crossOverGames.enumerated()), id: \.element.id) { idx, item in
                                 VStack(alignment: .leading, spacing: 8) {
                                     if case .steam(let appID) = item.kind, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
-                                        AsyncImage(url: url) { phase in
-                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                            else { Color.orange.opacity(0.12) }
+                                        BoundedRemoteImage(url: url, maxPixelSize: 600, client: .steamCDN) {
+                                            Color.orange.opacity(0.12)
                                         }
                                         .frame(height: 100).clipped()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
