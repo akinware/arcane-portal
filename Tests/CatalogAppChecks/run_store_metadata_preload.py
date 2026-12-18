@@ -399,18 +399,22 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         // Immediately switch app language to Italian and call refreshLocalizedMetadata() while preload is in flight
         try? await Task.sleep(nanoseconds: 10_000_000)
         // Write Italian cache right before language refresh so refresh loads Italian while old preload was scanning for English/German
+        let italianShot = URL(string: "https://api.nlib.cc/nx/fixture-shot.png")!
         for i in 0..<25 {
             let tid = String(format: "0100%012X", 5000 + i)
             let itMeta = makeMetadata(
                 titleId: tid, name: "Race \(i)", description: "Italiano \(i)",
-                localeKey: "it_IT", descriptionLanguage: "it"
+                localeKey: "it_IT", descriptionLanguage: "it",
+                screenshots: [italianShot]
             )
             try JSONEncoder().encode(itMeta).write(to: raceLocalized.appendingPathComponent("it_IT/\(tid).json"))
         }
         slowFM.delayMicroseconds = 0
         L10n.setContext(AppLocale(language: .italian, region: "IT"))
+        var raceStoreMetadataWrites = 0
         var raceWillChangeCount = 0
-        let raceSub = raceModel.objectWillChange.sink { _ in raceWillChangeCount += 1 }
+        let raceStoreSub = raceModel.$storeMetadata.dropFirst().sink { _ in raceStoreMetadataWrites += 1 }
+        let raceWillChangeSub = raceModel.objectWillChange.sink { _ in raceWillChangeCount += 1 }
         raceModel.refreshLocalizedMetadata()
         let raceSettled = await waitUntil(timeoutSeconds: 3.0) {
             raceModel.storeMetadata.count == 25
@@ -419,8 +423,9 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         try? await Task.sleep(nanoseconds: 200_000_000)
         let allItalian = raceGames.allSatisfy { raceModel.storeMetadata[$0.id]?.descriptionLanguage == "it" }
         require(raceSettled && allItalian, "language change during in-flight preload discards stale results and keeps Italian metadata")
-        require(raceWillChangeCount <= 3, "refreshLocalizedMetadata() batches storeMetadata updates (objectWillChange count = \(raceWillChangeCount))")
-        _ = raceSub
+        require(raceStoreMetadataWrites == 1, "refreshLocalizedMetadata() batches storeMetadata updates into a single assignment (writes = \(raceStoreMetadataWrites))")
+        require(raceWillChangeCount == 1, "refreshLocalizedMetadata() emits a single objectWillChange for the batch when caches are fresh (objectWillChange count = \(raceWillChangeCount))")
+        _ = (raceStoreSub, raceWillChangeSub)
 
         print(String(
             format: "BENCHMARK: 200-game fixture (100 cached + 100 uncached, 3 localized folders) | baseline sync main-thread = %.2f ms (objectWillChange = %d, localized enums = %d) | post-fix dispatch main-thread = %.3f ms (objectWillChange = %d, first-pass enums = %d, second-pass enums = 0)",

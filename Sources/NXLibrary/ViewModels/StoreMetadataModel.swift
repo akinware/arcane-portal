@@ -78,8 +78,8 @@ final class StoreMetadataModel: ObservableObject {
         cancelMetadataPreload()
         missedMetadataPreloadIDs.removeAll()
         localizedMetadataRefresh?.cancel()
-        storeMetadataErrors.removeAll()
-        storeMetadataLoading.removeAll()
+        if !storeMetadataErrors.isEmpty { storeMetadataErrors.removeAll() }
+        if !storeMetadataLoading.isEmpty { storeMetadataLoading.removeAll() }
         let games = app.libraryGames
         let locale = L10n.context
         let service = storeMetadataService
