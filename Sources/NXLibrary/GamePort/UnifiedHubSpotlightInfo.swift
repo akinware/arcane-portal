@@ -315,6 +315,8 @@ struct UnifiedHubTileArtwork: View {
     private var wantsIcon = false
     @State private var icon: NSImage?
     @State private var iconFor = ""
+    @State private var localTile: NSImage?
+    @State private var localTileFor = ""
     /// A pick redraws the tile.
     @ObservedObject private var picks = SteamPersonalizations.shared.artwork
 
@@ -328,7 +330,15 @@ struct UnifiedHubTileArtwork: View {
 
     private var side: CGFloat { min(width, height) }
 
+    private var isSquareTile: Bool { wantsIcon || width == height }
+    private var tileSizeClass: String { isSquareTile ? "square" : "cover" }
+    private var tileDecodeMaxPixelSize: Int { isSquareTile ? 512 : 900 }
+
     private var iconKey: String { "hubicon|\(game.artworkKey)|\(picks.revision)" }
+
+    private func localTileKey(for url: URL) -> String {
+        "hubtile|\(game.artworkKey)|\(tileSizeClass)|\(url.path)|\(picks.revision)"
+    }
 
     private var shownIcon: NSImage? {
         guard wantsIcon else { return nil }
@@ -336,19 +346,34 @@ struct UnifiedHubTileArtwork: View {
         return TileArtMemo.shared.object(forKey: iconKey as NSString)
     }
 
+    private func shownLocalTile(for url: URL) -> NSImage? {
+        let key = localTileKey(for: url)
+        if localTileFor == key, let localTile { return localTile }
+        return TileArtMemo.shared.object(forKey: key as NSString)
+    }
+
     var body: some View {
+        let tileURL = game.preferredTileURL
+        let localTileURL = (tileURL?.isFileURL == true) ? tileURL : nil
+        let localKey = localTileURL.map(localTileKey(for:)) ?? ""
+        let iconImage = shownIcon
+        let localTaskKey = (iconImage == nil && localTileURL != nil) ? localKey : ""
         ZStack(alignment: .bottomLeading) {
-            if let icon = shownIcon {
+            if let icon = iconImage {
                 Image(nsImage: icon)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: width, height: height)
-            } else if let url = game.preferredTileURL, url.isFileURL, let img = NSImage(contentsOf: url) {
-                Image(nsImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: width, height: height)
-            } else if let url = game.preferredTileURL, !url.isFileURL {
+            } else if let url = localTileURL {
+                if let img = shownLocalTile(for: url) {
+                    Image(nsImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: width, height: height)
+                } else {
+                    placeholderFace
+                }
+            } else if let url = tileURL, !url.isFileURL {
                 AsyncImage(url: url) { phase in
                     if let img = phase.image {
                         img.resizable().aspectRatio(contentMode: .fill)
@@ -393,7 +418,32 @@ struct UnifiedHubTileArtwork: View {
         .frame(width: width, height: height)
         .clipped()
         .task(id: wantsIcon ? iconKey : "") { await loadIcon() }
+        .task(id: localTaskKey) { await loadLocalTile(for: localTileURL, key: localKey) }
         .id(picks.revision)
+    }
+
+    private func loadLocalTile(for url: URL?, key: String) async {
+        guard let url, !key.isEmpty else {
+            localTile = nil
+            localTileFor = ""
+            return
+        }
+        if let cached = TileArtMemo.shared.object(forKey: key as NSString) {
+            localTile = cached
+            localTileFor = key
+            return
+        }
+        let decoded = await GameArtLoader.decode(at: url, maxPixelSize: tileDecodeMaxPixelSize)
+        guard !Task.isCancelled else { return }
+        if let decoded {
+            TileArtMemo.store(decoded, for: key as NSString)
+            localTile = decoded
+            localTileFor = key
+        } else {
+            TileArtMemo.shared.removeObject(forKey: key as NSString)
+            localTile = nil
+            localTileFor = key
+        }
     }
 
     private func loadIcon() async {
