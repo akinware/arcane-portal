@@ -199,11 +199,8 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
-            if showsSteamDownloadOverlay {
-                SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction)
-                    .transition(.opacity)
-                    .zIndex(3)
-            }
+            SpotlightSteamDownloadOverlay()
+                .zIndex(3)
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)
         .onReceive(NotificationCenter.default.publisher(for: .nxHubChangeArtwork)) { note in

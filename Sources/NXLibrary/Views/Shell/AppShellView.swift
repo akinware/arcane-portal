@@ -21,7 +21,6 @@ struct AppShellView: View {
     @StateObject var nativeMenus = NativeMenuCommands.shared
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject var localization = AppLocalization.shared
-    @ObservedObject var gamePort = GamePortConsoleModel.shared
     @State var gestureKeyMonitor: Any?
     /// Rescans the Steam source when Steam rewrites a manifest (a download finishing, a game installed or removed).
     @State var steamWatcher = SteamManifestWatcher()
@@ -98,9 +97,9 @@ struct AppShellView: View {
             && viewModel.gameToClose == nil && viewModel.gameToRemove == nil
             && !showsInstallFailure && !showsUpdateOffer
     }
-    var showsSteamDownloadOverlay: Bool {
-        gamePort.steamDownloadPresented && gamePort.steamDownload?.origin == .spotlight
-    }
+    /// Read when input arrives, not observed: observing GamePort here would redraw the whole shell on every
+    /// progress line. `SpotlightSteamDownloadOverlay` observes it and draws the overlay.
+    var showsSteamDownloadOverlay: Bool { SpotlightSteamDownloadOverlay.isShowing(GamePortConsoleModel.shared) }
 
     var reduceMotion: Bool {
         settings.settings.reduceMotion || accessibilityReduceMotion
