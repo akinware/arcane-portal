@@ -374,7 +374,7 @@ struct SettingsEngineSection: View {
                                     if !commit.date.isEmpty {
                                         Text("·")
                                             .seleneFont(13)
-                                            .foregroundColor(SeleneTheme.ink60.opacity(0.5))
+                                            .foregroundColor(SeleneTheme.ink60)
                                         Text(formattedCommitDate(commit.date))
                                             .seleneFont(13)
                                             .foregroundColor(SeleneTheme.ink60)

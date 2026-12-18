@@ -70,3 +70,66 @@ public enum SelenePaletteCatalog {
             ?? .fallback
     }
 }
+
+/// WCAG 2.2 sRGB relative luminance, alpha compositing, and contrast ratio helpers for 0xRRGGBB colors.
+public enum SeleneContrast {
+    public struct RGB: Equatable {
+        public var r: Double
+        public var g: Double
+        public var b: Double
+
+        public init(r: Double, g: Double, b: Double) {
+            self.r = r
+            self.g = g
+            self.b = b
+        }
+
+        public init(hex: UInt32) {
+            self.r = Double((hex >> 16) & 0xFF) / 255.0
+            self.g = Double((hex >> 8) & 0xFF) / 255.0
+            self.b = Double(hex & 0xFF) / 255.0
+        }
+    }
+
+    /// Alpha-composites `foreground` at `alpha` over opaque `background` in sRGB space.
+    public static func composite(_ foreground: RGB, alpha: Double, over background: RGB) -> RGB {
+        let a = min(max(alpha, 0), 1)
+        return RGB(
+            r: foreground.r * a + background.r * (1 - a),
+            g: foreground.g * a + background.g * (1 - a),
+            b: foreground.b * a + background.b * (1 - a)
+        )
+    }
+
+    /// WCAG 2.2 relative luminance for an sRGB color (0...1).
+    public static func relativeLuminance(of color: RGB) -> Double {
+        func linearize(_ channel: Double) -> Double {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linearize(color.r) + 0.7152 * linearize(color.g) + 0.0722 * linearize(color.b)
+    }
+
+    /// WCAG 2.2 relative luminance for a 0xRRGGBB hex color.
+    public static func relativeLuminance(of hex: UInt32) -> Double {
+        relativeLuminance(of: RGB(hex: hex))
+    }
+
+    /// WCAG 2.2 contrast ratio between two opaque sRGB colors (1...21).
+    public static func contrastRatio(_ first: RGB, _ second: RGB) -> Double {
+        let l1 = relativeLuminance(of: first)
+        let l2 = relativeLuminance(of: second)
+        let lighter = max(l1, l2)
+        let darker = min(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    /// WCAG 2.2 contrast ratio between two opaque 0xRRGGBB hex colors.
+    public static func contrastRatio(_ first: UInt32, _ second: UInt32) -> Double {
+        contrastRatio(RGB(hex: first), RGB(hex: second))
+    }
+
+    /// WCAG 2.2 contrast ratio of `foreground` at `alpha` composited over `background`.
+    public static func contrastRatio(foreground: RGB, alpha: Double = 1.0, over background: RGB) -> Double {
+        contrastRatio(composite(foreground, alpha: alpha, over: background), background)
+    }
+}

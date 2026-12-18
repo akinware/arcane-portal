@@ -71,4 +71,121 @@ final class SelenePaletteTests: XCTestCase {
         XCTAssertEqual(settings.colorThemeID, "selene")
         XCTAssertEqual(SelenePaletteCatalog.resolve(settings.colorThemeID, in: []).surface, .classic)
     }
+
+    func testContrastMathSanity() {
+        XCTAssertEqual(SeleneContrast.relativeLuminance(of: 0x000000), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(SeleneContrast.relativeLuminance(of: 0xFFFFFF), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(SeleneContrast.contrastRatio(0xFFFFFF, 0x000000), 21.0, accuracy: 0.01)
+        XCTAssertEqual(SeleneContrast.contrastRatio(0x7F7F7F, 0x7F7F7F), 1.0, accuracy: 0.0001)
+        let half = SeleneContrast.composite(SeleneContrast.RGB(hex: 0xFFFFFF), alpha: 0.5, over: SeleneContrast.RGB(hex: 0x000000))
+        XCTAssertEqual(half.r, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(half.g, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(half.b, 0.5, accuracy: 0.0001)
+    }
+
+    func testAll25PalettesMeetWCAG22Contrast() throws {
+        let all = try SelenePaletteCatalog.load(from: paletteURL)
+        XCTAssertEqual(all.count, 25)
+
+        let textMinimum = 4.5
+        let uiMinimum = 3.0
+
+        for palette in all {
+            let scrim = SeleneContrast.RGB(hex: palette.scrim)
+            let glassRaw = SeleneContrast.RGB(hex: palette.glass)
+            let ink = SeleneContrast.RGB(hex: palette.ink)
+            let focus = SeleneContrast.RGB(hex: palette.focus)
+            let onFocus = SeleneContrast.RGB(hex: palette.onFocus)
+            let glyph = SeleneContrast.RGB(hex: palette.glyph)
+            let success = SeleneContrast.RGB(hex: palette.success)
+
+            XCTAssertFalse(palette.base.stops.isEmpty, "\(palette.id): base gradient must have stops")
+
+            let onFocusRatio = SeleneContrast.contrastRatio(onFocus, focus)
+            XCTAssertGreaterThanOrEqual(
+                onFocusRatio, textMinimum,
+                "\(palette.id): onFocus on focus contrast \(String(format: "%.2f", onFocusRatio)):1 < 4.5:1"
+            )
+
+            for (index, stop) in palette.base.stops.enumerated() {
+                // SeleneBackdrop composites baseGradient at 0.6 opacity over scrim.
+                let backdrop = SeleneContrast.composite(SeleneContrast.RGB(hex: stop.color), alpha: 0.6, over: scrim)
+                let glass = SeleneContrast.composite(glassRaw, alpha: 0.75, over: backdrop)
+                let glassLight = SeleneContrast.composite(glassRaw, alpha: 0.45, over: backdrop)
+                let segmentedUnselectedBg = SeleneContrast.composite(ink, alpha: 0.055, over: glass)
+
+                let inkOnBackdrop = SeleneContrast.contrastRatio(foreground: ink, over: backdrop)
+                XCTAssertGreaterThanOrEqual(
+                    inkOnBackdrop, textMinimum,
+                    "\(palette.id) stop \(index): ink on backdrop \(String(format: "%.2f", inkOnBackdrop)):1 < 4.5:1"
+                )
+
+                let inkOnGlass = SeleneContrast.contrastRatio(foreground: ink, over: glass)
+                XCTAssertGreaterThanOrEqual(
+                    inkOnGlass, textMinimum,
+                    "\(palette.id) stop \(index): ink on glass \(String(format: "%.2f", inkOnGlass)):1 < 4.5:1"
+                )
+
+                let ink60OnBackdrop = SeleneContrast.contrastRatio(foreground: ink, alpha: 0.60, over: backdrop)
+                XCTAssertGreaterThanOrEqual(
+                    ink60OnBackdrop, textMinimum,
+                    "\(palette.id) stop \(index): ink60 on backdrop \(String(format: "%.2f", ink60OnBackdrop)):1 < 4.5:1"
+                )
+
+                let ink60OnGlass = SeleneContrast.contrastRatio(foreground: ink, alpha: 0.60, over: glass)
+                XCTAssertGreaterThanOrEqual(
+                    ink60OnGlass, textMinimum,
+                    "\(palette.id) stop \(index): ink60 on glass \(String(format: "%.2f", ink60OnGlass)):1 < 4.5:1"
+                )
+
+                let ink60OnGlassLight = SeleneContrast.contrastRatio(foreground: ink, alpha: 0.60, over: glassLight)
+                XCTAssertGreaterThanOrEqual(
+                    ink60OnGlassLight, textMinimum,
+                    "\(palette.id) stop \(index): ink60 on glassLight \(String(format: "%.2f", ink60OnGlassLight)):1 < 4.5:1"
+                )
+
+                let ink75OnSegmented = SeleneContrast.contrastRatio(foreground: ink, alpha: 0.75, over: segmentedUnselectedBg)
+                XCTAssertGreaterThanOrEqual(
+                    ink75OnSegmented, textMinimum,
+                    "\(palette.id) stop \(index): ink75 on SeleneSegmented \(String(format: "%.2f", ink75OnSegmented)):1 < 4.5:1"
+                )
+
+                let focusOnBackdrop = SeleneContrast.contrastRatio(foreground: focus, over: backdrop)
+                XCTAssertGreaterThanOrEqual(
+                    focusOnBackdrop, uiMinimum,
+                    "\(palette.id) stop \(index): focus on backdrop \(String(format: "%.2f", focusOnBackdrop)):1 < 3.0:1"
+                )
+
+                let focusOnGlass = SeleneContrast.contrastRatio(foreground: focus, over: glass)
+                XCTAssertGreaterThanOrEqual(
+                    focusOnGlass, uiMinimum,
+                    "\(palette.id) stop \(index): focus on glass \(String(format: "%.2f", focusOnGlass)):1 < 3.0:1"
+                )
+
+                let glyphOnBackdrop = SeleneContrast.contrastRatio(foreground: glyph, over: backdrop)
+                XCTAssertGreaterThanOrEqual(
+                    glyphOnBackdrop, uiMinimum,
+                    "\(palette.id) stop \(index): glyph on backdrop \(String(format: "%.2f", glyphOnBackdrop)):1 < 3.0:1"
+                )
+
+                let glyphOnGlass = SeleneContrast.contrastRatio(foreground: glyph, over: glass)
+                XCTAssertGreaterThanOrEqual(
+                    glyphOnGlass, uiMinimum,
+                    "\(palette.id) stop \(index): glyph on glass \(String(format: "%.2f", glyphOnGlass)):1 < 3.0:1"
+                )
+
+                let successOnBackdrop = SeleneContrast.contrastRatio(foreground: success, over: backdrop)
+                XCTAssertGreaterThanOrEqual(
+                    successOnBackdrop, uiMinimum,
+                    "\(palette.id) stop \(index): success on backdrop \(String(format: "%.2f", successOnBackdrop)):1 < 3.0:1"
+                )
+
+                let successOnGlass = SeleneContrast.contrastRatio(foreground: success, over: glass)
+                XCTAssertGreaterThanOrEqual(
+                    successOnGlass, uiMinimum,
+                    "\(palette.id) stop \(index): success on glass \(String(format: "%.2f", successOnGlass)):1 < 3.0:1"
+                )
+            }
+        }
+    }
 }

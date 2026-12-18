@@ -3,22 +3,22 @@
     "id": "catppuccin-latte",
     "name": "Catppuccin Latte",
     "mode": "light",
-    "focus": 1992437,
-    "onFocus": 15725045,
-    "ink": 15725045,
-    "scrim": 2105644,
-    "glass": 2763578,
-    "glyph": 1992437,
-    "success": 4235307,
+    "focus": 1924832,
+    "onFocus": 16777215,
+    "ink": 987418,
+    "scrim": 15133426,
+    "glass": 16185595,
+    "glyph": 1924832,
+    "success": 2521625,
     "base": {
       "kind": "radial",
       "stops": [
         {
-          "color": 14475496,
+          "color": 15922424,
           "location": 0.0
         },
         {
-          "color": 14145756,
+          "color": 15527925,
           "location": 1.0
         }
       ]
@@ -80,7 +80,7 @@
     "mode": "dark",
     "focus": 8371123,
     "onFocus": 2962747,
-    "ink": 13878954,
+    "ink": 15524554,
     "scrim": 1580320,
     "glass": 2172716,
     "glyph": 8371123,
@@ -89,7 +89,7 @@
       "kind": "radial",
       "stops": [
         {
-          "color": 3424068,
+          "color": 2765623,
           "location": 0.0
         },
         {
@@ -105,20 +105,20 @@
     "mode": "light",
     "focus": 2121382,
     "onFocus": 16776432,
-    "ink": 16776432,
-    "scrim": 460294,
-    "glass": 591880,
+    "ink": 1052431,
+    "scrim": 15131865,
+    "glass": 16776432,
     "glyph": 2121382,
-    "success": 8886841,
+    "success": 5533721,
     "base": {
       "kind": "radial",
       "stops": [
         {
-          "color": 15131865,
+          "color": 16776432,
           "location": 0.0
         },
         {
-          "color": 15065816,
+          "color": 15921381,
           "location": 1.0
         }
       ]
@@ -130,7 +130,7 @@
     "mode": "dark",
     "focus": 8236707,
     "onFocus": 2631720,
-    "ink": 13942424,
+    "ink": 15720642,
     "scrim": 1447446,
     "glass": 1973790,
     "glyph": 8236707,
@@ -139,7 +139,7 @@
       "kind": "radial",
       "stops": [
         {
-          "color": 3946550,
+          "color": 3091498,
           "location": 0.0
         },
         {
@@ -253,22 +253,22 @@
     "id": "lupine",
     "name": "Lupine",
     "mode": "light",
-    "focus": 3302635,
+    "focus": 2643158,
     "onFocus": 16448250,
-    "ink": 16448250,
-    "scrim": 921102,
-    "glass": 1184274,
-    "glyph": 3302635,
+    "ink": 1118490,
+    "scrim": 14869228,
+    "glass": 16448255,
+    "glyph": 2643158,
     "success": 4861904,
     "base": {
       "kind": "radial",
       "stops": [
         {
-          "color": 16119285,
+          "color": 16250876,
           "location": 0.0
         },
         {
-          "color": 14606046,
+          "color": 15527156,
           "location": 1.0
         }
       ]
@@ -280,7 +280,7 @@
     "mode": "dark",
     "focus": 15109645,
     "onFocus": 1184274,
-    "ink": 12500670,
+    "ink": 13553358,
     "scrim": 592137,
     "glass": 855309,
     "glyph": 15109645,
@@ -303,12 +303,12 @@
     "id": "miasma",
     "name": "Miasma",
     "mode": "dark",
-    "focus": 7897675,
-    "onFocus": 2236962,
-    "ink": 12763824,
+    "focus": 8884822,
+    "onFocus": 1315856,
+    "ink": 14211270,
     "scrim": 1184274,
     "glass": 1644825,
-    "glyph": 7897675,
+    "glyph": 8884822,
     "success": 6260575,
     "base": {
       "kind": "radial",
@@ -330,7 +330,7 @@
     "mode": "dark",
     "focus": 8495553,
     "onFocus": 3028032,
-    "ink": 14212841,
+    "ink": 15067632,
     "scrim": 1645603,
     "glass": 2238256,
     "glyph": 8495553,
@@ -428,22 +428,22 @@
     "id": "rose-pine",
     "name": "Ros\u00e9 Pine",
     "mode": "light",
-    "focus": 5674143,
+    "focus": 2648451,
     "onFocus": 16446701,
-    "ink": 16446701,
-    "scrim": 2433587,
-    "glass": 3157315,
-    "glyph": 5674143,
+    "ink": 1314848,
+    "scrim": 15788256,
+    "glass": 16578803,
+    "glyph": 2648451,
     "success": 2648451,
     "base": {
       "kind": "radial",
       "stops": [
         {
-          "color": 15919585,
+          "color": 16446701,
           "location": 0.0
         },
         {
-          "color": 14801877,
+          "color": 16117478,
           "location": 1.0
         }
       ]
@@ -480,7 +480,7 @@
     "mode": "dark",
     "focus": 10858164,
     "onFocus": 1053461,
-    "ink": 10858164,
+    "ink": 12897490,
     "scrim": 526859,
     "glass": 790032,
     "glyph": 7963014,
@@ -553,22 +553,22 @@
     "id": "white",
     "name": "White",
     "mode": "light",
-    "focus": 16777215,
-    "onFocus": 0,
-    "ink": 16777215,
-    "scrim": 0,
-    "glass": 0,
-    "glyph": 7237230,
+    "focus": 1579032,
+    "onFocus": 16777215,
+    "ink": 1118481,
+    "scrim": 15000804,
+    "glass": 16777215,
+    "glyph": 4868682,
     "success": 3815994,
     "base": {
       "kind": "radial",
       "stops": [
         {
-          "color": 12632256,
+          "color": 16185078,
           "location": 0.0
         },
         {
-          "color": 15263976,
+          "color": 15527148,
           "location": 1.0
         }
       ]
