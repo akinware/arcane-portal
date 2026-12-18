@@ -238,31 +238,57 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
     }
 
     public func cached(for titleId: String, locale: AppLocale = AppLocale(language: .english, region: "US")) -> NintendoStoreMetadata? {
-        if let exact = read(cacheURL(for: titleId, locale: locale), titleId: titleId) { return exact }
-        // The provider localizes descriptions by language, not by formatting region.
-        var alternatives: [NintendoStoreMetadata] = []
-        if locale.language == .english,
-           let legacy = read(cacheURL(for: titleId, locale: AppLocale(language: .english, region: "US")), titleId: titleId) {
-            alternatives.append(legacy)
-        }
-        let root = cacheDirectory.appendingPathComponent("localized")
-        for folder in (try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-            where folder.lastPathComponent.hasPrefix(locale.language.rawValue + "_") {
-            if let entry = read(folder.appendingPathComponent(Self.safeFileName(titleId) + ".json"), titleId: titleId) { alternatives.append(entry) }
-        }
-        return alternatives.max { $0.fetchedAt < $1.fetchedAt }
+        let exactURL = cacheURL(for: titleId, locale: locale)
+        if let exact = read(exactURL, titleId: titleId) { return exact }
+        return cachedAlternative(for: titleId, locale: locale, exactURL: exactURL, localizedFolders: localizedFolders())
     }
 
     /// What a page shows before the network answers: the entry for `locale`, else the newest one cached in any
     /// language, so a new app language shows the last text read (with its language note) instead of an empty page.
     /// That entry is never fresh for `locale` (`isFresh`), so the text in the new language is still asked for.
     public func cachedForDisplay(for titleId: String, locale: AppLocale) -> NintendoStoreMetadata? {
-        if let entry = cached(for: titleId, locale: locale) { return entry }
+        let exactURL = cacheURL(for: titleId, locale: locale)
+        if let exact = read(exactURL, titleId: titleId) { return exact }
+        let folders = localizedFolders()
+        if let sameLanguage = cachedAlternative(for: titleId, locale: locale, exactURL: exactURL, localizedFolders: folders) {
+            return sameLanguage
+        }
         let name = Self.safeFileName(titleId) + ".json"
-        let root = cacheDirectory.appendingPathComponent("localized")
-        let folders = (try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        let entries = ([cacheDirectory] + folders).compactMap { read($0.appendingPathComponent(name), titleId: titleId) }
+        let prefix = locale.language.rawValue + "_"
+        var entries: [NintendoStoreMetadata] = []
+        if locale.language != .english,
+           let rootEntry = read(cacheDirectory.appendingPathComponent(name), titleId: titleId) {
+            entries.append(rootEntry)
+        }
+        for folder in folders where !folder.lastPathComponent.hasPrefix(prefix) {
+            if let entry = read(folder.appendingPathComponent(name), titleId: titleId) {
+                entries.append(entry)
+            }
+        }
         return entries.max { $0.fetchedAt < $1.fetchedAt }
+    }
+
+    private func localizedFolders() -> [URL] {
+        let root = cacheDirectory.appendingPathComponent("localized")
+        return (try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+    }
+
+    private func cachedAlternative(for titleId: String, locale: AppLocale, exactURL: URL, localizedFolders: [URL]) -> NintendoStoreMetadata? {
+        let name = Self.safeFileName(titleId) + ".json"
+        // The provider localizes descriptions by language, not by formatting region.
+        var alternatives: [NintendoStoreMetadata] = []
+        if locale.language == .english,
+           locale.cacheKey != "en_US",
+           let legacy = read(cacheDirectory.appendingPathComponent(name), titleId: titleId) {
+            alternatives.append(legacy)
+        }
+        let prefix = locale.language.rawValue + "_"
+        for folder in localizedFolders where folder.lastPathComponent.hasPrefix(prefix) {
+            let candidate = folder.appendingPathComponent(name)
+            if candidate == exactURL { continue }
+            if let entry = read(candidate, titleId: titleId) { alternatives.append(entry) }
+        }
+        return alternatives.max { $0.fetchedAt < $1.fetchedAt }
     }
 
     private func read(_ url: URL, titleId: String) -> NintendoStoreMetadata? {
