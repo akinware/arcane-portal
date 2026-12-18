@@ -56,7 +56,7 @@ done
   --only-binary=:all: --target "$SITE" -r "$REQS"
 # The runtime is read-only: no pip inside it. Console scripts (nsz, ttx…) are not used (the engine runs
 # modules with the bundled python) and their shebangs name this Mac's staging folder.
-rm -rf "$SITE"/pip "$SITE"/pip-*.dist-info "$STAGE"/python/bin/pip* "$SITE"/bin
+rm -rf "${SITE:?}/pip" "${SITE:?}"/pip-*.dist-info "${STAGE:?}"/python/bin/pip* "${SITE:?}/bin"
 
 # 4b. Source of the GPL wheels (zbic), shipped beside them as GPLv2 section 3(a) asks.
 mkdir -p "$STAGE/sources"
@@ -137,8 +137,8 @@ STAMP="$WORK/audit.stamp"
 touch "$STAMP"
 sleep 1
 while IFS= read -r -d '' file; do
-  if file -b "$file" | grep -q "Mach-O"; then
-    if otool -L "$file" | tail -n +2 | grep -qE "/opt/homebrew|/usr/local"; then
+  if grep -q "Mach-O" < <(file -b "$file"); then
+    if grep -qE "/opt/homebrew|/usr/local" < <(otool -L "$file" | tail -n +2); then
       fail "audit: $file still links Homebrew."
     fi
   fi

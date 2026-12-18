@@ -8,7 +8,6 @@ import unittest
 import zipfile
 import zlib
 
-
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "validate_update.py"
 
 
@@ -20,7 +19,7 @@ class UpdateArchiveTests(unittest.TestCase):
 
     def check(self):
         return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(self.archive)],
-                              capture_output=True).returncode
+                              capture_output=True, check=False).returncode
 
     def make_archive(self, extras=()):
         with zipfile.ZipFile(self.archive, "w") as archive:
@@ -105,7 +104,7 @@ class UpdateArchiveTests(unittest.TestCase):
         self.make_archive([(executable, "synthetic helper"), (link, "helper")])
         target = pathlib.Path(self.temp.name) / "unpacked"
         result = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(self.archive), str(target)],
-                                capture_output=True)
+                                capture_output=True, check=False)
         self.assertEqual(result.returncode, 0)
         helper = target / "NXLibrary.app/Contents/MacOS/helper"
         self.assertTrue(helper.stat().st_mode & 0o100)

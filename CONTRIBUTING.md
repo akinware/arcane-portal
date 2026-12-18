@@ -40,16 +40,25 @@ Open one pull request in each repository and link them.
    and [conventions](docs/working-on-it/conventions.md) first: new code follows an existing recipe there.
 3. Update the documents the change touches in the same pull request (`docs/working-on-it/file-map.md`, the area's
    document, `CHANGELOG.md` under **Unreleased**).
-4. Run the checks:
+4. Install the local linters and pre-commit hooks once (`brew install swiftlint swiftformat ruff shellcheck pre-commit && pre-commit install`), then run the checks:
 
    ~~~sh
+   bash -n scripts/*.sh
+   shellcheck scripts/*.sh
+   ruff check scripts/ Tests/
+   swiftformat --lint .
+   swiftlint lint --strict
    python3 scripts/check_publication.py
    python3 scripts/check_localizations.py
    python3 -m unittest discover -s Tests/PublicationChecks
    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --build-system swiftbuild
+   xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+     scripts/check_metadata_text_layout.swift -o /tmp/nxlibrary-text-layout && /tmp/nxlibrary-text-layout
    bash scripts/build_app.sh
    codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
    ~~~
+
+   You can also run all configured hooks at once with `pre-commit run --all-files` (`.pre-commit-config.yaml`, `.swiftlint.yml`, `.swiftformat`, `ruff.toml`).
 
 5. Say in the pull request what you checked by hand in the app (and with which game, engine and renderer).
    Compilation alone does not verify a game. The **Checks** workflow runs the same checks on every pull request.

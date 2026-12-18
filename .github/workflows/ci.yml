@@ -12,6 +12,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      SWIFTLINT_VERSION: "0.65.1"
+      SWIFTFORMAT_VERSION: "0.64.8"
+      SHELLCHECK_VERSION: "v0.12.0"
+      RUFF_VERSION: "0.17.8"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install pinned linters
+        run: |
+          set -euo pipefail
+          BIN_DIR="$RUNNER_TEMP/linter-bin"
+          mkdir -p "$BIN_DIR"
+
+          curl -fLsS "https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/portable_swiftlint.zip" -o "$RUNNER_TEMP/swiftlint.zip"
+          unzip -qo "$RUNNER_TEMP/swiftlint.zip" swiftlint -d "$BIN_DIR"
+
+          curl -fLsS "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip" -o "$RUNNER_TEMP/swiftformat.zip"
+          unzip -qo "$RUNNER_TEMP/swiftformat.zip" swiftformat -d "$BIN_DIR"
+
+          curl -fLsS "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.darwin.aarch64.tar.xz" -o "$RUNNER_TEMP/shellcheck.tar.xz"
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/shellcheck-${SHELLCHECK_VERSION}/shellcheck" "$BIN_DIR/shellcheck"
+
+          curl -fLsS "https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-aarch64-apple-darwin.tar.gz" -o "$RUNNER_TEMP/ruff.tar.gz"
+          tar -xzf "$RUNNER_TEMP/ruff.tar.gz" -C "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/ruff-aarch64-apple-darwin/ruff" "$BIN_DIR/ruff"
+
+          chmod +x "$BIN_DIR/swiftlint" "$BIN_DIR/swiftformat" "$BIN_DIR/shellcheck" "$BIN_DIR/ruff"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+      - name: Shell syntax and ShellCheck
+        run: |
+          bash -n scripts/*.sh
+          shellcheck scripts/*.sh
+      - name: Ruff
+        run: ruff check scripts/ Tests/
+      - name: SwiftFormat
+        run: swiftformat --lint .
+      - name: SwiftLint
+        run: swiftlint lint --strict
+
   test:
     # GitHub-hosted, so pull requests from forks get the full checks too; it holds no secrets.
     runs-on: macos-26
@@ -40,6 +85,11 @@ jobs:
         run: python3 -m unittest discover -s Tests/PublicationChecks
       - name: Swift tests
         run: swift test --build-system swiftbuild
+      - name: Offscreen metadata text layout check
+        run: |
+          xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+            scripts/check_metadata_text_layout.swift -o "$RUNNER_TEMP/nxlibrary-text-layout"
+          "$RUNNER_TEMP/nxlibrary-text-layout"
       - name: Application regressions without UI
         run: |
           for check in Tests/CatalogAppChecks/run_*.py; do

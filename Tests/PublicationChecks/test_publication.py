@@ -1,11 +1,10 @@
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/check_publication.py"
 
@@ -25,7 +24,7 @@ class PublicationChecks(unittest.TestCase):
 
     def scan(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.root,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, check=False)
 
     def test_source_referencing_a_game_file_is_allowed(self):
         self.track("Sources/Example.swift", 'let name = "Game.NSP"\n')

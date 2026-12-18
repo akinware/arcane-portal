@@ -7,20 +7,20 @@ game data. The cross-volume branch is forced on the temporary fixture volume;
 this does not replace a real external-volume or engine-build check.
 Run after swift test.
 """
-from pathlib import Path
 import os
 import plistlib
 import struct
 import subprocess
 import tempfile
 import zlib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
 
 
 def run(*args):
-    result = subprocess.run([str(a) for a in args], capture_output=True, text=True)
+    result = subprocess.run([str(a) for a in args], capture_output=True, text=True, check=False)
     if result.returncode:
         raise SystemExit(result.stderr or result.stdout or f'Command failed: {args[0]}')
     return result

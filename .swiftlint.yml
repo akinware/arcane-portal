@@ -1,0 +1,39 @@
+included:
+  - Sources
+  - Tests
+  - scripts
+  - Package.swift
+
+excluded:
+  - .build
+  - work
+  - dist
+  - DerivedData
+
+disabled_rules:
+  - closure_parameter_position
+  - cyclomatic_complexity
+  - file_length
+  - for_where
+  - force_cast
+  - force_try
+  - function_body_length
+  - function_parameter_count
+  - identifier_name
+  - implicit_optional_initialization
+  - inclusive_language
+  - is_disjoint
+  - large_tuple
+  - legacy_swiftui_aspect_ratio
+  - line_length
+  - multiple_closures_with_trailing_closure
+  - nesting
+  - optional_data_string_conversion
+  - redundant_discardable_let
+  - static_over_final_class
+  - switch_case_alignment
+  - type_body_length
+  - type_name
+  - vertical_parameter_alignment
+  - void_function_in_ternary
+  - xctfail_message

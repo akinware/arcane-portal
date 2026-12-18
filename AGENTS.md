@@ -71,10 +71,20 @@ Name a branch after its topic (for example `storage-move` or `0.3.0`). Never nam
 
 ## Verification
 
-The user performs interactive app and game checks. Never use computer-use tools or other UI automation. Agents run automated tests and build/install the app, then report any manual checks that remain.
+The user performs interactive app and game checks. Never use computer-use tools or other UI automation. Agents run automated tests, linters, and build/install the app, then report any manual checks that remain.
+
+Install the local linters (`brew install swiftlint swiftformat ruff shellcheck pre-commit` and `pre-commit install`) so commits match CI (`.pre-commit-config.yaml`, `.swiftlint.yml`, `.swiftformat`, `ruff.toml`). Run:
 
 ```bash
+bash -n scripts/*.sh
+shellcheck scripts/*.sh
+ruff check scripts/ Tests/
+swiftformat --lint .
+swiftlint lint --strict
+pre-commit run --all-files
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+  scripts/check_metadata_text_layout.swift -o /tmp/nxlibrary-text-layout && /tmp/nxlibrary-text-layout
 bash scripts/build_app.sh
 codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
 ```

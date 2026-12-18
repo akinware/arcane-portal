@@ -58,10 +58,17 @@ Debug builds recognise `--show-setup` and `--preview-build` for manual inspectio
 compiling it, so the app shows English everywhere and every translation test fails. Xcode 27 uses Swift Build by default.
 
 ~~~sh
+bash -n scripts/*.sh
+shellcheck scripts/*.sh
+ruff check scripts/ Tests/
+swiftformat --lint .
+swiftlint lint --strict
 python3 scripts/check_publication.py
 python3 scripts/check_localizations.py
 python3 -m unittest discover -s Tests/PublicationChecks
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --build-system swiftbuild
+xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+  scripts/check_metadata_text_layout.swift -o /tmp/nxlibrary-text-layout && /tmp/nxlibrary-text-layout
 for check in Tests/CatalogAppChecks/run_*.py; do DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 "$check" || break; done
 bash scripts/build_app.sh
 codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
@@ -89,7 +96,7 @@ For manual setup checks on an existing account, use **Settings → Start-up → 
 
 ### Continuous integration
 
-The [Checks workflow](../../.github/workflows/ci.yml) runs publication checks and their regressions, Swift tests, all `Tests/CatalogAppChecks/run_*.py` headless regressions, Release compilation, development-app packaging and signature verification on GitHub's hosted `macos-26` runner with its newest Xcode, for every push and every pull request, forks included. It checks out GamePortKit (`akinware/gameport`, `main`) beside the app first. The checkout action is pinned, repository permissions are read-only and credentials are not retained by checkout. It does not publish releases or run the UI, games or engine builds.
+The [Checks workflow](../../.github/workflows/ci.yml) runs a pinned multi-language `lint` job (`bash -n`, `shellcheck`, `ruff check`, `swiftformat --lint`, `swiftlint lint --strict`) alongside the `test` job (publication checks and their regressions, Swift tests, `scripts/check_metadata_text_layout.swift`, all `Tests/CatalogAppChecks/run_*.py` headless regressions, Release compilation, development-app packaging and signature verification) on GitHub's hosted `macos-26` runner with its newest Xcode, for every push and every pull request, forks included. It checks out GamePortKit (`akinware/gameport`, `main`) beside the app first. The checkout action is pinned, repository permissions are read-only and credentials are not retained by checkout. It does not publish releases or run the UI, games or engine builds.
 
 The engine-log-fragment test skips when `~/nxnative` is absent. A private CI run completed with **703 Swift tests reported: 702 passed and one skipped**, plus five Python checks. It verifies frontend packaging without the bundled game runtime; it does not replace the runtime check or the engine compatibility gate.
 

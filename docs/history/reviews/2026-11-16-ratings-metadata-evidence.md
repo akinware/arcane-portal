@@ -101,4 +101,3 @@ né garanzie sulla latenza dei servizi. Il probe temporaneo non è incluso nei t
 normali; i test riproducibili verificano invece due richieste per una ricerca
 LaunchBox, zero richieste cambiando campo/rileggendo una cache fresca, coalescenza,
 annullamento, retry e risposte sovradimensionate o di destinazione inattesa.
-

@@ -1,6 +1,6 @@
 # Arcane Portal — catalogo dei file
 
-Aggiornato il 17 dicembre 2026. Copertura di **840 file** del progetto, compresi i controlli di pubblicazione, la CI con regressioni app senza UI, il master dell’icona, le guide per sviluppo e media, gli screenshot del README, l'integrazione di nxnative e di GamePortKit, il canale di aggiornamento e il primo avvio che parte da ciò che è già sul Mac, il setup del porting con cartella unica per scoperta e installazione dei giochi. Le cartelle personali, gli output generati e gli appunti non versionati sono esclusi.
+Aggiornato il 18 dicembre 2026. Copertura di **844 file** del progetto, compresi i controlli di pubblicazione, la CI con regressioni app senza UI, il master dell’icona, le guide per sviluppo e media, gli screenshot del README, l'integrazione di nxnative e di GamePortKit, il canale di aggiornamento e il primo avvio che parte da ciò che è già sul Mac, il setup del porting con cartella unica per scoperta e installazione dei giochi. Le cartelle personali, gli output generati e gli appunti non versionati sono esclusi.
 
 La [guida tecnica](../how-it-works/architecture.md) spiega come collaborano i componenti. Qui ogni riga identifica un file e la sua responsabilità. Le sezioni Core seguono le cartelle del Core, una per area; le sezioni Porting seguono le cartelle del target `ArcanePorting`, con lo Switch; quelle UI seguono schermate e componenti. Le viste usano i modelli e i servizi del Core attraverso il coordinamento applicativo.
 
@@ -63,12 +63,16 @@ La pubblicazione comprende anche [CONTRIBUTING.md](../../CONTRIBUTING.md), [SECU
 | [.github/ISSUE_TEMPLATE/config.yml](../../.github/ISSUE_TEMPLATE/config.yml) | Rimanda domande alle Discussions e i problemi del motore Windows al repository GamePort. |
 | [.github/pull_request_template.md](../../.github/pull_request_template.md) | Modello di pull request: cosa e perché, controlli eseguiti, documenti aggiornati. |
 | [.gitignore](../../.gitignore) | Esclude output di build, bundle, cache, work e file personali dell’IDE dal versionamento. |
+| [.pre-commit-config.yaml](../../.pre-commit-config.yaml) | Hook `pre-commit` con versioni fissate per igiene dei file, `ruff`, `shellcheck`, `bash -n`, SwiftFormat e SwiftLint. |
+| [.swiftformat](../../.swiftformat) | Regole esplicite di formattazione Swift (Swift 5.9, indentazione a 4 spazi, import ordinati) allineate a SwiftLint. |
+| [.swiftlint.yml](../../.swiftlint.yml) | Regole SwiftLint in modalità strict tarate sulle convenzioni SwiftUI del progetto per `Sources/`, `Tests/`, `scripts/` e `Package.swift`. |
 | [AGENTS.md](../../AGENTS.md) | Definisce vincoli per gli agenti, procedura di upgrade del motore e verifiche assegnate all’utente. |
 | [CHANGELOG.md](../../CHANGELOG.md) | Registra le modifiche visibili all'utente per versione. |
 | [LICENSE](../../LICENSE) | Contiene la licenza MIT di Arcane Portal. |
 | [NOTICE](../../NOTICE) | Conserva attribuzioni del motore al pin corrente, dei componenti, dei loghi e delle altre risorse riutilizzate. |
 | [Package.swift](../../Package.swift) | Dichiara i target SwiftPM (`NXLibraryCore`, il modulo `ArcanePorting` che dipende dalla base, l'app che importa entrambi e `GamePortKit`, i test), le loro dipendenze e il deployment macOS minimo. |
 | [README.md](../../README.md) | Presenta Arcane Portal come libreria e launcher Mac, con guide, requisiti, sostegno volontario, crediti e note legali. |
+| [ruff.toml](../../ruff.toml) | Regole `ruff` per gli script Python in `scripts/` e `Tests/` (import ordinati, permessi eseguibili, `subprocess.run` con `check` esplicito e bugbear). |
 | [runtime.lock](../../runtime.lock) | Fissa versioni, download e hash del runtime Python e degli strumenti inclusi nel bundle. |
 | [VERSION](../../VERSION) | Versione in sviluppo usata dal packaging e verificata dalla procedura di release. |
 

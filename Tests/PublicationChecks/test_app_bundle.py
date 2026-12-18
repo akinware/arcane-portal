@@ -1,7 +1,6 @@
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 BUILD_APP = Path(__file__).resolve().parents[2] / "scripts/build_app.sh"
 
