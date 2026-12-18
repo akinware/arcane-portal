@@ -341,12 +341,11 @@ struct ChangeArtworkView: View {
                     ForEach(rows, id: \.self) { row in
                         HStack(alignment: .top, spacing: canvas.u(24)) {
                             ForEach(row, id: \.self) { index in
-                                tileView(tiles[index], focused: index == focus)
-                                    .id(index)
-                                    .onTapGesture {
-                                        focus = index
-                                        choose(tiles[index])
-                                    }
+                                tileView(tiles[index], focused: index == focus) {
+                                    focus = index
+                                    choose(tiles[index])
+                                }
+                                .id(index)
                             }
                         }
                     }
