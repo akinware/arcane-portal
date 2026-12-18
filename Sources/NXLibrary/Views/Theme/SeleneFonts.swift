@@ -56,3 +56,17 @@ struct MaterialIconView: View {
             .accessibilityHidden(true)
     }
 }
+
+/// A decorative SF Symbol hidden from assistive technologies like VoiceOver.
+struct SeleneDecorativeIcon: View {
+    let systemName: String
+
+    init(_ systemName: String) {
+        self.systemName = systemName
+    }
+
+    var body: some View {
+        Image(systemName: systemName)
+            .accessibilityHidden(true)
+    }
+}

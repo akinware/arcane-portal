@@ -131,8 +131,10 @@ struct SpotlightCardInfoView: View {
                     Text(L10n.text("MOST PLAYED")).seleneFont(12, .semibold).foregroundColor(SeleneTheme.ink60)
                     HStack(spacing: canvas.u(14)) {
                         ForEach(Array(topGames.enumerated()), id: \.element.id) { index, game in
-                            topTile(game, focused: focusedTop == index)
-                                .onTapGesture { onTopGame(index) }
+                            SeleneActionButton(accessibilityLabel: game.name, action: { onTopGame(index) }) {
+                                topTile(game, focused: focusedTop == index)
+                            }
+                            .accessibilityAddTraits(focusedTop == index ? .isSelected : [])
                         }
                     }
                     .padding(canvas.u(6))
@@ -220,23 +222,27 @@ struct SpotlightCardMenu: View {
             VStack(spacing: canvas.u(8)) {
                 ForEach(Array(Self.rows.enumerated()), id: \.offset) { index, row in
                     let focused = index == focusedIndex
-                    HStack(spacing: canvas.u(16)) {
-                        MaterialIconView(row.icon, size: 28)
-                        VStack(alignment: .leading, spacing: canvas.u(2)) {
-                            Text(row.title).seleneFont(21, .semibold)
-                            Text(row.subtitle).seleneFont(15)
-                                .foregroundColor(focused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.ink60)
+                    SeleneActionButton(
+                        accessibilityLabel: "\(row.title). \(row.subtitle)",
+                        action: { onFocus(index); onChoose(index) }
+                    ) {
+                        HStack(spacing: canvas.u(16)) {
+                            MaterialIconView(row.icon, size: 28)
+                            VStack(alignment: .leading, spacing: canvas.u(2)) {
+                                Text(row.title).seleneFont(21, .semibold)
+                                Text(row.subtitle).seleneFont(15)
+                                    .foregroundColor(focused ? SeleneTheme.onFocus.opacity(0.8) : SeleneTheme.ink60)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
+                        .padding(.horizontal, canvas.u(20))
+                        .frame(height: canvas.u(68))
+                        .background(RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                            .fill(focused ? SeleneTheme.focus.opacity(0.95) : Color.clear))
                     }
-                    .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
-                    .padding(.horizontal, canvas.u(20))
-                    .frame(height: canvas.u(68))
-                    .background(RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
-                        .fill(focused ? SeleneTheme.focus.opacity(0.95) : Color.clear))
-                    .contentShape(Rectangle())
                     .onHover { if $0 { onFocus(index) } }
-                    .onTapGesture { onFocus(index); onChoose(index) }
+                    .accessibilityAddTraits(focused ? .isSelected : [])
                 }
             }
         }

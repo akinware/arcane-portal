@@ -179,13 +179,19 @@ struct ModsPanel: View {
                         SeleneOptionRow(icon: nil, title: L10n.text("No mods yet"), about: ModsCopy.empty, focused: false, enabled: false) {}
                     }
                     ForEach(Array(rows.enumerated()), id: \.element) { index, row in
-                        rowView(row, focused: index == focus)
-                            .id(row)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
+                        let text = describe(row)
+                        SeleneActionButton(
+                            accessibilityLabel: [text.title, text.about].compactMap { $0 }.joined(separator: ". "),
+                            accessibilityValue: text.isOn.map { $0 ? L10n.text("On") : L10n.text("Off") },
+                            disabled: !text.enabled,
+                            action: {
                                 focus = index
                                 activate(row)
                             }
+                        ) {
+                            rowView(row, focused: index == focus)
+                        }
+                        .id(row)
                     }
                     Text(ModsCopy.help)
                         .seleneFont(14)
@@ -214,10 +220,6 @@ struct ModsPanel: View {
                 SeleneSwitch(isOn: .constant(isOn)).allowsHitTesting(false)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([text.title, text.about].compactMap { $0 }.joined(separator: ". "))
-        .accessibilityValue(text.isOn.map { $0 ? "On" : "Off" } ?? "")
-        .accessibilityAddTraits(.isButton)
     }
 
     private func describe(_ row: Row) -> (icon: MaterialIcon?, title: String, about: String?, isOn: Bool?, enabled: Bool) {

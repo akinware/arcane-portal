@@ -129,6 +129,7 @@ struct AddGameRowView: View {
                 .multilineTextAlignment(.trailing)
                 .focused(editing, equals: row.id)
                 .frame(width: canvas.u(320))
+                .accessibilityLabel(row.title)
         case .action where row.checked:
             MaterialIconView(.check, size: 20)
                 .foregroundColor(SeleneTheme.ink)

@@ -17,6 +17,7 @@ struct DetailsBandTitle: View {
             .foregroundColor(SeleneTheme.ink)
             .padding(.top, canvas.u(2))
             .padding(.bottom, canvas.u(14))
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

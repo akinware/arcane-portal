@@ -20,6 +20,7 @@ extension GameOptionsView {
                 .padding(.leading, canvas.u(6))
                 // With the list's 6 top inset this keeps Selene's 20 under the name.
                 .padding(.bottom, canvas.u(14))
+                .accessibilityAddTraits(.isHeader)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: canvas.u(8)) {

@@ -13,12 +13,7 @@ public actor CriticRatingService {
         let fetchedAt: Date
         let resolverVersion: Int?
     }
-    private struct Flight {
-        let id: UUID
-        let task: Task<CriticRatingResult, Never>
-        var waiters: Set<UUID>
-    }
-    private var pending: [CriticRatingQuery: Flight] = [:]
+    private var pending = SingleFlightGroup<CriticRatingQuery, CriticRatingResult, Never>()
     private var requestTail: Task<Void, Never>?
     private var backoffUntil = Date.distantPast
 
@@ -45,24 +40,12 @@ public actor CriticRatingService {
     public func load(_ query: CriticRatingQuery, now: Date = Date()) async -> CriticRatingResult {
         let empty = CriticRatingResult(rating: nil, fetchedAt: nil, isStale: false)
         guard !Task.isCancelled, !query.name.isEmpty, query.name.count <= 300 else { return empty }
-        let waiter = UUID()
-        var flight: Flight
-        if let current = pending[query] { flight = current; flight.waiters.insert(waiter) } else {
-            guard pending.count < 4 else { return empty }
-            flight = Flight(id: UUID(), task: Task { await self.resolve(query, now: now) }, waiters: [waiter])
+        guard let handle = pending.joinOrStart(for: query, maxConcurrent: 4, makeTask: {
+            Task { await self.resolve(query, now: now) }
+        }) else { return empty }
+        return await handle.awaitValue(on: self, cancelledValue: empty) { service, handle in
+            _ = service.pending.release(handle)
         }
-        pending[query] = flight
-        let task = flight.task, id = flight.id
-        return await withTaskCancellationHandler(operation: {
-            defer { release(query, id: id, waiter: waiter) }
-            let result = await task.value
-            return Task.isCancelled ? empty : result
-        }, onCancel: { Task { await self.release(query, id: id, waiter: waiter) } })
-    }
-    private func release(_ query: CriticRatingQuery, id: UUID, waiter: UUID) {
-        guard var flight = pending[query], flight.id == id else { return }
-        flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[query] = nil } else { pending[query] = flight }
     }
     private func resolve(_ query: CriticRatingQuery, now: Date) async -> CriticRatingResult {
         let encoder = JSONEncoder()

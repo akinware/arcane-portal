@@ -13,6 +13,8 @@ struct ScreenshotViewer: View {
     let urls: [URL]
     let state: ScreenshotViewerState
     let artwork: ArtworkStore
+    let onPrevious: () -> Void
+    let onNext: () -> Void
     let onClose: () -> Void
 
     @State private var images: [Int: NSImage] = [:]
@@ -61,8 +63,9 @@ struct ScreenshotViewer: View {
             }
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"))],
-                               right: [HintItem(.lb, "‹"), HintItem(.rb, "›")],
+                SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"), action: onClose)],
+                               right: [HintItem(.lb, "‹", accessibilityLabel: L10n.text("Previous screenshot"), action: onPrevious),
+                                       HintItem(.rb, "›", accessibilityLabel: L10n.text("Next screenshot"), action: onNext)],
                                bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
             }
         }

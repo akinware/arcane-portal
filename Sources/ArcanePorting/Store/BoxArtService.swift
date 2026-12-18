@@ -21,12 +21,6 @@ public actor BoxArtService {
     /// Maximum concurrent probes per TheGamesDB cover candidate batch.
     public static let fallbackBatchSize = 3
 
-    private struct InFlightEntry {
-        let id: UUID
-        let task: Task<URL?, Never>
-        var waiters: Set<UUID>
-    }
-
     private let artwork: ArtworkStore
     private let index: GameTDBStore
     private let client: ArtworkHTTPClient
@@ -35,7 +29,7 @@ public actor BoxArtService {
     private let maxDownloadBytes: Int
     private var entries: [GameTDBEntry]?
     private var misses: [String: Date]?
-    private var inFlight: [String: InFlightEntry] = [:]
+    private var inFlight = SingleFlightGroup<String, URL?, Never>()
 
     public init(artwork: ArtworkStore, index: GameTDBStore,
                 client: ArtworkHTTPClient = URLSessionArtworkClient(),
@@ -62,19 +56,11 @@ public actor BoxArtService {
         if let missed = missTable()[missKey], now().timeIntervalSince(missed) < Self.missRetry { return nil }
         guard !Task.isCancelled else { return nil }
 
-        let waiterID = UUID()
-        let entryID: UUID
-        let task: Task<URL?, Never>
-        if var existing = inFlight[missKey] {
-            existing.waiters.insert(waiterID)
-            inFlight[missKey] = existing
-            entryID = existing.id
-            task = existing.task
-        } else {
+        guard let handle = inFlight.joinOrStart(for: missKey, makeTask: {
             let match = names.lazy.compactMap { GameTDB.exactMatch(for: $0, in: entries) }.first
             let artwork = self.artwork
             let client = self.client
-            let created = Task<URL?, Never> { [weak self] in
+            return Task<URL?, Never> { [weak self] in
                 let found = await Self.resolveCover(
                     titleID: titleID,
                     names: names,
@@ -88,31 +74,10 @@ public actor BoxArtService {
                 }
                 return found
             }
-            let id = UUID()
-            inFlight[missKey] = InFlightEntry(id: id, task: created, waiters: [waiterID])
-            entryID = id
-            task = created
-        }
+        }) else { return nil }
 
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            Task { await self.finishWaiter(waiterID, for: missKey, entryID: entryID, cancelled: true) }
-        }
-        finishWaiter(waiterID, for: missKey, entryID: entryID, cancelled: false)
-        return Task.isCancelled ? nil : result
-    }
-
-    private func finishWaiter(_ waiterID: UUID, for key: String, entryID: UUID, cancelled: Bool) {
-        guard var entry = inFlight[key], entry.id == entryID else { return }
-        guard entry.waiters.remove(waiterID) != nil else { return }
-        if entry.waiters.isEmpty {
-            inFlight.removeValue(forKey: key)
-            if cancelled {
-                entry.task.cancel()
-            }
-        } else {
-            inFlight[key] = entry
+        return await handle.awaitValue(on: self, cancelledValue: nil) { service, handle in
+            _ = service.inFlight.release(handle)
         }
     }
 

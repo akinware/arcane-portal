@@ -13,8 +13,11 @@ extension ThemePickerView {
             header(L10n.text("Choose your theme"), L10n.text("Colors for all of Arcane Portal. Move through them to see each one in the preview."))
             HStack(alignment: .top, spacing: canvas.u(60)) {
                 grid(count: palettes.count, columns: ThemePickerState.themeColumns) { index in
-                    swatch(palettes[index], focused: index == state.themeIndex)
-                        .onTapGesture { tap(index) }
+                    let selected = index == state.themeIndex
+                    SeleneActionButton(accessibilityLabel: palettes[index].name, action: { tap(index) }) {
+                        swatch(palettes[index], focused: selected)
+                    }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ThemePreview(palette: palette, wallpaperURL: previewWallpaper(theme: palette),
@@ -71,10 +74,6 @@ extension ThemePickerView {
         .padding(.horizontal, canvas.u(9))
         .padding(.top, canvas.u(6))
         .padding(.bottom, canvas.u(8))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(palette.name)
-        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
 
     /// The palette's colors as a strip of chips.

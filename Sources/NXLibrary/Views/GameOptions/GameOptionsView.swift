@@ -164,7 +164,7 @@ struct GameOptionsView: View {
             VStack(spacing: 0) {
                 column(p)
                 // Where the screen underneath had its hints (which hide while this is open).
-                SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"))], right: rightHints(p),
+                SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"), action: back)], right: rightHints(p),
                                bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

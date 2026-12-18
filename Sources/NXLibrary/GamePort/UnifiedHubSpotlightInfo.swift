@@ -374,20 +374,15 @@ struct UnifiedHubTileArtwork: View {
                     placeholderFace
                 }
             } else if let url = tileURL, !url.isFileURL {
-                AsyncImage(url: url) { phase in
-                    if let img = phase.image {
-                        img.resizable().aspectRatio(contentMode: .fill)
-                    } else if case .failure = phase, let header = game.steamHeaderURL, header != url {
-                        AsyncImage(url: header) { headerPhase in
-                            if let img = headerPhase.image {
-                                img.resizable().aspectRatio(contentMode: .fill)
-                            } else {
-                                placeholderFace
-                            }
-                        }
-                    } else {
-                        placeholderFace
-                    }
+                let fallback = (game.steamHeaderURL != url) ? game.steamHeaderURL : nil
+                BoundedRemoteImage(
+                    url: url,
+                    fallbackURL: fallback,
+                    maxPixelSize: tileDecodeMaxPixelSize,
+                    client: RemoteMediaURL.isSteamCDN(url) ? .steamCDN : .shared,
+                    fallbackClient: .steamCDN
+                ) {
+                    placeholderFace
                 }
                 .frame(width: width, height: height)
             } else {

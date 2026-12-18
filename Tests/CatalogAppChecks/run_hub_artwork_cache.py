@@ -19,12 +19,18 @@ def check_static_invariants():
     hub_info = (ROOT / 'Sources/NXLibrary/GamePort/UnifiedHubSpotlightInfo.swift').read_text()
     tile_view = hub_info[hub_info.index('struct UnifiedHubTileArtwork: View'):]
     assert 'NSImage(contentsOf:' not in tile_view, 'UnifiedHubTileArtwork must not call NSImage(contentsOf:)'
+    assert 'AsyncImage(' not in tile_view, 'UnifiedHubTileArtwork must not call AsyncImage('
+
+    windows_console = (ROOT / 'Sources/NXLibrary/GamePort/WindowsGamesConsoleView.swift').read_text()
+    assert 'AsyncImage(' not in windows_console, 'WindowsGamesConsoleView must not call AsyncImage('
 
     played = (ROOT / 'Sources/NXLibrary/Views/Spotlight/GameArtLoader+Played.swift').read_text()
     assert 'NSImage(data:' not in played, 'GameArtLoader+Played must not call NSImage(data:)'
+    assert 'URLSession.shared' not in played, 'GameArtLoader+Played must not call URLSession.shared'
 
     hero = (ROOT / 'Sources/NXLibrary/Views/Spotlight/SeleneHeroArt.swift').read_text()
     assert 'NSImage(data:' not in hero, 'SeleneHeroArt must not call NSImage(data:)'
+    assert 'URLSession.shared' not in hero, 'SeleneHeroArt must not call URLSession.shared'
 
 
 def make_png(width, height, rgba):
@@ -285,6 +291,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
                 'xcrun', 'swiftc', '-parse-as-library', '-I', str(BIN),
                 str(host),
                 str(scratch / 'TileArtMemo.swift'),
+                str(ROOT / 'Sources/NXLibrary/Views/Components/BoundedRemoteImage.swift'),
                 str(scratch / 'UnifiedHubTileArtwork.swift'),
                 str(scratch / 'SeleneHeroArt.swift'),
                 str(ROOT / 'Sources/NXLibrary/Views/Spotlight/GameArtLoader.swift'),

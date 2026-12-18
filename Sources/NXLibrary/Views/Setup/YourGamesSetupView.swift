@@ -36,6 +36,7 @@ struct YourGamesSetupView: View {
             VStack(spacing: 0) {
                 SetupStepIndicator(page: .games).padding(.bottom, canvas.u(18))
                 Text(title).seleneFont(46, .semibold).foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text(subtitle).seleneFont(19).foregroundColor(SeleneTheme.ink75)
                     .padding(.top, canvas.u(10))
 

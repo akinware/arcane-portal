@@ -117,6 +117,7 @@ struct AchievementsScreen: View {
         // Swallows clicks so the page underneath never takes them.
         .contentShape(Rectangle())
         .onTapGesture {}
+        .accessibilityHidden(true)
     }
 
     /// The logo, then the newest unlocked icons (look only, no focus stop); no strip before the first unlock.
@@ -448,8 +449,6 @@ private struct AchievementsScreenRow: View {
         // for each would pile up on the scroll.
         .onHover { hovered = $0 }
         .animation(SeleneTheme.quick, value: focused)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(focused ? .isSelected : [])
     }
 }
 
@@ -512,12 +511,14 @@ private struct AchievementsList: View {
                 let top = layout.top(of: index)
                 // Only rows inside the window take a click: one scrolled under the pills still sits there.
                 let inView = top + layout.rowHeight > offset && top < offset + height
-                AchievementsScreenRow(row: rows[index], appID: appID, focused: index == focused)
-                    .id(rows[index].id)
-                    .offset(x: canvas.u(Screen.ring) + CGFloat(index % layout.columns) * pitch, y: top)
-                    .onTapGesture { onFocus(index) }
-                    .allowsHitTesting(inView)
-                    .transition(.identity)
+                SeleneActionButton(action: { onFocus(index) }) {
+                    AchievementsScreenRow(row: rows[index], appID: appID, focused: index == focused)
+                }
+                .accessibilityAddTraits(index == focused ? .isSelected : [])
+                .id(rows[index].id)
+                .offset(x: canvas.u(Screen.ring) + CGFloat(index % layout.columns) * pitch, y: top)
+                .allowsHitTesting(inView)
+                .transition(.identity)
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)

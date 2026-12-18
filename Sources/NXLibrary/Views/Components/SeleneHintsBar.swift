@@ -8,15 +8,18 @@ struct HintItem: Identifiable {
     var glyph: MaterialIcon?
     var label: String
     var hold: String?
+    /// Optional accessible name when the visible label is a symbol or glyph (e.g. "‹" / "›").
+    var accessibilityLabel: String?
     /// A mouse click on the hint, when the screen has one for it.
     var action: (() -> Void)?
 
     init(_ button: PromptButton?, _ label: String, glyph: MaterialIcon? = nil, hold: String? = nil,
-         action: (() -> Void)? = nil) {
+         accessibilityLabel: String? = nil, action: (() -> Void)? = nil) {
         self.button = button
         self.glyph = glyph
         self.label = label
         self.hold = hold
+        self.accessibilityLabel = accessibilityLabel
         self.action = action
     }
 }
@@ -84,7 +87,11 @@ struct SeleneHintsBar: View {
     @ViewBuilder
     private func item(_ item: HintItem, reserve: [String] = []) -> some View {
         if let action = item.action {
-            content(item, reserve: reserve).contentShape(Rectangle()).onTapGesture(perform: action)
+            let label = item.accessibilityLabel.map { L10n.text($0, context: localization) }
+                ?? L10n.text(item.label, context: localization)
+            SeleneActionButton(accessibilityLabel: label, action: action) {
+                content(item, reserve: reserve)
+            }
         } else {
             content(item, reserve: reserve)
         }

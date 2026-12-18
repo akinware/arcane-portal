@@ -35,10 +35,18 @@ extension ThemePickerView {
                         ScrollViewReader { proxy in
                             ScrollView(.vertical) {
                                 grid(count: list.count, columns: ThemePickerState.backgroundColumns) { index in
-                                    backgroundTile(list[index], focused: index == state.backgroundIndex,
-                                                   inUse: list[index] == inUse)
-                                        .id(index)
-                                        .onTapGesture { tap(index) }
+                                    let choice = list[index]
+                                    let selected = index == state.backgroundIndex
+                                    let active = choice == inUse
+                                    SeleneActionButton(
+                                        accessibilityLabel: label(choice),
+                                        accessibilityValue: active ? L10n.text("In use") : nil,
+                                        action: { tap(index) }
+                                    ) {
+                                        backgroundTile(choice, focused: selected, inUse: active)
+                                    }
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
+                                    .id(index)
                                 }
                                 .padding(.vertical, canvas.u(10))
                             }
@@ -207,11 +215,6 @@ extension ThemePickerView {
         .padding(.horizontal, canvas.u(11))
         .padding(.top, canvas.u(13))
         .padding(.bottom, canvas.u(14))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label(choice))
-        .accessibilityValue(inUse ? L10n.text("In use") : "")
-        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
 
     private func sourceTile(_ source: BackgroundSourceID) -> some View {

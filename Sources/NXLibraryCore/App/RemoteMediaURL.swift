@@ -25,6 +25,14 @@ public enum RemoteMediaURL {
         return allowedDomains.contains { matchesDomain(host, $0) }
     }
 
+    /// Trusted Steam CDN domains for Steam poster, hero, header, and logo URLs.
+    public static let steamCDNDomains = ["steamstatic.com", "steamusercontent.com"]
+
+    /// Whether `url` is a public HTTPS URL hosted on Steam's trusted CDN domains.
+    public static func isSteamCDN(_ url: URL) -> Bool {
+        isTrusted(url, allowedDomains: steamCDNDomains)
+    }
+
     /// Whether `host` equals `domain` or is a strict subdomain of `domain`.
     public static func matchesDomain(_ host: String, _ domain: String) -> Bool {
         let normalizedDomain = domain.lowercased()

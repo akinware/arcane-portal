@@ -12,8 +12,7 @@ public actor IGDBRatingService {
         let fetchedAt: Date
         let resolverVersion: Int?
     }
-    private struct Flight { let id: UUID; let task: Task<CriticRatingResult, Never>; var waiters: Set<UUID> }
-    private var pending: [String: Flight] = [:]
+    private var pending = SingleFlightGroup<String, CriticRatingResult, Never>()
     private var workTail: Task<Void, Never>?
     private var backoff: [String: Date] = [:]
 
@@ -23,8 +22,7 @@ public actor IGDBRatingService {
         self.client = transport.map { IGDBClient(transport: $0) } ?? .shared
     }
     public func invalidate() async {
-        for flight in pending.values { flight.task.cancel() }
-        pending.removeAll(); backoff.removeAll()
+        pending.cancelAll(); backoff.removeAll()
         await client.resetToken()
     }
     public func check(_ credentials: IGDBCredentials) async throws {
@@ -46,10 +44,7 @@ public actor IGDBRatingService {
         guard let encoded = try? encoder.encode(query) else { return empty }
         let key = IGDBCredentials.digest(credentials.fingerprint + String(decoding: encoded, as: UTF8.self))
         let cacheKey = IGDBCredentials.digest(credentials.clientID + String(decoding: encoded, as: UTF8.self))
-        let waiter = UUID()
-        var flight: Flight
-        if let existing = pending[key] { flight = existing; flight.waiters.insert(waiter) } else {
-            guard pending.count < 4 else { return empty }
+        guard let handle = pending.joinOrStart(for: key, maxConcurrent: 4, makeTask: {
             let prior = workTail
             let task = Task {
                 await prior?.value
@@ -57,20 +52,11 @@ public actor IGDBRatingService {
                 return await self.resolve(query, credentials: credentials, key: cacheKey, now: now)
             }
             workTail = Task { _ = await task.value }
-            flight = Flight(id: UUID(), task: task, waiters: [waiter])
+            return task
+        }) else { return empty }
+        return await handle.awaitValue(on: self, cancelledValue: empty) { service, handle in
+            _ = service.pending.release(handle)
         }
-        pending[key] = flight
-        let id = flight.id, task = flight.task
-        return await withTaskCancellationHandler(operation: {
-            defer { release(key, id: id, waiter: waiter) }
-            let result = await task.value
-            return Task.isCancelled ? empty : result
-        }, onCancel: { Task { await self.release(key, id: id, waiter: waiter) } })
-    }
-    private func release(_ key: String, id: UUID, waiter: UUID) {
-        guard var flight = pending[key], flight.id == id else { return }
-        flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[key] = nil } else { pending[key] = flight }
     }
     private func resolve(_ query: CriticRatingQuery, credentials: IGDBCredentials, key: String, now: Date) async -> CriticRatingResult {
         let file = directory.appendingPathComponent(key + ".json")

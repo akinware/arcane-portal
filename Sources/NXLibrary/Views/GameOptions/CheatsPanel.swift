@@ -280,13 +280,19 @@ struct CheatsPanel: View {
             .accessibilityElement(children: .combine)
         case .row(let row):
             let index = rows.firstIndex(of: row) ?? 0
-            rowView(row, focused: index == focus)
-                .id(row)
-                .contentShape(Rectangle())
-                .onTapGesture {
+            let text = describe(row)
+            SeleneActionButton(
+                accessibilityLabel: [text.title, text.about].compactMap { $0 }.joined(separator: ". "),
+                accessibilityValue: text.isOn.map { $0 ? L10n.text("On") : L10n.text("Off") },
+                disabled: !text.enabled,
+                action: {
                     focus = index
                     activate(row)
                 }
+            ) {
+                rowView(row, focused: index == focus)
+            }
+            .id(row)
         }
     }
 
@@ -298,10 +304,6 @@ struct CheatsPanel: View {
                 SeleneSwitch(isOn: .constant(isOn)).allowsHitTesting(false)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([text.title, text.about].compactMap { $0 }.joined(separator: ". "))
-        .accessibilityValue(text.isOn.map { $0 ? "On" : "Off" } ?? "")
-        .accessibilityAddTraits(.isButton)
     }
 
     private func describe(_ row: Row) -> (icon: MaterialIcon?, title: String, about: String?, isOn: Bool?,

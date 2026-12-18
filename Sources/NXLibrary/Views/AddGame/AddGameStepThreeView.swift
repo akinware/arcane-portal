@@ -151,11 +151,11 @@ struct AddGameStepThreeView: View {
 
     @ViewBuilder private func stageMark(_ stage: BuildStageItem) -> some View {
         if stage.isFailed {
-            Image(systemName: "xmark")
+            SeleneDecorativeIcon("xmark")
                 .seleneFont(14, .bold)
                 .foregroundColor(PortingPillCopy.softRed)
         } else if stage.hasWarning {
-            Image(systemName: "exclamationmark.triangle.fill")
+            SeleneDecorativeIcon("exclamationmark.triangle.fill")
                 .seleneFont(14, .bold)
                 .foregroundColor(SeleneTheme.untested)
         } else if stage.isRunning {
@@ -163,7 +163,7 @@ struct AddGameStepThreeView: View {
                 .controlSize(.small)
                 .tint(SeleneTheme.ink)
         } else {
-            Image(systemName: "checkmark")
+            SeleneDecorativeIcon("checkmark")
                 .seleneFont(14, .bold)
                 .foregroundColor(PortingLogBox.softGreen)
         }
@@ -179,7 +179,7 @@ struct AddGameStepThreeView: View {
     private func successView(path: String) -> some View {
         SelenePanel {
             HStack(spacing: 14) {
-                Image(systemName: "checkmark.circle.fill")
+                SeleneDecorativeIcon("checkmark.circle.fill")
                     .seleneFont(34)
                     .foregroundColor(SeleneTheme.success)
                 VStack(alignment: .leading, spacing: 4) {
@@ -202,7 +202,7 @@ struct AddGameStepThreeView: View {
 
             ForEach(porting.buildStages.filter(\.hasWarning)) { stage in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    SeleneDecorativeIcon("exclamationmark.triangle.fill")
                         .seleneFont(14)
                         .foregroundColor(SeleneTheme.untested)
                     Text(BuildWarningCopy.text(stage: stage.name, summary: stage.summary))
@@ -247,7 +247,7 @@ struct AddGameStepThreeView: View {
         VStack(spacing: 18) {
             SelenePanel {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "stop.circle.fill")
+                    SeleneDecorativeIcon("stop.circle.fill")
                         .seleneFont(34)
                         .foregroundColor(SeleneTheme.untested)
                     VStack(alignment: .leading, spacing: 5) {
@@ -276,7 +276,7 @@ struct AddGameStepThreeView: View {
     private var idleView: some View {
         SelenePanel {
             HStack(spacing: 14) {
-                Image(systemName: "hammer.fill")
+                SeleneDecorativeIcon("hammer.fill")
                     .seleneFont(34)
                     .foregroundColor(SeleneTheme.ink60)
                 VStack(alignment: .leading, spacing: 4) {
@@ -477,7 +477,7 @@ struct PortingLogBox: View {
                 withAnimation(reduceMotion ? nil : SeleneTheme.quick) { expanded.toggle() }
             } label: {
                 HStack(spacing: canvas.u(8)) {
-                    Image(systemName: "chevron.right")
+                    SeleneDecorativeIcon("chevron.right")
                         .seleneFont(12, .bold)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                     Text(L10n.text("Log"))

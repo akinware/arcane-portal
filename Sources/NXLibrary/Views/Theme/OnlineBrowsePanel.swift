@@ -205,11 +205,17 @@ struct OnlineBrowsePanel: View {
                     ForEach(Array(stride(from: 0, to: items.count, by: OnlineBrowseState.columns)), id: \.self) { first in
                         HStack(spacing: 0) {
                             ForEach(first ..< min(first + OnlineBrowseState.columns, items.count), id: \.self) { index in
-                                OnlineTile(item: items[index], focused: index == focusedIndex,
-                                           downloaded: downloaded.contains(OnlineDownload.wallpaperID(for: items[index])),
-                                           progress: downloadingID == items[index].id ? progress : nil)
-                                    .id(index)
-                                    .onTapGesture { onTile(index) }
+                                let item = items[index]
+                                SeleneActionButton(
+                                    accessibilityLabel: L10n.format("%@, %@ by %@", [String(describing: item.title), String(describing: item.width), String(describing: item.height)]),
+                                    action: { onTile(index) }
+                                ) {
+                                    OnlineTile(item: item, focused: index == focusedIndex,
+                                               downloaded: downloaded.contains(OnlineDownload.wallpaperID(for: item)),
+                                               progress: downloadingID == item.id ? progress : nil)
+                                }
+                                .accessibilityAddTraits(index == focusedIndex ? .isSelected : [])
+                                .id(index)
                             }
                         }
                     }
@@ -290,9 +296,5 @@ private struct OnlineTile: View {
         .padding(.horizontal, canvas.u(11))
         .padding(.top, canvas.u(13))
         .padding(.bottom, canvas.u(14))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.format("%@, %@ by %@", [String(describing: item.title), String(describing: item.width), String(describing: item.height)]))
-        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
 }

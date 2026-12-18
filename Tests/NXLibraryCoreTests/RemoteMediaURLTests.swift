@@ -70,4 +70,13 @@ final class RemoteMediaURLTests: XCTestCase {
         XCTAssertFalse(RemoteMediaURL.isTrusted(sub, exactHosts: ["danbooru.donmai.us"]))
         XCTAssertTrue(RemoteMediaURL.isTrusted(sub, allowedDomains: ["donmai.us"]))
     }
+
+    func testSteamCDNAllowlist() {
+        XCTAssertTrue(RemoteMediaURL.isSteamCDN(URL(string: "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/440/header.jpg")!))
+        XCTAssertTrue(RemoteMediaURL.isSteamCDN(URL(string: "https://cdn.steamusercontent.com/ugc/123/art.png")!))
+        XCTAssertFalse(RemoteMediaURL.isSteamCDN(URL(string: "http://shared.fastly.steamstatic.com/header.jpg")!))
+        XCTAssertFalse(RemoteMediaURL.isSteamCDN(URL(string: "https://evilsteamstatic.com/header.jpg")!))
+        XCTAssertFalse(RemoteMediaURL.isSteamCDN(URL(string: "https://127.0.0.1/header.jpg")!))
+        XCTAssertFalse(RemoteMediaURL.isSteamCDN(URL(string: "https://169.254.169.254/latest/meta-data")!))
+    }
 }

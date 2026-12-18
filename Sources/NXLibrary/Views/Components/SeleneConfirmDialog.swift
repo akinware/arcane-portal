@@ -31,6 +31,7 @@ struct SeleneConfirmDialog<Detail: View>: View {
                 .foregroundColor(SeleneTheme.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(message)
                 .seleneFont(19)
                 .foregroundColor(SeleneTheme.ink75)

@@ -58,7 +58,7 @@ struct SteamOptionsView: View {
 
             VStack(spacing: 0) {
                 column(p)
-                SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"))], right: [HintItem(.a, L10n.text("Select"))],
+                SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"), action: back)], right: [HintItem(.a, L10n.text("Select"))],
                                bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

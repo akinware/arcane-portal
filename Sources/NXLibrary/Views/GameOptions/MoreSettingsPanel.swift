@@ -63,9 +63,19 @@ struct MoreSettingsPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: canvas.u(8)) {
                     ForEach(Array(rows.enumerated()), id: \.element.env) { index, setting in
-                        rowView(setting, focused: index == focus)
-                            .id(setting.env).contentShape(Rectangle())
-                            .onTapGesture { focus = index; change(setting, by: 1) }
+                        let current = value(setting)
+                        let valueText = setting.kind == "toggle"
+                            ? (current == setting.on ? L10n.text("On") : L10n.text("Off"))
+                            : L10n.text(GameSettingValues.label(setting, current))
+                        SeleneActionButton(
+                            accessibilityLabel: "\(L10n.text(setting.label)). \(about(setting))",
+                            accessibilityValue: valueText,
+                            disabled: isFixed(setting),
+                            action: { focus = index; change(setting, by: 1) }
+                        ) {
+                            rowView(setting, focused: index == focus)
+                        }
+                        .id(setting.env)
                     }
                 }
                 .padding(.top, canvas.u(6)).padding(.bottom, canvas.u(24))

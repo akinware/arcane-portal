@@ -109,15 +109,8 @@ final class SeleneHeroArt: ObservableObject {
         }
         // A game without art of its own shows the wallpaper, never the previous game's backdrop.
         guard let url = game.preferredHeroURL else { image = nil; key = "none"; return }
-        let loaded: NSImage?
-        if url.isFileURL {
-            loaded = await GameArtLoader.decodeHero(at: url)
-        } else if let (data, resp) = try? await URLSession.shared.data(from: url),
-                  (resp as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled {
-            loaded = await GameArtLoader.decode(data: data, maxPixelSize: 2560)
-        } else {
-            loaded = nil
-        }
+        let client: URLSessionArtworkClient = RemoteMediaURL.isSteamCDN(url) ? .steamCDN : .shared
+        let loaded = await GameArtLoader.loadImage(at: url, maxPixelSize: 2560, client: client)
         guard !Task.isCancelled, current() == game.id else { return }
         if let loaded { GameArtLoader.shared.steamArt.setObject(loaded, forKey: cacheKey) }
         image = loaded

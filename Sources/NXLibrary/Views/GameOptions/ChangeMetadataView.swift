@@ -226,13 +226,19 @@ struct ChangeMetadataView: View {
             ScrollView {
                 VStack(spacing: canvas.u(8)) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                        rowView(row, focused: index == focus)
-                            .id(index)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
+                        let text = describe(row)
+                        SeleneActionButton(
+                            accessibilityLabel: [text.title, text.value].compactMap { $0 }.joined(separator: ". "),
+                            disabled: !enabled(row),
+                            action: {
                                 focus = index
                                 choose(row)
                             }
+                        ) {
+                            rowView(row, focused: index == focus)
+                        }
+                        .accessibilityAddTraits(isCurrent(row) ? .isSelected : [])
+                        .id(index)
                     }
                 }
                 .padding(.top, canvas.u(6))
@@ -258,9 +264,6 @@ struct ChangeMetadataView: View {
                 MaterialIconView(.check, size: 26).foregroundColor(SeleneTheme.focus)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(text.title). \(text.value ?? "")")
-        .accessibilityAddTraits(isCurrent(row) ? [.isButton, .isSelected] : .isButton)
     }
 
     private func icon(_ row: Row) -> MaterialIcon? {

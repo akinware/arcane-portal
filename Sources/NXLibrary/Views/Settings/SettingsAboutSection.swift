@@ -53,7 +53,7 @@ struct SettingsAboutSection: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(didCopyDiagnostics ? L10n.text("Copied") : L10n.text("Copy diagnostics"))
-                        Image(systemName: didCopyDiagnostics ? "checkmark" : "doc.on.doc")
+                        SeleneDecorativeIcon(didCopyDiagnostics ? "checkmark" : "doc.on.doc")
                     }
                     .seleneFont(14, .semibold)
                     .foregroundColor(SeleneTheme.glyph)
@@ -78,7 +78,7 @@ struct SettingsAboutSection: View {
                                     Text(credit.name)
                                         .seleneFont(15, .semibold)
                                         .foregroundColor(SeleneTheme.ink)
-                                    Image(systemName: "arrow.up.right")
+                                    SeleneDecorativeIcon("arrow.up.right")
                                         .seleneFont(11)
                                         .foregroundColor(SeleneTheme.ink60)
                                 }
@@ -111,7 +111,7 @@ struct SettingsAboutSection: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("https://github.com/mattxslv/Selene")
-                        Image(systemName: "arrow.up.right")
+                        SeleneDecorativeIcon("arrow.up.right")
                     }
                     .seleneFont(14, .semibold)
                     .foregroundColor(SeleneTheme.glyph)
@@ -147,7 +147,7 @@ struct SettingsAboutSection: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(L10n.text("Open project docs"))
-                        Image(systemName: "arrow.up.right")
+                        SeleneDecorativeIcon("arrow.up.right")
                     }
                     .seleneFont(14, .semibold)
                     .foregroundColor(SeleneTheme.glyph)
@@ -202,10 +202,9 @@ struct SettingsAboutSection: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: canvas.u(8))
-                    Image(systemName: "arrow.up.right")
+                    SeleneDecorativeIcon("arrow.up.right")
                         .seleneFont(16, .semibold)
                         .foregroundColor(SeleneTheme.glyph)
-                        .accessibilityHidden(true)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: SeleneTheme.cardRadius, style: .continuous))

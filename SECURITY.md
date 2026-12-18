@@ -17,3 +17,8 @@ Arcane Portal imports a private copy of keys, orchestrates an external engine an
 runs without the App Sandbox. Only import and launch game apps and engine
 checkouts you trust. Repository checks and diagnostic redaction reduce common
 mistakes; they do not replace reviewing what you share.
+
+Each GitHub Release includes a `SHA256SUMS.txt` manifest covering
+`ArcanePortal-<version>.dmg` and `NXLibrary-<version>.zip`. Verify downloads on
+macOS from the download folder with `shasum -a 256 -c SHA256SUMS.txt` (add
+`--ignore-missing` if you downloaded only one archive) before opening them.

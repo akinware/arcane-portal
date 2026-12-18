@@ -103,7 +103,8 @@ struct ConsoleView: View {
             VStack(spacing: 0) {
                 column(logs)
                 if showsHints {
-                    SeleneHintsBar(left: [HintItem(.b, searching ? L10n.text("Done") : L10n.text("Back"))],
+                    SeleneHintsBar(left: [HintItem(.b, searching ? L10n.text("Done") : L10n.text("Back"),
+                                                   action: { if searching { endSearch() } else if !confirmClear { leave() } })],
                                    right: [HintItem(.a, aLabel)],
                                    bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
                         .opacity(confirmClear ? 0 : 1)
@@ -153,6 +154,7 @@ struct ConsoleView: View {
                     .seleneFont(40)
                     .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: canvas.u(20))
                 Text(countLine(logs))
                     .seleneFont(15)

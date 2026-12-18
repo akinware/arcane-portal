@@ -142,12 +142,15 @@ struct SettingsDescriptorList: View {
     var body: some View {
         VStack(spacing: canvas.u(8)) {
             ForEach(rows) { row in
-                SeleneRow(Self.title(row), id: row.id, subtitle: row.about) {
-                    MaterialIconView(.chevron, size: 24)
-                        .foregroundColor(SeleneTheme.ink60)
+                SeleneActionButton(
+                    accessibilityLabel: [Self.title(row), L10n.text(row.about)].filter { !$0.isEmpty }.joined(separator: ". "),
+                    action: { onOpenGroup(row.group) }
+                ) {
+                    SeleneRow(Self.title(row), id: row.id, subtitle: row.about) {
+                        MaterialIconView(.chevron, size: 24)
+                            .foregroundColor(SeleneTheme.ink60)
+                    }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { onOpenGroup(row.group) }
             }
         }
     }

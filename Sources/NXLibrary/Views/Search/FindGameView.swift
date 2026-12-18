@@ -141,8 +141,10 @@ struct FindGameView: View {
                                      count: Self.columns),
                       spacing: canvas.u(28)) {
                 ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                    tile(game, selected: focused == index)
-                        .onTapGesture { pick(game) }
+                    SeleneActionButton(accessibilityLabel: game.name, action: { pick(game) }) {
+                        tile(game, selected: focused == index)
+                    }
+                    .accessibilityAddTraits(focused == index ? .isSelected : [])
                 }
             }
         }
@@ -170,10 +172,6 @@ struct FindGameView: View {
                 .multilineTextAlignment(.center)
                 .frame(width: canvas.u(160))
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(game.name)
-        .accessibilityAddTraits(.isButton)
     }
 
     // MARK: - Input

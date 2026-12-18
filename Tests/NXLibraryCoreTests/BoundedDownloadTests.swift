@@ -199,4 +199,66 @@ final class BoundedDownloadTests: XCTestCase {
             XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
         }
     }
+
+    func testSharedArtworkFetchImageDataRejectsUnsafeURLsRedirectsAndOver16MiB() async {
+        let client = URLSessionArtworkClient(session: session())
+
+        // Valid public HTTPS response succeeds
+        let payload = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        ChunkedStub.chunks = [payload]
+        let ok = await client.fetchImageData(from: url)
+        XCTAssertEqual(ok, payload)
+
+        // Unsafe initial URLs: plaintext loopback and link-local cloud metadata
+        for unsafe in ["http://127.0.0.1/art.png", "https://169.254.169.254/latest/meta-data", "file:///etc/passwd"] {
+            let result = await client.fetchImageData(from: URL(string: unsafe)!)
+            XCTAssertNil(result, "Expected rejection for \(unsafe)")
+        }
+
+        // 302 redirect to plaintext loopback is rejected
+        ChunkedStub.redirect = URL(string: "http://127.0.0.1/internal.png")!
+        ChunkedStub.chunks = [payload]
+        let redirected = await client.fetchImageData(from: url)
+        XCTAssertNil(redirected, "Expected rejection for 302 redirect to http://127.0.0.1/...")
+
+        // >16 MiB declared Content-Length is rejected
+        ChunkedStub.redirect = nil
+        ChunkedStub.declaredLength = URLSessionArtworkClient.defaultMaxBytes + 1
+        ChunkedStub.chunks = [payload]
+        let declaredTooLarge = await client.fetchImageData(from: url)
+        XCTAssertNil(declaredTooLarge, "Expected rejection for Content-Length > 16 MiB")
+
+        // >16 MiB streamed chunks without Content-Length are rejected
+        ChunkedStub.declaredLength = nil
+        let eightMiB = Data(count: 8 * 1024 * 1024)
+        ChunkedStub.chunks = [eightMiB, eightMiB, Data([0x01])]
+        let streamedTooLarge = await client.fetchImageData(from: url)
+        XCTAssertNil(streamedTooLarge, "Expected rejection for streamed body > 16 MiB")
+    }
+
+    func testSteamCDNArtworkClientPinsInitialAndRedirectHosts() async {
+        let steamClient = URLSessionArtworkClient(session: session(), validateURL: RemoteMediaURL.isSteamCDN)
+        let steamURL = URL(string: "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/440/header.jpg")!
+        let payload = Data([0xFF, 0xD8, 0xFF, 0xE0])
+
+        // Direct Steam CDN fetch succeeds
+        ChunkedStub.chunks = [payload]
+        let direct = await steamClient.fetchImageData(from: steamURL)
+        XCTAssertEqual(direct, payload)
+
+        // Redirect within Steam CDN succeeds
+        ChunkedStub.redirect = URL(string: "https://cdn.steamusercontent.com/ugc/440/header.jpg")!
+        let sameCDN = await steamClient.fetchImageData(from: steamURL)
+        XCTAssertEqual(sameCDN, payload)
+
+        // Redirect off Steam CDN is rejected
+        ChunkedStub.redirect = URL(string: "https://example.invalid/redirected.jpg")!
+        let offCDN = await steamClient.fetchImageData(from: steamURL)
+        XCTAssertNil(offCDN, "Steam CDN client must reject redirects leaving Steam CDN hosts")
+
+        // Non-Steam initial URL is rejected
+        ChunkedStub.redirect = nil
+        let nonSteam = await steamClient.fetchImageData(from: url)
+        XCTAssertNil(nonSteam, "Steam CDN client must reject non-Steam initial URLs")
+    }
 }
