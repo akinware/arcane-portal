@@ -936,7 +936,7 @@ struct WindowsGamesConsoleView: View {
                                         SoundEffectService.shared.play(.focus)
                                     } label: {
                                         HStack(spacing: 10) {
-                                            Image(systemName: g.isInstalled ? "play.circle.fill" : "arrow.down.circle")
+                                            SeleneDecorativeIcon(g.isInstalled ? "play.circle.fill" : "arrow.down.circle")
                                                 .foregroundStyle(g.isInstalled ? .green : .purple)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(g.title).font(.callout.weight(isSelected ? .bold : .medium)).foregroundStyle(.white).lineLimit(1)
@@ -971,13 +971,13 @@ struct WindowsGamesConsoleView: View {
                                         gp.launchCrossOverGame(item)
                                     } label: {
                                         HStack(spacing: 10) {
-                                            Image(systemName: "shippingbox.fill").foregroundStyle(.orange)
+                                            SeleneDecorativeIcon("shippingbox.fill").foregroundStyle(.orange)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(item.title).font(.callout.weight(isSelected ? .bold : .medium)).foregroundStyle(.white).lineLimit(1)
                                                 Text("Bottle: \(item.bottleName)").font(.caption2).foregroundStyle(.orange.opacity(0.85))
                                             }
                                             Spacer()
-                                            Image(systemName: "play.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
+                                            SeleneDecorativeIcon("play.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
                                         }
                                         .padding(8)
                                         .background(isSelected ? Color.orange.opacity(0.24) : Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -1057,12 +1057,8 @@ struct WindowsGamesConsoleView: View {
     @ViewBuilder
     private func posterThumb(appID: Int?) -> some View {
         if let appID, let url = GamePortConsoleModel.steamPosterURL(appID: appID) {
-            AsyncImage(url: url) { phase in
-                if let img = phase.image {
-                    img.resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Color.white.opacity(0.08)
-                }
+            BoundedRemoteImage(url: url, maxPixelSize: 256, client: .steamCDN) {
+                Color.white.opacity(0.08)
             }
             .frame(width: 34, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1070,7 +1066,7 @@ struct WindowsGamesConsoleView: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(Color.white.opacity(0.08))
                 .frame(width: 34, height: 48)
-                .overlay(Image(systemName: "gamecontroller").font(.caption).foregroundStyle(.white.opacity(0.5)))
+                .overlay(SeleneDecorativeIcon("gamecontroller").font(.caption).foregroundStyle(.white.opacity(0.5)))
         }
     }
 
@@ -1118,7 +1114,7 @@ struct WindowsGamesConsoleView: View {
                         // Compatibility + Live RAM-Tier Verdicts
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                Image(systemName: evidence.level == .blocked ? "xmark.octagon.fill" : "checkmark.shield.fill")
+                                SeleneDecorativeIcon(evidence.level == .blocked ? "xmark.octagon.fill" : "checkmark.shield.fill")
                                     .foregroundStyle(evidence.level == .blocked ? .red : .green)
                                 Text(evidence.title).font(.headline).foregroundStyle(.white)
                             }
@@ -1165,7 +1161,7 @@ struct WindowsGamesConsoleView: View {
             }
         } else {
             VStack(spacing: 12) {
-                Image(systemName: "desktopcomputer").font(.largeTitle).foregroundStyle(.white.opacity(0.5))
+                SeleneDecorativeIcon("desktopcomputer").font(.largeTitle).foregroundStyle(.white.opacity(0.5))
                 Text("Select any Windows game to configure or play").foregroundStyle(.white.opacity(0.7))
             }
         }
@@ -1174,12 +1170,8 @@ struct WindowsGamesConsoleView: View {
     private func heroBanner(recipe: Recipe, profile: Profile?) -> some View {
         ZStack(alignment: .bottomLeading) {
             if let appID = recipe.steamAppID, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
-                AsyncImage(url: url) { phase in
-                    if let img = phase.image {
-                        img.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        Color.white.opacity(0.06)
-                    }
+                BoundedRemoteImage(url: url, maxPixelSize: 1600, client: .steamCDN) {
+                    Color.white.opacity(0.06)
                 }
                 .frame(height: 190)
                 .clipped()
@@ -1325,7 +1317,7 @@ struct WindowsGamesConsoleView: View {
             GameLaunchStatusPanel(profile: profile, recipe: recipe)
         case .running(let id, let sec, let fps) where id == profile.id:
             HStack(spacing: 8) {
-                Image(systemName: "play.circle.fill").foregroundStyle(.green)
+                SeleneDecorativeIcon("play.circle.fill").foregroundStyle(.green)
                 let fpsText = fps.map { " · \(Int($0.rounded())) FPS" } ?? ""
                 Text("Running (\(sec)s)\(fpsText)").foregroundStyle(.white)
             }.padding(12).background(Color.green.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
@@ -1501,7 +1493,7 @@ struct WindowsGamesConsoleView: View {
                             gp.launchCrossOverGame(item)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "play.fill").font(.caption2)
+                                SeleneDecorativeIcon("play.fill").font(.caption2)
                                 Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
                                 Text("· \(item.bottleName)").font(.caption2).foregroundStyle(.white.opacity(0.65))
                             }
@@ -1622,10 +1614,9 @@ struct WindowsGamesConsoleView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
                             ForEach(Array(games.enumerated()), id: \.element.id) { idx, game in
                                 VStack(alignment: .leading, spacing: 8) {
-                                    if let url = game.artworkURL {
-                                        AsyncImage(url: url) { phase in
-                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                            else { Color.white.opacity(0.08) }
+                                    if let url = game.artworkURL, RemoteMediaURL.isPublicHTTPS(url) {
+                                        BoundedRemoteImage(url: url, maxPixelSize: 600) {
+                                            Color.white.opacity(0.08)
                                         }
                                         .frame(height: 120).clipped()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1676,7 +1667,7 @@ struct WindowsGamesConsoleView: View {
                     Text("CrossOver Mode (0 MB Engine & 1-Click Bottles)").font(.largeTitle.bold()).foregroundStyle(.white)
                     if let cx = gp.crossOverInstallation {
                         HStack(spacing: 12) {
-                            Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(.green)
+                            SeleneDecorativeIcon("checkmark.seal.fill").font(.title2).foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("CrossOver \(cx.version ?? "") connected at \(cx.appURL.path)").font(.headline).foregroundStyle(.white)
                                 Text("Available as a 0 MB system engine for all PowerKit, Epic, GOG & Steam Bridge games — plus 1-click bottle launch below.")
@@ -1687,7 +1678,7 @@ struct WindowsGamesConsoleView: View {
                         .background(Color.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
                     } else {
                         HStack(spacing: 12) {
-                            Image(systemName: "sparkles").font(.title2).foregroundStyle(.cyan)
+                            SeleneDecorativeIcon("sparkles").font(.title2).foregroundStyle(.cyan)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("CrossOver.app not installed — GamePort PowerKit is active").font(.headline).foregroundStyle(.white)
                                 Text("You don't need CrossOver! GamePort PowerKit runs your games with free built-in engines, DXMT/DXVK/D3DMetal, and APFS snapshots.")
@@ -1704,9 +1695,8 @@ struct WindowsGamesConsoleView: View {
                             ForEach(Array(gp.crossOverGames.enumerated()), id: \.element.id) { idx, item in
                                 VStack(alignment: .leading, spacing: 8) {
                                     if case .steam(let appID) = item.kind, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
-                                        AsyncImage(url: url) { phase in
-                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                            else { Color.orange.opacity(0.12) }
+                                        BoundedRemoteImage(url: url, maxPixelSize: 600, client: .steamCDN) {
+                                            Color.orange.opacity(0.12)
                                         }
                                         .frame(height: 100).clipped()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1750,7 +1740,7 @@ struct WindowsGamesConsoleView: View {
                             gp.launchStorefrontGame(game)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "play.fill").font(.caption2)
+                                SeleneDecorativeIcon("play.fill").font(.caption2)
                                 Text(game.title).font(.caption.weight(.semibold)).lineLimit(1)
                                 Text("· \(game.store.displayName)").font(.caption2).foregroundStyle(.white.opacity(0.65))
                             }

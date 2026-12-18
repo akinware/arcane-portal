@@ -132,9 +132,16 @@ struct SavesPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: canvas.u(8)) {
                     ForEach(Array(rows.enumerated()), id: \.element) { index, row in
-                        rowView(row, focused: index == focus)
-                            .id(row).contentShape(Rectangle())
-                            .onTapGesture { focus = index; activate(row) }
+                        let text = description(row)
+                        SeleneActionButton(
+                            accessibilityLabel: text.title + ". " + subtitle(row),
+                            accessibilityValue: text.value,
+                            disabled: !text.enabled,
+                            action: { focus = index; activate(row) }
+                        ) {
+                            rowView(row, focused: index == focus)
+                        }
+                        .id(row)
                     }
                 }.padding(.top, canvas.u(6)).padding(.bottom, canvas.u(24))
             }.scrollIndicators(.hidden)
@@ -195,10 +202,6 @@ struct SavesPanel: View {
                 }
             }.foregroundColor(SeleneTheme.ink60)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text.title + ". " + subtitle(row)).accessibilityValue(text.value ?? "")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { activate(row) }
     }
 
     @ViewBuilder private var confirmation: some View {

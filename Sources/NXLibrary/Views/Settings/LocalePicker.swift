@@ -46,6 +46,7 @@ struct LocalePicker: View {
             SeleneTheme.scrim65.ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(alignment: .leading, spacing: canvas.u(16)) {
                 Text(L10n.text(mode == .language ? "Choose app language" : "Regional formats")).seleneFont(32, .semibold).foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text(L10n.text(mode == .language ? "Menus, genres and available game descriptions. The games’ own language stays separate." : "Dates, numbers and sizes only. Game descriptions follow the app language."))
                     .seleneFont(16).foregroundColor(SeleneTheme.ink60)
                 if mode == .region {

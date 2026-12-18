@@ -17,12 +17,7 @@ public actor DatabaseMetadataService {
         let issue: DatabaseMetadataIssue?
         let fetchedAt: Date
     }
-    private struct Flight {
-        let id: UUID
-        let task: Task<DatabaseMetadataResult, Never>
-        var waiters: Set<UUID>
-    }
-    private var pending: [CriticRatingQuery: Flight] = [:]
+    private var pending = SingleFlightGroup<CriticRatingQuery, DatabaseMetadataResult, Never>()
 
     public init(database: MetadataDatabase, directory: URL = AppData.supportRoot.appendingPathComponent("metadata/databases"),
                 transport: Transport? = nil) {
@@ -32,26 +27,12 @@ public actor DatabaseMetadataService {
     public func load(_ query: CriticRatingQuery, now: Date = Date(), forceRefresh: Bool = false) async -> DatabaseMetadataResult {
         guard !Task.isCancelled else { return .missing(.cancelled) }
         guard !query.name.isEmpty, query.name.count <= 300 else { return .missing(.notFound) }
-        let waiter = UUID()
-        var flight: Flight
-        if let saved = pending[query] { flight = saved; flight.waiters.insert(waiter) }
-        else {
-            guard pending.count < 4 else { return .missing(.unavailable) }
-            flight = Flight(id: UUID(), task: Task { await self.resolve(query, now: now, forceRefresh: forceRefresh) }, waiters: [waiter])
+        guard let handle = pending.joinOrStart(for: query, maxConcurrent: 4, makeTask: {
+            Task { await self.resolve(query, now: now, forceRefresh: forceRefresh) }
+        }) else { return .missing(.unavailable) }
+        return await handle.awaitValue(on: self, cancelledValue: .missing(.cancelled)) { service, handle in
+            _ = service.pending.release(handle)
         }
-        pending[query] = flight
-        let id = flight.id, task = flight.task
-        return await withTaskCancellationHandler(operation: {
-            defer { release(query, id: id, waiter: waiter) }
-            let result = await task.value
-            return Task.isCancelled ? .missing(.cancelled) : result
-        }, onCancel: { Task { await self.release(query, id: id, waiter: waiter) } })
-    }
-    private func release(_ query: CriticRatingQuery, id: UUID, waiter: UUID) {
-        guard var flight = pending[query], flight.id == id else { return }
-        flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[query] = nil }
-        else { pending[query] = flight }
     }
     private func resolve(_ query: CriticRatingQuery, now: Date, forceRefresh: Bool) async -> DatabaseMetadataResult {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]

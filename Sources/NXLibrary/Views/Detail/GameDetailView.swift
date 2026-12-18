@@ -360,7 +360,10 @@ struct GameDetailView: View {
     private var viewerOverlay: some View {
         if let viewer {
             ScreenshotViewer(titleID: viewer.titleID, urls: viewer.urls, state: viewer.state,
-                             artwork: artwork, onClose: closeViewer)
+                             artwork: artwork,
+                             onPrevious: { handleViewer(.navigateLeft) },
+                             onNext: { handleViewer(.navigateRight) },
+                             onClose: closeViewer)
                 .transition(.opacity)
         }
     }
