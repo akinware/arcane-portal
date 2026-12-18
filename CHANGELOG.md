@@ -4,6 +4,39 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## 0.3.13 — 2026-12-18
+
+### Added
+
+- **Windows games with a controller, everywhere.** A Windows game's Options is now a full Selene screen instead of a
+  macOS window, in four levels: Main, Graphics & Engine, Run History & Diagnostics, and Maintenance & Files. The
+  Windows games screen works with a controller or the keyboard: LB and RB change tabs, the list and the actions
+  beside it are both reachable, A confirms and B steps back. Every row in Settings → Windows (GamePort) can be reached
+  and used with a controller too.
+- **Selene dialogs for GamePort.** Moving your games to another drive, signing in to Epic Games or GOG, adding a
+  Steam game and downloading a Steam game now open as Selene dialogs that a controller can use, instead of macOS
+  windows.
+- **GamePort in every language.** The Windows (GamePort) screens and settings are translated into all seven
+  languages Arcane Portal speaks.
+- **VoiceOver.** Switches, sliders, pickers and tabs say their name and their state. VoiceOver also reads status
+  changes as they happen: launch stages, errors, search and filter result counts, Copied, and the notices of Mods
+  and Cheats.
+
+### Changed
+
+- **Clearer GamePort errors.** When something in Settings → Windows (GamePort) fails, such as installing an engine
+  or signing in, a notice says what went wrong in plain words, with **Retry**. When a Windows game fails to start,
+  download or stop, its Spotlight page shows the problem with **Dismiss** and **Retry**, instead of a raw error line.
+
+### Fixed
+
+- **Safer downloads.** Artwork, logos, online backgrounds and their thumbnails, Nintendo Store details and the GameTDB
+  cover index come only over HTTPS from the sites they belong to, with size limits, and every redirect is checked.
+  Store and source links open only web pages.
+- **Safer mods and settings files.** The mod installer refuses archives that are too large, hold too many files or
+  contain unexpected file types. A game's environment variables and mod folder names can no longer contain line
+  breaks or control characters, which could have split them into extra settings.
+
 ## 0.3.12 — 2026-12-06
 
 ### Added
