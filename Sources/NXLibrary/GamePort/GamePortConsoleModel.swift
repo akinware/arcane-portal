@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import GamePortKit
 import NXLibraryCore
@@ -96,8 +97,9 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var statusLog: [String] = []
     /// Scoped per-game or per-profile Spotlight errors with Dismiss and Retry actions.
     @Published var gameErrors: [GamePortGameErrorKey: GamePortGameError] = [:]
-    @Published var steamDownload: SteamDownloadSession?
-    @Published var steamDownloadPresented = false
+    /// Unified non-blocking download queue across Steam, Epic Games, and GOG.
+    let downloadQueue = DownloadQueueManager()
+    private var downloadQueueCancellable: AnyCancellable?
     /// A Windows game Play handed to Mac Steam, while GamePort watches for it (`startInMacSteam`).
     @Published var macSteamStart: MacSteamStart?
     /// Settings → Keep Steam in the background, mirrored by the shell for Mac Steam's Windows games.
@@ -111,15 +113,23 @@ final class GamePortConsoleModel: ObservableObject {
     private var launchMonitorTask: Task<Void, Never>?
     var macSteamStartTask: Task<Void, Never>?
     var highballStartTask: Task<Void, Never>?
-    private var steamDownloadTask: Task<Void, Never>?
     /// Watchdog that stops the launched game's Wine session if Arcane is force quit.
     private var launchGuard: Process?
     private var lastBridgeLaunch: (title: String, executable: URL, allowVACOverride: Bool, resolve: @Sendable (GamePort, @escaping ProgressHandler) throws -> String)?
 
     init() {
         communityVerdicts = gameport.telemetry.loadCachedVerdicts()
-        // DepotDownloader is a separate process: quitting Arcane must not leave it downloading
-        // on its own (a later download of the same game would then fight it for the files).
+        downloadQueue.configure(
+            gameportProvider: { [weak self] in self?.gameport ?? GamePort() },
+            isMovingStorageProvider: { [weak self] in self?.isMovingStorage ?? false },
+            logHandler: { [weak self] line in self?.say(line) },
+            refreshHandler: { [weak self] in self?.refresh() }
+        )
+        downloadQueueCancellable = downloadQueue.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // Download workers (DepotDownloader, legendary, gogdl) are separate child processes:
+        // quitting Arcane terminates them cleanly while keeping resumable queue state on disk.
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { _ in
@@ -131,10 +141,7 @@ final class GamePortConsoleModel: ObservableObject {
                     try? model.gameport.stop(profileID)
                 }
                 model.launchGuard?.terminate()
-                guard let s = model.steamDownload, s.isActive else { return }
-                model.steamDownloadTask?.cancel()
-                let dir = model.gameport.steamDepot.depotDirectory(appID: s.appID)
-                model.gameport.steamQRDownloader.tool.stopRunning(directory: dir, timeout: 2)
+                model.downloadQueue.terminateForAppExit(gameport: model.gameport)
             }
         }
         // A drive with GamePort's folder (or a Steam library) plugged in or ejected: look again.
@@ -159,9 +166,9 @@ final class GamePortConsoleModel: ObservableObject {
     }
 
     /// Switches to the chosen folder when its drive came back, or to the internal one when it went away,
-    /// and says so. Not while a game or a job runs: their files must not change place under them.
+    /// and says so. Not while a game, job, or download runs: their files must not change place under them.
     func storageMayHaveChanged() {
-        guard busy == nil, !launchState.isLaunching, steamDownload?.isActive != true else { return }
+        guard busy == nil, !launchState.isLaunching, !downloadQueue.hasActiveDownload else { return }
         if case .running = launchState { return }
         let wanted = Paths.default().root.standardizedFileURL.path
         guard wanted != gameport.paths.root.standardizedFileURL.path else {
@@ -437,34 +444,25 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
-    func downloadEpicGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil) {
+    func downloadEpicGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil, origin: DownloadOrigin = .console) {
         if let hubGame { clearGameError(for: hubGame) }
-        job(
-            "Downloading \(game.title) (Epic)",
-            onError: { [weak self] error in
-                guard let self, let hubGame else { return }
-                let message = GamePortErrorPresentation.message(
-                    for: error,
-                    fallback: "Could not download \(game.title) from Epic Games. Check your connection and Epic sign-in, then try again."
-                )
-                self.setGameError(
-                    for: hubGame,
-                    title: "Download failed",
-                    message: message,
-                    retry: { [weak self] in self?.downloadEpicGame(game, hubGame: hubGame) }
-                )
-            }
-        ) { kit, progress in
-            _ = try await kit.epic.download(appName: game.appID, progress: progress)
-            return "Downloaded \(game.title)"
+        downloadQueue.enqueueEpic(game, origin: origin) { [weak self] error in
+            guard let self, let hubGame else { return }
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "Could not download \(game.title) from Epic Games. Check your connection and Epic sign-in, then try again."
+            )
+            self.setGameError(
+                for: hubGame,
+                title: "Download failed",
+                message: message,
+                retry: { [weak self] in self?.downloadEpicGame(game, hubGame: hubGame, origin: origin) }
+            )
         }
     }
 
-    func downloadGOGGame(gameID: String) {
-        job("Downloading GOG \(gameID)") { kit, progress in
-            _ = try await kit.gog.download(gameID: gameID, progress: progress)
-            return "Downloaded GOG game \(gameID)"
-        }
+    func downloadGOGGame(gameID: String, title: String? = nil, origin: DownloadOrigin = .console) {
+        downloadQueue.enqueueGOG(gameID: gameID, title: title, origin: origin)
     }
 
     func launchViaBridge(profile: Profile, recipe: Recipe, executable: URL, allowVACOverride: Bool = false) {
@@ -576,101 +574,24 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
-    // MARK: - Native in-app Steam download (Steam Mobile QR sign-in, no Windows Steam, no Terminal)
+    // MARK: - Unified in-app downloads (Steam QR, Epic Games, GOG)
 
-    /// Starts (or re-shows) the native in-app Windows game download for a Steam AppID.
+    /// Enqueues (or re-shows) the native in-app Windows game download for a Steam AppID.
     /// The first download shows a Steam Mobile App QR code; later ones reuse the remembered session.
     /// Downloads a game without Windows Steam, or with `update`, brings an already downloaded one
     /// up to date (only changed files are fetched; the game stays playable when nothing changed).
-    func startSteamDownload(appID: Int, title: String, origin: SteamDownloadSession.Origin, vacNote: Bool = false, update: Bool = false) {
-        if let busy {
-            say("✗ Wait for \(busy) to finish before downloading \(title).")
-            return
-        }
-        if let current = steamDownload, current.isActive {
-            if current.appID == appID {
-                steamDownloadPresented = true
-                return
-            }
-            say("✗ Already downloading \(current.title). Cancel it first to start \(title).")
-            steamDownloadPresented = true
-            return
-        }
-        let downloader = gameport.steamQRDownloader
-        let account = ExternalDiscovery.macSteamAccountName()
-        let silent = downloader.canSignInSilently(preferredAccount: account)
-        let session = SteamDownloadSession(
-            appID: appID,
-            title: title,
-            origin: origin,
-            vacNote: vacNote,
-            phase: .preparing(silent ? "Signing in to Steam…" : "Requesting a sign-in QR code…")
-        )
-        var started = session
-        started.isUpdate = update
-        steamDownload = started
-        steamDownloadPresented = true
-        say(update ? "▶ Checking \(title) for updates (Steam \(appID))" : "▶ Downloading \(title) (Steam \(appID))")
-        let sessionID = session.id
-
-        steamDownloadTask?.cancel()
-        steamDownloadTask = Task { [weak self] in
-            let stream = downloader.download(appID: appID, title: title, preferredAccount: account)
-            do {
-                for try await event in stream {
-                    guard let self, self.steamDownload?.id == sessionID else { return }
-                    self.steamDownload?.apply(event)
-                    if case .completed(_, let exe) = event {
-                        switch self.steamDownload?.updateChanged {
-                        case false?: self.say("✓ \(title) is up to date")
-                        case true?: self.say("✓ Updated \(title)")
-                        case nil: self.say("✓ Downloaded \(title)\(exe.map { " (\($0.lastPathComponent))" } ?? "")")
-                        }
-                        self.refresh()
-                        try? await Task.sleep(nanoseconds: 1_400_000_000)
-                        if self.steamDownload?.id == sessionID { self.dismissSteamDownload() }
-                    }
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                guard let self, self.steamDownload?.id == sessionID else { return }
-                let friendly = GamePortErrorPresentation.message(
-                    for: error,
-                    fallback: "Could not download \(title). Check your connection and Steam sign-in, then try again."
-                )
-                self.steamDownload?.phase = .failed(friendly)
-                self.say("✗ \(title): \(error)")
-                self.refresh()
-            }
-        }
+    func startSteamDownload(appID: Int, title: String, origin: DownloadOrigin, vacNote: Bool = false, update: Bool = false) {
+        downloadQueue.enqueueSteam(appID: appID, title: title, origin: origin, vacNote: vacNote, update: update)
     }
 
-    /// Stops the running download (DepotDownloader is terminated) and closes the sheet.
+    /// Stops the active download cleanly and removes it from the queue.
     func cancelSteamDownload() {
-        if let s = steamDownload, s.isActive { say("✗ Cancelled download of \(s.title)") }
-        steamDownloadTask?.cancel()
-        steamDownloadTask = nil
-        steamDownload = nil
-        steamDownloadPresented = false
-        refresh()
+        downloadQueue.cancelActive()
     }
 
-    /// Closes a finished / failed session. Active downloads keep running when only hidden.
+    /// Hides the download manager overlay while keeping active downloads running in the background.
     func dismissSteamDownload() {
-        if steamDownload?.isActive == true {
-            steamDownloadPresented = false
-            return
-        }
-        steamDownloadTask = nil
-        steamDownload = nil
-        steamDownloadPresented = false
-    }
-
-    func retrySteamDownload() {
-        guard let s = steamDownload else { return }
-        steamDownload = nil
-        startSteamDownload(appID: s.appID, title: s.title, origin: s.origin, vacNote: s.vacNote, update: s.isUpdate)
+        downloadQueue.hide()
     }
 
     /// Forgets every remembered Steam QR sign-in (DepotDownloader's private token store).
@@ -678,19 +599,6 @@ final class GamePortConsoleModel: ObservableObject {
         gameport.steamQRDownloader.tool.signOutAll()
         say("✓ Signed out of in-app Steam downloads")
         refresh()
-    }
-
-    /// A sheet binding that only presents for one origin, so Spotlight and the Console never both show it.
-    func steamDownloadSheetBinding(for origin: SteamDownloadSession.Origin) -> Binding<SteamDownloadSession?> {
-        Binding(
-            get: { [weak self] in
-                guard let self, self.steamDownloadPresented, let s = self.steamDownload, s.origin == origin else { return nil }
-                return s
-            },
-            set: { [weak self] value in
-                if value == nil { self?.dismissSteamDownload() }
-            }
-        )
     }
 
     /// Runs `work` in the background with progress in the diagnostic status log. `then` runs on the main actor

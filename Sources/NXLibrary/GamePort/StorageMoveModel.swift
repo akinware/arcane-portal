@@ -74,8 +74,8 @@ extension GamePortConsoleModel {
             onError?("Cannot change GamePort folder", message, nil)
             return false
         }
-        if let download = steamDownload, download.isActive {
-            let message = "Wait for \(download.title) to finish downloading or cancel the download before changing your GamePort folder."
+        if let download = downloadQueue.activeEntry {
+            let message = "Wait for \(download.title) (\(download.storefront.displayName)) to finish downloading, or pause or cancel it before changing your GamePort folder."
             say("✗ \(message)")
             onError?("Cannot change GamePort folder", message, nil)
             return false
