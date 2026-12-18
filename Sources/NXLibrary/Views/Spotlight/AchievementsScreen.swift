@@ -117,6 +117,7 @@ struct AchievementsScreen: View {
         // Swallows clicks so the page underneath never takes them.
         .contentShape(Rectangle())
         .onTapGesture {}
+        .accessibilityHidden(true)
     }
 
     /// The logo, then the newest unlocked icons (look only, no focus stop); no strip before the first unlock.

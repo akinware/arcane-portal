@@ -120,6 +120,7 @@ struct AddGameView: View {
                 .foregroundColor(SeleneTheme.ink)
                 .lineLimit(1)
                 .padding(.leading, canvas.u(6))
+                .accessibilityAddTraits(.isHeader)
             stepLine
                 .padding(.leading, canvas.u(8))
                 .padding(.top, canvas.u(4))

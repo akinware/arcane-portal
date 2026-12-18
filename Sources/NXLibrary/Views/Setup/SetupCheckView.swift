@@ -40,6 +40,7 @@ struct SetupCheckView: View {
                 Text(L10n.text("Let's get Arcane Portal ready"))
                     .seleneFont(46, .semibold)
                     .foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text(L10n.text("Check what you need to build. Your games come next."))
                     .seleneFont(19)
                     .foregroundColor(SeleneTheme.ink75)
@@ -156,6 +157,7 @@ struct SetupCheckView: View {
             VStack(alignment: .leading, spacing: canvas.u(6)) {
                 HStack(spacing: canvas.u(12)) {
                     Text(L10n.text(story.title)).seleneFont(24, .semibold).foregroundColor(SeleneTheme.ink)
+                        .accessibilityAddTraits(.isHeader)
                     Text(story.state.uppercased())
                         .seleneFont(13, .bold)
                         .foregroundColor(story.tone)
