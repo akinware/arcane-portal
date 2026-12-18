@@ -165,6 +165,8 @@ extension GameOptionsView {
         case .removeSources:
             SoundEffectService.shared.play(.click)
             askConfirm(.removeSources)
+        case .launchOptions:
+            break
         }
     }
 

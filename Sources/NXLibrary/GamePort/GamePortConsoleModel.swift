@@ -34,6 +34,8 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var installedEngines: [InstalledEngine] = []
     @Published var recipes: [Recipe] = []
     @Published var profiles: [Profile] = []
+    /// Per-profile custom launch arguments and ordered environment variable overrides.
+    @Published var launchOptionsByProfile: [String: WindowsGameLaunchOptions] = [:]
     /// The game the Windows games screen should show next time it opens (set by Spotlight's
     /// Options, cleared once the screen has selected it).
     @Published var focusRecipeID: String?
@@ -184,6 +186,12 @@ final class GamePortConsoleModel: ObservableObject {
         engineCatalog = gameport.engineCatalog()
         recipes = gameport.catalog.sorted
         profiles = gameport.profiles.all()
+        launchOptionsByProfile = profiles.reduce(into: [:]) { map, profile in
+            map[profile.id] = WindowsLaunchOptionsStore.load(
+                profileDirectory: gameport.profiles.directory(profile.id),
+                fallbackEnvironment: profile.environment
+            )
+        }
         profilesByRecipe = Dictionary(
             profiles.compactMap { p in p.recipeID.map { ($0, p) } },
             uniquingKeysWith: { first, _ in first }
@@ -529,8 +537,17 @@ final class GamePortConsoleModel: ObservableObject {
             let gameLog = kit.profiles.logs(profileID).appendingPathComponent("bridge-game.log")
             let gameLogStart = (try? FileManager.default.attributesOfItem(atPath: gameLog.path)[.size] as? UInt64) ?? 0
             let process: Process
+            let customArgs = WindowsLaunchOptionsStore.load(
+                profileDirectory: kit.profiles.directory(profileID),
+                fallbackEnvironment: (try? kit.profiles.load(profileID))?.environment ?? [:]
+            ).tokenizedArguments
             do {
-                process = try kit.launchWithSteamBridge(profileID, executable: executable, allowVACOverride: allowVACOverride) { msg in
+                process = try kit.launchWithSteamBridge(
+                    profileID,
+                    executable: executable,
+                    arguments: customArgs,
+                    allowVACOverride: allowVACOverride
+                ) { msg in
                     progress(msg)
                     if !msg.hasPrefix("Automatic snapshot"), !msg.hasPrefix("Launching ") { show(msg) }
                 }
@@ -731,6 +748,91 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
+    func launchOptions(for profile: Profile) -> WindowsGameLaunchOptions {
+        launchOptionsByProfile[profile.id] ?? WindowsLaunchOptionsStore.load(
+            profileDirectory: gameport.profiles.directory(profile.id),
+            fallbackEnvironment: profile.environment
+        )
+    }
+
+    func setLaunchArguments(_ rawArguments: String, for profileID: String) {
+        let normalized = LaunchArgumentParser.normalize(rawArguments)
+        let profileDirectory = gameport.profiles.directory(profileID)
+        let existingProfile = try? gameport.profiles.load(profileID)
+        var options = launchOptionsByProfile[profileID] ?? WindowsLaunchOptionsStore.load(
+            profileDirectory: profileDirectory,
+            fallbackEnvironment: existingProfile?.environment ?? [:]
+        )
+        options.launchArguments = normalized
+        do {
+            try WindowsLaunchOptionsStore.save(options, profileDirectory: profileDirectory)
+            launchOptionsByProfile[profileID] = options
+            if existingProfile?.program != nil {
+                updateProfile(profileID) { $0.program?.arguments = options.tokenizedArguments }
+            } else {
+                clearGameError(forProfileID: profileID)
+                objectWillChange.send()
+            }
+        } catch {
+            say("✗ \(error)")
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "GamePort could not save launch arguments for this game. Try again."
+            )
+            setGameError(forProfileID: profileID, title: "Could not save game settings", message: message)
+        }
+    }
+
+    func setEnvironmentVariables(_ variables: [LaunchEnvironmentVariable], for profileID: String) {
+        guard !variables.contains(where: { LaunchArgumentParser.environmentKeyError(for: $0.key) != nil }) else {
+            return
+        }
+        let cleaned = variables.map { pair in
+            LaunchEnvironmentVariable(
+                id: pair.id,
+                key: pair.key.trimmingCharacters(in: .whitespacesAndNewlines),
+                value: pair.value
+            )
+        }
+        let profileDirectory = gameport.profiles.directory(profileID)
+        let existingProfile = try? gameport.profiles.load(profileID)
+        var options = launchOptionsByProfile[profileID] ?? WindowsLaunchOptionsStore.load(
+            profileDirectory: profileDirectory,
+            fallbackEnvironment: existingProfile?.environment ?? [:]
+        )
+        options.environmentVariables = cleaned
+        do {
+            try WindowsLaunchOptionsStore.save(options, profileDirectory: profileDirectory)
+            launchOptionsByProfile[profileID] = options
+            updateProfile(profileID) { $0.environment = options.mergedEnvironment }
+        } catch {
+            say("✗ \(error)")
+            let message = GamePortErrorPresentation.message(
+                for: error,
+                fallback: "GamePort could not save environment variables for this game. Try again."
+            )
+            setGameError(forProfileID: profileID, title: "Could not save game settings", message: message)
+        }
+    }
+
+    func diagnosticReport(for profileID: String) -> String {
+        let base = gameport.diagnosticReport(profileID: profileID)
+        let profile = try? gameport.profiles.load(profileID)
+        let options = launchOptionsByProfile[profileID] ?? WindowsLaunchOptionsStore.load(
+            profileDirectory: gameport.profiles.directory(profileID),
+            fallbackEnvironment: profile?.environment ?? [:]
+        )
+        var mergedEnv = profile?.environment ?? [:]
+        for (key, value) in options.mergedEnvironment {
+            mergedEnv[key] = value
+        }
+        return LaunchArgumentParser.redactedDiagnosticReport(
+            base,
+            launchArguments: options.launchArguments,
+            environment: mergedEnv
+        )
+    }
+
     func updateProfile(_ profileID: String, mutate: (inout Profile) -> Void) {
         do {
             var p = try gameport.profiles.load(profileID)
@@ -789,8 +891,47 @@ final class GamePortConsoleModel: ObservableObject {
                 )
             }
         ) { kit, progress in
+            let customArgs = WindowsLaunchOptionsStore.load(
+                profileDirectory: kit.profiles.directory(profile.id),
+                fallbackEnvironment: (try? kit.profiles.load(profile.id))?.environment ?? [:]
+            ).tokenizedArguments
             do {
-                _ = try kit.play(profile.id, progress: progress)
+                if !customArgs.isEmpty && profile.program == nil && recipe.launch != .battlenet {
+                    let runner = try kit.runner(for: profile.id)
+                    let steam = SteamClient(runner: runner)
+                    switch recipe.launch {
+                    case .steam:
+                        if let appID = recipe.steamAppID, steam.isGameInstalled(appID: appID) {
+                            try runner.killAll()
+                            let windowsExe = WineRunner.windowsPath(cDriveRelative: SteamClient.relativeExe)
+                            _ = try runner.spawn(
+                                [windowsExe, "-silent", "-applaunch", String(appID)] + recipe.launchArguments + customArgs,
+                                logName: "game.log"
+                            )
+                        } else {
+                            _ = try kit.play(profile.id, progress: progress)
+                        }
+                    case .direct:
+                        if let appID = recipe.steamAppID, let exe = recipe.executable {
+                            try runner.killAll()
+                            let windowsExe = WineRunner.windowsPath(cDriveRelative: SteamClient.relativeExe)
+                            _ = try runner.spawn([windowsExe, "-silent"], logName: "steam.log")
+                            Thread.sleep(forTimeInterval: 8)
+                            let path = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\" + exe.replacingOccurrences(of: "/", with: "\\")
+                            _ = try runner.spawn(
+                                [path] + recipe.launchArguments + customArgs,
+                                extra: ["SteamAppId": String(appID), "SteamGameId": String(appID)],
+                                logName: "game.log"
+                            )
+                        } else {
+                            _ = try kit.play(profile.id, progress: progress)
+                        }
+                    case .battlenet:
+                        _ = try kit.play(profile.id, progress: progress)
+                    }
+                } else {
+                    _ = try kit.play(profile.id, progress: progress)
+                }
             } catch {
                 await MainActor.run { self.launchState = .idle }
                 throw error

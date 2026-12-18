@@ -15,7 +15,7 @@ public enum GameOptionsLevel: Equatable, Sendable {
 
 /// Every focusable row of Game options. Headings and notes are not rows (see `GameOptionsEntry`).
 public enum GameOptionsRow: String, CaseIterable, Sendable {
-    case play, move, favorite, hidden
+    case play, launchOptions, move, favorite, hidden
     case fullscreen, fps60, frameRate, metalFX, gameUpscaler, metalHUD, consoleMode, language, rumble, rumbleStrength
     case renderScale, moreSettings, restoreDefaults
     case cheats, mods, rebuild, showInFinder, openSaves, editDetails, removeGame
@@ -24,6 +24,7 @@ public enum GameOptionsRow: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .play: return L10n.text("Play")
+        case .launchOptions: return L10n.text("Launch options")
         case .move: return L10n.text("Move")
         case .favorite: return L10n.text("Favorite")
         case .hidden: return L10n.text("Hidden")
@@ -60,6 +61,7 @@ public enum GameOptionsRow: String, CaseIterable, Sendable {
     public var icon: MaterialIcon {
         switch self {
         case .play: return .play
+        case .launchOptions: return .terminal
         case .move: return .swap
         case .favorite: return .star
         case .hidden: return .hidden
@@ -108,7 +110,7 @@ public enum GameOptionsRow: String, CaseIterable, Sendable {
 
     /// Opens a sub-list (chevron).
     public var opensSubmenu: Bool {
-        [.editDetails, .changeArtwork, .changeMetadata, .cheats, .mods, .openSaves, .moreSettings].contains(self)
+        [.launchOptions, .editDetails, .changeArtwork, .changeMetadata, .cheats, .mods, .openSaves, .moreSettings].contains(self)
     }
 
     /// The engine setting a row shows, for a build with saved choices.
@@ -270,6 +272,7 @@ public struct GameOptionsPresentation: Equatable {
         if isFixed(row) { return L10n.text("Set in env.txt") }
         switch row {
         case .play: return L10n.text("Launch the installed Mac app.")
+        case .launchOptions: return L10n.text("Pass custom command-line arguments when launching through Steam.")
         case .cheats: return L10n.text("Install and switch this game's cheats.")
         case .mods: return L10n.text("Turn this game's file mods on and off, and choose which one wins.")
         case .move: return L10n.text("Change its place on Spotlight.")

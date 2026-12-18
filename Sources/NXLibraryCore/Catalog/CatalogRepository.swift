@@ -54,6 +54,16 @@ extension CatalogRepository {
     }
 
     @discardableResult
+    public func setSteamLaunchArguments(_ arguments: String, for id: UUID) throws -> CatalogDocument {
+        try transaction { document in
+            guard let index = document.games.firstIndex(where: { $0.id == id }) else { throw CatalogRepositoryError.gameNotFound }
+            guard var steam = document.games[index].steamGame else { throw CatalogModelError.wrongIntegration }
+            steam.launchArguments = LaunchArgumentParser.normalize(arguments)
+            try document.games[index].updateSteam(steam)
+        }
+    }
+
+    @discardableResult
     public func applySteam(_ snapshot: SteamLibrarySnapshot, expectedSource: CatalogSourceConfiguration) throws -> CatalogDocument {
         let current = try load()
         guard expectedSource.integration == .steam, expectedSource.isEnabled,

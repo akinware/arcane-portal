@@ -41,6 +41,8 @@ struct WindowsOptionsView: View {
         case performanceCores
         case x87Acceleration
         case metalHUD
+        case launchArguments
+        case environmentVariables
         // History & Diagnostics
         case copyDiagnosticReport
         case measureFPSLab
@@ -95,6 +97,8 @@ struct WindowsOptionsView: View {
     @State private var level: Level = .main
     @State private var pickedRow: RowID?
     @State private var keyMonitor: Any?
+    @State private var launchArgumentsOpen = false
+    @State private var environmentVariablesOpen = false
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -217,8 +221,41 @@ struct WindowsOptionsView: View {
         }
         .onDisappear(perform: removeKeyMonitor)
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
+            guard !launchArgumentsOpen, !environmentVariablesOpen else { return }
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
+        }
+        .sheet(isPresented: $launchArgumentsOpen) {
+            if let profile {
+                let options = gp.launchOptions(for: profile)
+                LaunchArgumentsEditorSheet(
+                    gameTitle: current.title,
+                    initialArguments: options.launchArguments,
+                    onSave: { updated in
+                        gp.setLaunchArguments(updated, for: profile.id)
+                        launchArgumentsOpen = false
+                    },
+                    onCancel: {
+                        launchArgumentsOpen = false
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $environmentVariablesOpen) {
+            if let profile {
+                let options = gp.launchOptions(for: profile)
+                EnvironmentVariablesEditorSheet(
+                    gameTitle: current.title,
+                    initialVariables: options.environmentVariables,
+                    onSave: { updated in
+                        gp.setEnvironmentVariables(updated, for: profile.id)
+                        environmentVariablesOpen = false
+                    },
+                    onCancel: {
+                        environmentVariablesOpen = false
+                    }
+                )
+            }
         }
     }
 
@@ -336,6 +373,8 @@ struct WindowsOptionsView: View {
             return "Library"
         case (.graphicsAndEngine, .metalFX):
             return "Performance & Display"
+        case (.graphicsAndEngine, .launchArguments):
+            return "Launch Overrides"
         case (.maintenance, .chooseProgram):
             return "Program"
         case (.maintenance, .stopAllWindowsApps):
@@ -425,7 +464,11 @@ struct WindowsOptionsView: View {
         let activeRenderer = profile.map { GameSetup.rendererName($0.renderer ?? recipe?.renderer ?? .dxmt) }
         let graphicsSummary: String
         if let activeRenderer, !isClean {
-            graphicsSummary = "\(activeRenderer) · \(engineName)"
+            if let profile, let overrides = LaunchArgumentParser.combinedOverridesSummary(gp.launchOptions(for: profile)) {
+                graphicsSummary = "\(activeRenderer) · \(engineName) · \(overrides)"
+            } else {
+                graphicsSummary = "\(activeRenderer) · \(engineName)"
+            }
         } else if isClean {
             graphicsSummary = "Managed by \(ownRunnerName) · inspect or switch to GamePort"
         } else {
@@ -633,6 +676,33 @@ struct WindowsOptionsView: View {
             ) {
                 gp.updateProfile(profile.id) { $0.metalHUD = !hudOn }
             })
+
+            let launchOptions = gp.launchOptions(for: profile)
+            let argsSummary = LaunchArgumentParser.argumentsSummary(launchOptions.launchArguments)
+            list.append(OptionItem(
+                id: .launchArguments,
+                icon: .terminal,
+                title: L10n.text("Launch Arguments"),
+                about: argsSummary ?? L10n.text("Pass custom command-line flags such as -dx11 or -windowed."),
+                help: argsSummary ?? L10n.text("Pass custom command-line flags such as -dx11 or -windowed."),
+                enabled: !isBusy,
+                trailing: .chevron
+            ) {
+                launchArgumentsOpen = true
+            })
+
+            let envSummary = LaunchArgumentParser.environmentSummary(launchOptions.environmentVariables)
+            list.append(OptionItem(
+                id: .environmentVariables,
+                icon: .tune,
+                title: L10n.text("Environment Variables"),
+                about: envSummary ?? L10n.text("Set per-game Wine or renderer overrides such as WINEDLLOVERRIDES."),
+                help: envSummary ?? L10n.text("Set per-game Wine or renderer overrides such as WINEDLLOVERRIDES."),
+                enabled: !isBusy,
+                trailing: .chevron
+            ) {
+                environmentVariablesOpen = true
+            })
         }
 
         if list.isEmpty {
@@ -654,7 +724,7 @@ struct WindowsOptionsView: View {
                 title: "Copy Diagnostic Report",
                 about: "Copies a redacted compatibility and log report to your clipboard."
             ) {
-                let report = gp.gameport.diagnosticReport(profileID: profile.id)
+                let report = gp.diagnosticReport(for: profile.id)
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(report, forType: .string)
                 gp.say("✓ Copied redacted diagnostic report")

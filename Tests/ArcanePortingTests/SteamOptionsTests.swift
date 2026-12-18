@@ -7,8 +7,10 @@ final class SteamOptionsTests: XCTestCase {
         let nx = GameOptionsPresentation(supportsRenderScale: false, isPlayable: true, sourcesDetached: false)
         for origin in [GameOptionsOrigin.spotlight, .collection] {
             let steam = SteamOptionsPresentation(canPlay: true, hasApp: true).focusableRows(level: .main, origin: origin)
-            let shared = nx.focusableRows(level: .main, origin: origin).filter(steam.contains)
-            XCTAssertEqual(steam, shared)
+            XCTAssertTrue(steam.contains(.launchOptions))
+            let steamCommon = steam.filter { $0 != .launchOptions }
+            let shared = nx.focusableRows(level: .main, origin: origin).filter(steamCommon.contains)
+            XCTAssertEqual(steamCommon, shared)
         }
         XCTAssertTrue(SteamOptionsPresentation(canPlay: true, hasApp: true).focusableRows(level: .main, origin: .spotlight).contains(.move))
         XCTAssertFalse(SteamOptionsPresentation(canPlay: true, hasApp: true).focusableRows(level: .main, origin: .collection).contains(.move))

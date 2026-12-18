@@ -164,6 +164,7 @@ final class GameOptionsPresentationTests: XCTestCase {
                     seen.formUnion(p.focusableRows(level: .main, origin: origin))
                     seen.formUnion(p.focusableRows(level: .editDetails, origin: origin))
                     seen.formUnion(savedChoices(full: true).focusableRows(level: .main, origin: origin))
+                    seen.formUnion(SteamOptionsPresentation(canPlay: true, hasApp: true).focusableRows(level: .main, origin: origin))
                 }
             }
         }
