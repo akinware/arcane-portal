@@ -1,16 +1,15 @@
 import AppKit
 import GamePortKit
+import NXLibraryCore
 import SwiftUI
 
 /// Live Play status under Spotlight / in the Console: which step Windows Steam is on, how long it has
 /// taken, and what to do when Steam waits on a hidden prompt or stops progressing.
 struct GameLaunchStatusPanel: View {
+    @Environment(\.seleneCanvas) private var canvas
     @ObservedObject var gp = GamePortConsoleModel.shared
     let profile: Profile
     let recipe: Recipe?
-    var scale: CGFloat = 1
-
-    private func u(_ v: CGFloat) -> CGFloat { v * scale }
 
     private struct AnnouncementState: Equatable {
         let key: String
@@ -90,15 +89,15 @@ struct GameLaunchStatusPanel: View {
             case .needsAttention(let id, let diagnosis) where id == profile.id:
                 attention(diagnosis)
             case .closing(let id) where id == profile.id:
-                HStack(spacing: u(10)) {
+                HStack(spacing: canvas.u(10)) {
                     ProgressView().controlSize(.small)
-                    Text("Game closed — shutting down Windows Steam (finishing Steam Cloud sync)…")
-                        .font(.system(size: u(14), weight: .medium))
+                    Text(L10n.text("Game closed — shutting down Windows Steam (finishing Steam Cloud sync)…"))
+                        .seleneFont(14, .medium)
                         .foregroundColor(SeleneTheme.ink82)
                 }
-                .padding(.horizontal, u(16))
-                .padding(.vertical, u(10))
-                .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: u(16), style: .continuous))
+                .padding(.horizontal, canvas.u(16))
+                .padding(.vertical, canvas.u(10))
+                .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
             default:
                 EmptyView()
             }
@@ -122,20 +121,21 @@ struct GameLaunchStatusPanel: View {
     // MARK: Preparing
 
     private func preparing(_ p: LaunchProgress) -> some View {
-        VStack(alignment: .leading, spacing: u(10)) {
-            HStack(spacing: u(10)) {
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
+            HStack(spacing: canvas.u(10)) {
                 if p.looksStuck {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: u(16), weight: .semibold))
-                        .foregroundColor(.orange)
+                        .seleneFont(16, .semibold)
+                        .foregroundColor(SeleneTheme.untested)
                 } else {
                     ProgressView().controlSize(.small)
                 }
                 Text("\(p.bridgeStep ?? p.stage.title)…")
-                    .font(.system(size: u(17), weight: .semibold))
+                    .seleneFont(17, .semibold)
                     .foregroundColor(SeleneTheme.ink)
                 Text(Self.clock(p.seconds))
-                    .font(.system(size: u(14), weight: .medium).monospacedDigit())
+                    .seleneFont(14, .medium)
+                    .monospacedDigit()
                     .foregroundColor(SeleneTheme.ink60)
                 Spacer(minLength: 0)
             }
@@ -145,26 +145,29 @@ struct GameLaunchStatusPanel: View {
             }
 
             Text(p.bridgeStep != nil
-                    ? "Playing without Windows Steam — the game signs in through native Mac Steam."
+                    ? L10n.text("Playing without Windows Steam — the game signs in through native Mac Steam.")
                     : p.waitingForUser ?? (p.looksStuck
-                    ? "Steam has been on this step for \(p.secondsWithoutProgress) seconds. Its window is hidden — open it to see what it is doing."
+                    ? L10n.format("Steam has been on this step for %lld seconds. Its window is hidden — open it to see what it is doing.", [Int64(p.secondsWithoutProgress)])
                     : p.stage.hint))
-                .font(.system(size: u(13)))
-                .foregroundColor(p.looksStuck ? Color.orange.opacity(0.95) : SeleneTheme.ink75)
+                .seleneFont(13)
+                .foregroundColor(p.looksStuck ? SeleneTheme.untested : SeleneTheme.ink75)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: u(10)) {
+            HStack(spacing: canvas.u(10)) {
                 if p.looksStuck {
-                    actionButton("Show Steam", icon: "macwindow", prominent: true) { showSteam() }
+                    actionButton(L10n.text("Show Steam"), icon: "macwindow", prominent: true) { showSteam() }
                 }
-                actionButton("Stop", icon: "stop.fill", prominent: false) { stop() }
+                actionButton(L10n.text("Stop"), icon: "stop.fill", prominent: false) { stop() }
             }
         }
-        .padding(u(16))
-        .frame(maxWidth: u(620), alignment: .leading)
-        .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: u(16), style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: u(16), style: .continuous).strokeBorder(p.looksStuck ? Color.orange.opacity(0.5) : SeleneTheme.ink15))
-        .animation(.easeOut(duration: 0.2), value: p.stage)
+        .padding(canvas.u(16))
+        .frame(maxWidth: canvas.u(620), alignment: .leading)
+        .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
+                .strokeBorder(p.looksStuck ? SeleneTheme.untested.opacity(0.55) : SeleneTheme.ink15)
+        )
+        .animation(SeleneTheme.quick, value: p.stage)
     }
 
     private func steps(current: SteamLaunchStage) -> some View {
@@ -172,22 +175,22 @@ struct GameLaunchStatusPanel: View {
         if [.updatingGame, .syncingCloud].contains(current), let i = shown.firstIndex(of: .preparingGame) {
             shown.insert(current, at: i)
         }
-        return HStack(spacing: u(6)) {
+        return HStack(spacing: canvas.u(6)) {
             ForEach(Array(shown.enumerated()), id: \.element) { index, step in
                 let done = step < current
                 let active = step == current
-                HStack(spacing: u(5)) {
+                HStack(spacing: canvas.u(5)) {
                     Circle()
-                        .fill(done ? Color.green : (active ? SeleneTheme.focus : SeleneTheme.ink25))
-                        .frame(width: u(8), height: u(8))
+                        .fill(done ? SeleneTheme.success : (active ? SeleneTheme.focus : SeleneTheme.ink25))
+                        .frame(width: canvas.u(8), height: canvas.u(8))
                     Text(step.shortTitle)
-                        .font(.system(size: u(12), weight: active ? .semibold : .regular))
+                        .seleneFont(12, active ? .semibold : .regular)
                         .foregroundColor(active ? SeleneTheme.ink : (done ? SeleneTheme.ink75 : SeleneTheme.ink60))
                 }
                 if index < shown.count - 1 {
                     Rectangle()
-                        .fill(done ? Color.green.opacity(0.6) : SeleneTheme.ink15)
-                        .frame(width: u(18), height: max(1, u(1.5)))
+                        .fill(done ? SeleneTheme.success.opacity(0.6) : SeleneTheme.ink15)
+                        .frame(width: canvas.u(18), height: max(1, canvas.u(1.5)))
                 }
             }
         }
@@ -196,60 +199,65 @@ struct GameLaunchStatusPanel: View {
     // MARK: Running / attention
 
     private func running(seconds: Int, fps: Double?) -> some View {
-        HStack(spacing: u(10)) {
+        HStack(spacing: canvas.u(10)) {
             Image(systemName: "play.circle.fill")
-                .font(.system(size: u(18)))
-                .foregroundColor(.green)
-            Text("Running")
-                .font(.system(size: u(16), weight: .semibold))
+                .seleneFont(18)
+                .foregroundColor(SeleneTheme.success)
+            Text(L10n.text("Running"))
+                .seleneFont(16, .semibold)
                 .foregroundColor(SeleneTheme.ink)
-            Text(Self.clock(seconds) + (fps.map { " · \(Int($0.rounded())) FPS" } ?? ""))
-                .font(.system(size: u(14)).monospacedDigit())
+            Text(Self.clock(seconds) + (fps.map { L10n.format(" · %lld FPS", [Int64($0.rounded())]) } ?? ""))
+                .seleneFont(14)
+                .monospacedDigit()
                 .foregroundColor(SeleneTheme.ink60)
-            Spacer(minLength: u(12))
-            actionButton("Stop", icon: "stop.fill", prominent: false) { stop() }
+            Spacer(minLength: canvas.u(12))
+            actionButton(L10n.text("Stop"), icon: "stop.fill", prominent: false) { stop() }
         }
-        .padding(.horizontal, u(16))
-        .padding(.vertical, u(10))
-        .frame(maxWidth: u(620), alignment: .leading)
-        .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: u(16), style: .continuous))
+        .padding(.horizontal, canvas.u(16))
+        .padding(.vertical, canvas.u(10))
+        .frame(maxWidth: canvas.u(620), alignment: .leading)
+        .background(SeleneTheme.glass, in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
     }
 
     private func attention(_ diagnosis: LaunchDiagnosis) -> some View {
-        VStack(alignment: .leading, spacing: u(10)) {
+        VStack(alignment: .leading, spacing: canvas.u(10)) {
             Label(diagnosis.headline, systemImage: "wrench.and.screwdriver.fill")
-                .font(.system(size: u(16), weight: .semibold))
-                .foregroundColor(.orange)
+                .seleneFont(16, .semibold)
+                .foregroundColor(SeleneTheme.untested)
             Text(diagnosis.explanation)
-                .font(.system(size: u(13)))
+                .seleneFont(13)
                 .foregroundColor(SeleneTheme.ink82)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: u(10)) {
+            HStack(spacing: canvas.u(10)) {
                 if diagnosis.viaBridge {
-                    actionButton("Try Again", icon: "arrow.clockwise", prominent: true) { gp.retryBridgeLaunch() }
-                    actionButton("Open Mac Steam", icon: "macwindow", prominent: false) { openMacSteam() }
+                    actionButton(L10n.text("Try Again"), icon: "arrow.clockwise", prominent: true) { gp.retryBridgeLaunch() }
+                    actionButton(L10n.text("Open Mac Steam"), icon: "macwindow", prominent: false) { openMacSteam() }
                 } else {
                     if let recipe, let first = diagnosis.actions.first {
-                        actionButton("\(first.title) & Retry", icon: "arrow.clockwise", prominent: true) {
+                        actionButton(L10n.format("%@ & Retry", [first.title]), icon: "arrow.clockwise", prominent: true) {
                             gp.applyRecovery(first, to: profile, recipe: recipe, retry: true)
                         }
                     }
-                    actionButton("Show Steam", icon: "macwindow", prominent: false) { showSteam() }
+                    actionButton(L10n.text("Show Steam"), icon: "macwindow", prominent: false) { showSteam() }
                 }
-                actionButton("Dismiss", icon: "xmark", prominent: false) { gp.launchState = .idle }
+                actionButton(L10n.text("Dismiss"), icon: "xmark", prominent: false) { gp.launchState = .idle }
             }
         }
-        .padding(u(16))
-        .frame(maxWidth: u(620), alignment: .leading)
-        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: u(16), style: .continuous))
+        .padding(canvas.u(16))
+        .frame(maxWidth: canvas.u(620), alignment: .leading)
+        .background(SeleneTheme.untested.opacity(0.14), in: RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)
+                .strokeBorder(SeleneTheme.untested.opacity(0.35))
+        )
     }
 
     // MARK: Actions
 
     private func showSteam() {
-        gp.job("Opening Windows Steam") { k, p in
+        gp.job(L10n.text("Opening Windows Steam")) { k, p in
             _ = try k.openSteam(profile.id, progress: p)
-            return "Windows Steam window opened"
+            return L10n.text("Windows Steam window opened")
         }
     }
 
@@ -265,15 +273,15 @@ struct GameLaunchStatusPanel: View {
 
     private func actionButton(_ title: String, icon: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: u(6)) {
-                Image(systemName: icon).font(.system(size: u(12), weight: .semibold))
-                Text(title).font(.system(size: u(13), weight: .semibold))
+            HStack(spacing: canvas.u(6)) {
+                Image(systemName: icon).seleneFont(12, .semibold)
+                Text(title).seleneFont(13, .semibold)
             }
-            .foregroundColor(prominent ? .black : SeleneTheme.ink)
-            .padding(.horizontal, u(14))
-            .padding(.vertical, u(7))
-            .background(Capsule().fill(prominent ? Color.white : SeleneTheme.glassLight))
-            .overlay(Capsule().strokeBorder(SeleneTheme.ink15))
+            .foregroundColor(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)
+            .padding(.horizontal, canvas.u(14))
+            .padding(.vertical, canvas.u(7))
+            .background(Capsule().fill(prominent ? SeleneTheme.focus : SeleneTheme.glassLight))
+            .overlay(Capsule().strokeBorder(prominent ? Color.clear : SeleneTheme.ink15))
         }
         .buttonStyle(.plain)
     }

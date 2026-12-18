@@ -85,6 +85,8 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var launchState: LaunchState = .idle
     @Published var busy: String?
     @Published var pendingStorageMove: PendingStorageMove?
+    /// Storefront OAuth prompt presented as a Selene overlay in Settings.
+    @Published var authPrompt: StorefrontKind?
     @Published var isMovingStorage = false
     @Published var storageMoveProgress: StorageMoveProgress?
     @Published var storageMoveCancelRequested = false

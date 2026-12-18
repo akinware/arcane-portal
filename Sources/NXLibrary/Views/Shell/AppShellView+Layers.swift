@@ -199,6 +199,8 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
+            SpotlightSteamDownloadOverlay()
+                .zIndex(3)
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)
         .onReceive(NotificationCenter.default.publisher(for: .nxHubChangeArtwork)) { note in

@@ -91,7 +91,10 @@ struct SettingsView: View {
             }
         }
         .onDisappear(perform: removeKeyMonitor)
-        .onDisappear { igdb.isEditing = false }
+        .onDisappear {
+            igdb.isEditing = false
+            gp.authPrompt = nil
+        }
         .onChange(of: section) {
             rowActions = []
             rowFocus = FocusIndex()
@@ -126,6 +129,39 @@ struct SettingsView: View {
         }
         .onChange(of: gp.pendingStorageMove != nil) { _, open in
             if open { storageMoveFocus = .cancel }
+        }
+        .overlay {
+            if let kind = gp.authPrompt {
+                GamePortStoreAuthDialog(
+                    kind: kind,
+                    gamepad: .nxSettingsGamepadAction,
+                    onCancel: { gp.authPrompt = nil },
+                    onConnect: { code in
+                        gp.authPrompt = nil
+                        if kind == .epic {
+                            gp.signInEpic(code: code) { error in
+                                let title = "Could not sign in to Epic Games"
+                                let message = GamePortErrorPresentation.message(
+                                    for: error,
+                                    fallback: "Epic Games did not accept that authorization code. Copy a fresh code from your browser and try again."
+                                )
+                                gp.say("✗ \(title): \(message)")
+                                viewModel.showSettingsNotice(title: title, message: message, retry: { gp.authPrompt = .epic })
+                            }
+                        } else {
+                            gp.signInGOG(code: code) { error in
+                                let title = "Could not sign in to GOG"
+                                let message = GamePortErrorPresentation.message(
+                                    for: error,
+                                    fallback: "GOG did not accept that authorization code. Copy a fresh code from your browser and try again."
+                                )
+                                gp.say("✗ \(title): \(message)")
+                                viewModel.showSettingsNotice(title: title, message: message, retry: { gp.authPrompt = .gog })
+                            }
+                        }
+                    }
+                )
+            }
         }
         .opacity(showingControls ? 0.001 : 1)
         .allowsHitTesting(!showingControls)
@@ -325,6 +361,7 @@ struct SettingsView: View {
                   !router.isMenuPresented,
                   !viewModel.showSetupCheck,
                   !showingControls, localePicker == nil, !viewModel.isEditingSteamGridDBKey, !igdb.isEditing,
+                  gp.authPrompt == nil,
                   viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
                   viewModel.gameWithInstallFailure == nil,
                   let window = event.window,
@@ -376,8 +413,8 @@ struct SettingsView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        // The key dialog takes the controller while it is open.
-        if viewModel.isEditingSteamGridDBKey || igdb.isEditing { return }
+        // The key dialog and OAuth overlay take the controller while open.
+        if viewModel.isEditingSteamGridDBKey || igdb.isEditing || gp.authPrompt != nil { return }
         if gp.pendingStorageMove != nil {
             handleStorageMoveConfirm(action)
             return

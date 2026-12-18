@@ -49,9 +49,7 @@ struct WindowsGamesConsoleView: View {
     @State private var steamSearch = ""
     @State private var steamResults: [SteamStore.SearchResult] = []
     @State private var searchingSteam = false
-    @State private var showTools = false
     @State private var authPrompt: StorefrontKind?
-    @State private var authCode = ""
     @State private var gogDownloadID = ""
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
@@ -181,31 +179,57 @@ struct WindowsGamesConsoleView: View {
             handleGamepad(action)
         }
         .onExitCommand {
+            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
             handleBack()
         }
-        .sheet(isPresented: $showAddSteam) { addSteamSheet }
-        .sheet(item: gp.steamDownloadSheetBinding(for: .console)) { _ in SteamQRDownloadSheet() }
-        .sheet(item: $authPrompt) { kind in
-            VStack(alignment: .leading, spacing: 12) {
-                Text(kind == .epic ? "Sign In to Epic Games" : "Sign In to GOG").font(.headline)
-                Text(kind == .epic
-                     ? "Sign in on the Epic page that opened in your browser, copy the authorizationCode value, and paste it below."
-                     : "Sign in on the GOG page that opened in your browser, copy the code= value from the final URL, and paste it below.")
-                    .font(.callout).foregroundStyle(.secondary)
-                TextField("Authorization code", text: $authCode).textFieldStyle(.roundedBorder)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { authPrompt = nil }
-                    Button("Connect") {
-                        let code = authCode
-                        authPrompt = nil
-                        if kind == .epic { gp.signInEpic(code: code) }
-                        else { gp.signInGOG(code: code) }
-                    }.buttonStyle(.borderedProminent).disabled(authCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+        .overlay {
+            if showAddSteam {
+                WindowsAddSteamOverlay(
+                    searchText: $steamSearch,
+                    isSearching: searchingSteam,
+                    results: steamResults,
+                    gamepad: .nxWindowsGamesGamepadAction,
+                    onSearch: { runSteamSearch() },
+                    onAdd: { item in
+                        do {
+                            let added = try gp.gameport.addCustomSteamGame(appID: item.id, title: item.name, renderer: .dxmt)
+                            gp.refresh()
+                            selectedRecipeID = added.id
+                            tab = .all
+                            showAddSteam = false
+                            gp.say("✓ \(L10n.format("Added %@", [added.title]))")
+                        } catch {
+                            gp.say("✗ \(error)")
+                        }
+                    },
+                    onClose: { showAddSteam = false }
+                )
+                .transition(.opacity)
             }
-            .padding(20)
-            .frame(width: 440)
+        }
+        .overlay {
+            if gp.steamDownloadPresented, gp.steamDownload?.origin == .console {
+                SteamQRDownloadSheet(gamepad: .nxWindowsGamesGamepadAction)
+                    .transition(.opacity)
+            }
+        }
+        .overlay {
+            if let kind = authPrompt {
+                GamePortStoreAuthDialog(
+                    kind: kind,
+                    gamepad: .nxWindowsGamesGamepadAction,
+                    onCancel: { authPrompt = nil },
+                    onConnect: { code in
+                        authPrompt = nil
+                        if kind == .epic {
+                            gp.signInEpic(code: code)
+                        } else {
+                            gp.signInGOG(code: code)
+                        }
+                    }
+                )
+                .transition(.opacity)
+            }
         }
     }
 
@@ -307,9 +331,9 @@ struct WindowsGamesConsoleView: View {
 
     private var consoleLeftHints: [HintItem] {
         [
-            HintItem(.b, focusPane == .stage ? "Catalog" : L10n.text("Back"), action: handleBack),
-            HintItem(.lb, "Prev tab", action: { shiftTab(by: -1) }),
-            HintItem(.rb, "Next tab", action: { shiftTab(by: 1) }),
+            HintItem(.b, focusPane == .stage ? L10n.text("Catalog") : L10n.text("Back"), action: handleBack),
+            HintItem(.lb, L10n.text("Prev tab"), action: { shiftTab(by: -1) }),
+            HintItem(.rb, L10n.text("Next tab"), action: { shiftTab(by: 1) }),
         ]
     }
 
@@ -319,7 +343,7 @@ struct WindowsGamesConsoleView: View {
         }
         var hints: [HintItem] = [HintItem(.a, catalogConfirmLabel)]
         if !stageActions.isEmpty {
-            hints.append(HintItem(nil, "Actions", glyph: .chevron, action: enterStage))
+            hints.append(HintItem(nil, L10n.text("Actions"), glyph: .chevron, action: enterStage))
         }
         return hints
     }
@@ -719,9 +743,8 @@ struct WindowsGamesConsoleView: View {
                 gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
             })
         } else if !gp.epicSignedIn {
-            actions.append(StageAction(id: "epic-signin", label: "Sign In to Epic", isMutating: true, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "epic-signin", label: L10n.text("Sign In to Epic"), isMutating: true, isEnabled: gp.busy == nil) {
                 NSWorkspace.shared.open(EpicStorefront.loginURL)
-                authCode = ""
                 authPrompt = .epic
             })
         } else {
@@ -739,9 +762,8 @@ struct WindowsGamesConsoleView: View {
                 gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
             })
         } else if !gp.gogSignedIn {
-            actions.append(StageAction(id: "gog-signin", label: "Sign In to GOG", isMutating: true, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "gog-signin", label: L10n.text("Sign In to GOG"), isMutating: true, isEnabled: gp.busy == nil) {
                 NSWorkspace.shared.open(GOGStorefront.loginURL)
-                authCode = ""
                 authPrompt = .gog
             })
         } else {
@@ -781,14 +803,14 @@ struct WindowsGamesConsoleView: View {
                 SoundEffectService.shared.play(.back)
                 router.back()
             } label: {
-                Label("Back", systemImage: "chevron.left")
+                Label(L10n.text("Back"), systemImage: "chevron.left")
                     .font(.headline)
             }
             .buttonStyle(.bordered)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Windows Games · GamePort").font(.title2.bold()).foregroundStyle(.white)
-                Text("\(gp.profiles.count) ready · \(gp.recipes.count) catalog · \(gp.installedEngines.count) engines")
+                Text(L10n.text("Windows Games · GamePort")).font(.title2.bold()).foregroundStyle(.white)
+                Text(L10n.format("%lld ready · %lld catalog · %lld engines", [Int64(gp.profiles.count), Int64(gp.recipes.count), Int64(gp.installedEngines.count)]))
                     .font(.caption).foregroundStyle(.white.opacity(0.65))
             }
 
@@ -796,23 +818,23 @@ struct WindowsGamesConsoleView: View {
 
             if gp.installedEngines.isEmpty || gp.steamBase == nil {
                 Button {
-                    gp.job("1-Click Setup") { k, p in try await k.guidedSetup(progress: p) }
+                    gp.job(L10n.text("1-Click Setup")) { k, p in try await k.guidedSetup(progress: p) }
                 } label: {
-                    Label("1-Click Setup", systemImage: "sparkles")
+                    Label(L10n.text("1-Click Setup"), systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(gp.busy != nil)
             }
 
             Button { showAddSteam = true } label: {
-                Label("Add Steam Game…", systemImage: "plus")
+                Label(L10n.text("Add Steam Game…"), systemImage: "plus")
             }
             .buttonStyle(.bordered)
 
             Button {
                 router.openSettings(.gamePort)
             } label: {
-                Label("Engines & SSD", systemImage: "gearshape")
+                Label(L10n.text("Engines & SSD"), systemImage: "gearshape")
             }
             .buttonStyle(.bordered)
         }
@@ -823,7 +845,7 @@ struct WindowsGamesConsoleView: View {
 
     private var leftCatalogColumn: some View {
         VStack(spacing: 10) {
-            TextField("Search \(gp.recipes.count) Windows games…", text: $query)
+            TextField(L10n.format("Search %lld Windows games…", [Int64(gp.recipes.count)]), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 14).padding(.top, 12)
 
@@ -832,7 +854,7 @@ struct WindowsGamesConsoleView: View {
                     HStack(spacing: 6) {
                         ForEach(FilterTab.allCases) { t in
                             let active = tab == t && query.isEmpty
-                            Button(t.rawValue) {
+                            Button(L10n.text(t.rawValue)) {
                                 tab = t
                                 query = ""
                                 focusPane = .catalog
@@ -1492,9 +1514,8 @@ struct WindowsGamesConsoleView: View {
                                     .overlay(stageFocusOverlay("epic-install"))
                                     .id("stage-epic-install")
                                 } else if !gp.epicSignedIn {
-                                    Button("Sign In to Epic") {
+                                    Button(L10n.text("Sign In to Epic")) {
                                         NSWorkspace.shared.open(EpicStorefront.loginURL)
-                                        authCode = ""
                                         authPrompt = .epic
                                     }
                                     .buttonStyle(.borderedProminent)
@@ -1530,9 +1551,8 @@ struct WindowsGamesConsoleView: View {
                                     .overlay(stageFocusOverlay("gog-install"))
                                     .id("stage-gog-install")
                                 } else if !gp.gogSignedIn {
-                                    Button("Sign In to GOG") {
+                                    Button(L10n.text("Sign In to GOG")) {
                                         NSWorkspace.shared.open(GOGStorefront.loginURL)
-                                        authCode = ""
                                         authPrompt = .gog
                                     }
                                     .buttonStyle(.borderedProminent)
@@ -1819,47 +1839,7 @@ struct WindowsGamesConsoleView: View {
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: - Add Any Steam Game Sheet
-
-    private var addSteamSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Add Any Steam Windows Game").font(.title2.bold())
-            HStack {
-                TextField("Search Steam Store or paste App ID / URL…", text: $steamSearch)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { runSteamSearch() }
-                Button("Search") { runSteamSearch() }.disabled(searchingSteam)
-            }
-            if searchingSteam { ProgressView("Searching Steam…") }
-            List(steamResults) { item in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(item.name).font(.headline)
-                        Text("Steam App ID: \(item.id)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Add") {
-                        do {
-                            let added = try gp.gameport.addCustomSteamGame(appID: item.id, title: item.name, renderer: .dxmt)
-                            gp.refresh()
-                            selectedRecipeID = added.id
-                            tab = .all
-                            showAddSteam = false
-                            gp.say("✓ Added \(added.title)")
-                        } catch {
-                            gp.say("✗ \(error)")
-                        }
-                    }.buttonStyle(.borderedProminent)
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Close") { showAddSteam = false }
-            }
-        }
-        .padding(20)
-        .frame(width: 520, height: 420)
-    }
+    // MARK: - Steam Store Search
 
     private func runSteamSearch() {
         let q = steamSearch.trimmingCharacters(in: .whitespacesAndNewlines)
