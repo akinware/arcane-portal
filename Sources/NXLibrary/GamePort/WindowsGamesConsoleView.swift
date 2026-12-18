@@ -52,6 +52,7 @@ struct WindowsGamesConsoleView: View {
     private enum ConsoleConfirmation: Equatable {
         case deleteSnapshot(Profile, GamePortKit.Snapshot, Int?)
         case uninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan)
+        case permanentUninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan, reason: String)
     }
 
     @State private var authPrompt: StorefrontKind?
@@ -262,8 +263,18 @@ struct WindowsGamesConsoleView: View {
         case .uninstall(let title, _, _, let plan):
             GamePortConfirmOverlay(
                 title: "Uninstall Windows Game?",
-                message: "Permanently remove GamePort's files for \(title)? Mac Steam, CrossOver, and Highball installs are not affected.",
-                confirmTitle: "Uninstall",
+                message: GamePortConfirmOverlay.uninstallMessage(title: title, plan: plan),
+                confirmTitle: "Move to Trash",
+                paths: plan.targets,
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        case .permanentUninstall(let title, _, _, let plan, let reason):
+            GamePortConfirmOverlay(
+                title: "Delete Permanently?",
+                message: GamePortConfirmOverlay.uninstallMessage(title: title, plan: plan, permanentReason: reason),
+                confirmTitle: "Delete Permanently",
                 paths: plan.targets,
                 focus: $confirmFocus,
                 onCancel: dismissConfirmation,
@@ -283,8 +294,32 @@ struct WindowsGamesConsoleView: View {
         switch pending {
         case .deleteSnapshot(let profile, let snapshot, let appID):
             gp.deleteSnapshot(snapshot, for: profile, appID: appID)
-        case .uninstall(let title, let profileID, let steamAppID, _):
-            gp.uninstallWindowsGame(title: title, profileID: profileID, steamAppID: steamAppID)
+        case .uninstall(let title, let profileID, let steamAppID, let plan):
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                mode: .trash,
+                onTrashFailed: { remaining, reason in
+                    confirmFocus = .cancel
+                    confirmation = .permanentUninstall(
+                        title: title,
+                        profileID: profileID,
+                        steamAppID: steamAppID,
+                        plan: remaining,
+                        reason: reason
+                    )
+                }
+            )
+        case .permanentUninstall(let title, let profileID, let steamAppID, let plan, _):
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                mode: .permanent
+            )
         }
     }
 

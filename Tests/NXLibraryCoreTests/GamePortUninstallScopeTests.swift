@@ -125,6 +125,77 @@ final class GamePortUninstallScopeTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: externalDir.path))
     }
 
+    func testValidateOwnedTargetsAbortsBeforeDeletingEarlierValidTarget() throws {
+        let fm = FileManager.default
+        let gpRoot = tempRoot.appendingPathComponent("GamePort", isDirectory: true)
+        let ownedDir = gpRoot.appendingPathComponent("profiles/hades", isDirectory: true)
+        let externalDir = tempRoot.appendingPathComponent("Steam/steamapps/common/Hades", isDirectory: true)
+        try fm.createDirectory(at: ownedDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: externalDir, withIntermediateDirectories: true)
+
+        let mixedPlan = GamePortUninstallPlan(targets: [
+            GamePortUninstallTarget(kind: .profile, url: ownedDir, label: "GamePort profile"),
+            GamePortUninstallTarget(kind: .steamDepot, url: externalDir, label: "External")
+        ])
+
+        XCTAssertThrowsError(try GamePortUninstallScope.removeOwnedTargets(mixedPlan, within: gpRoot)) { error in
+            XCTAssertEqual(error as? GamePortUninstallError, .outsideGamePortRoot(externalDir.path))
+        }
+        XCTAssertThrowsError(try GamePortUninstallScope.trashOwnedTargets(mixedPlan, within: gpRoot)) { error in
+            XCTAssertEqual(error as? GamePortUninstallError, .outsideGamePortRoot(externalDir.path))
+        }
+        XCTAssertTrue(fm.fileExists(atPath: ownedDir.path))
+        XCTAssertTrue(fm.fileExists(atPath: externalDir.path))
+    }
+
+    func testTrashOwnedTargetsMovesOwnedFoldersAndReportsRemainingOnFailure() throws {
+        let fm = FileManager.default
+        let gpRoot = tempRoot.appendingPathComponent("GamePort", isDirectory: true)
+        let profileDir = gpRoot.appendingPathComponent("profiles/celeste", isDirectory: true)
+        let depotDir = gpRoot.appendingPathComponent("tools/depots/504230", isDirectory: true)
+        let trashBin = tempRoot.appendingPathComponent("FakeTrash", isDirectory: true)
+        for dir in [profileDir, depotDir, trashBin] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        let plan = GamePortUninstallScope.plan(
+            gamePortRoot: gpRoot,
+            profileDirectory: profileDir,
+            depotDirectory: depotDir
+        )
+        XCTAssertTrue(plan.includesProfile)
+
+        // Simulate Trash succeeding for profileDir and failing for depotDir.
+        XCTAssertThrowsError(
+            try GamePortUninstallScope.trashOwnedTargets(plan, within: gpRoot) { url in
+                if url.standardizedFileURL == profileDir.standardizedFileURL {
+                    let dest = trashBin.appendingPathComponent(url.lastPathComponent, isDirectory: true)
+                    try fm.moveItem(at: url, to: dest)
+                    return dest
+                }
+                throw CocoaError(.featureUnsupported)
+            }
+        ) { error in
+            guard let uninstallError = error as? GamePortUninstallError,
+                  case .trashFailed(let remaining, let reason) = uninstallError else {
+                return XCTFail("Expected .trashFailed, got \(error)")
+            }
+            XCTAssertFalse(reason.isEmpty)
+            XCTAssertEqual(remaining.targets.count, 1)
+            XCTAssertEqual(remaining.targets.first?.kind, .steamDepot)
+            XCTAssertEqual(remaining.targets.first?.url.standardizedFileURL, depotDir.standardizedFileURL)
+            XCTAssertFalse(remaining.includesProfile)
+        }
+
+        XCTAssertFalse(fm.fileExists(atPath: profileDir.path))
+        XCTAssertTrue(fm.fileExists(atPath: depotDir.path))
+    }
+
+    func testProfileStillRunningErrorHasClearDescription() {
+        let error = GamePortUninstallError.profileStillRunning("hades")
+        XCTAssertTrue(error.localizedDescription.contains("Stop All Windows Apps"))
+    }
+
     func testBlockReasonGuardsBusyActiveLaunchAndActiveDownload() {
         XCTAssertEqual(
             GamePortUninstallScope.blockReason(

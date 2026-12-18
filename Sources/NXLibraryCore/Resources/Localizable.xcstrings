@@ -40569,18 +40569,24 @@
       }
     },
     "Move to Trash": {
-      "comment": "ModsPanel.swift:218",
+      "comment": "GamePort UI",
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Papierkorb legen"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Move to Trash"
           }
         },
-        "it": {
+        "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sposta nel Cestino"
+            "value": "Mover al basurero"
           }
         },
         "fr": {
@@ -40589,16 +40595,10 @@
             "value": "Placer dans la corbeille"
           }
         },
-        "de": {
+        "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In den Papierkorb legen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mover a la Papelera"
+            "value": "Sposta nel Cestino"
           }
         },
         "pt-BR": {
@@ -102834,6 +102834,288 @@
           "stringUnit": {
             "state": "translated",
             "value": "卸载"
+          }
+        }
+      }
+    },
+    "Delete Permanently?": {
+      "comment": "GamePort UI",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endgültig löschen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar permanentemente?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer définitivement ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminare definitivamente?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir permanentemente?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "永久删除？"
+          }
+        }
+      }
+    },
+    "Delete Permanently": {
+      "comment": "GamePort UI",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endgültig löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar permanentemente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer définitivement"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina definitivamente"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir permanentemente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "永久删除"
+          }
+        }
+      }
+    },
+    "Move GamePort's folders for %@ to the Trash? This includes any game saves stored inside this Windows profile and all of its snapshots. You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected.": {
+      "comment": "GamePort UI",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort-Ordner für %@ in den Papierkorb legen? Dazu gehören auch alle in diesem Windows-Profil gespeicherten Spielstände sowie alle zugehörigen Snapshots. Du kannst sie aus dem Papierkorb wiederherstellen, bis du ihn leerst. Installationen von Mac Steam, CrossOver und Highball sind nicht betroffen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move GamePort's folders for %@ to the Trash? This includes any game saves stored inside this Windows profile and all of its snapshots. You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover las carpetas de GamePort de %@ al basurero? Esto incluye las partidas guardadas dentro de este perfil de Windows y todas sus instantáneas. Puedes restaurarlas desde el basurero hasta que lo vacíes. Las instalaciones de Mac Steam, CrossOver y Highball no se ven afectadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placer les dossiers GamePort de %@ dans la corbeille ? Cela inclut les sauvegardes stockées dans ce profil Windows ainsi que tous ses instantanés. Vous pouvez les restaurer depuis la corbeille tant qu’elle n’est pas vidée. Les installations Mac Steam, CrossOver et Highball ne sont pas affectées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spostare le cartelle di GamePort per %@ nel Cestino? Questo include anche tutti i salvataggi conservati in questo profilo Windows e tutti i relativi snapshot. Puoi ripristinarli dal Cestino finché non lo svuoti. Le installazioni di Mac Steam, CrossOver e Highball non vengono toccate."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover as pastas do GamePort de %@ para o Lixo? Isso inclui os jogos salvos armazenados neste perfil do Windows e todos os seus instantâneos. Você pode restaurá-los do Lixo até esvaziá-lo. Instalações do Mac Steam, CrossOver e Highball não são afetadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 %@ 的 GamePort 文件夹移到废纸篓吗？这包括存储在此 Windows 配置文件中的所有游戏存档及其所有快照。在清倒废纸篓之前，你可以从废纸篓中恢复它们。Mac Steam、CrossOver 和 Highball 中的安装不会受影响。"
+          }
+        }
+      }
+    },
+    "Move GamePort's downloaded files for %@ to the Trash? You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected.": {
+      "comment": "GamePort UI",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heruntergeladene GamePort-Dateien für %@ in den Papierkorb legen? Du kannst sie aus dem Papierkorb wiederherstellen, bis du ihn leerst. Installationen von Mac Steam, CrossOver und Highball sind nicht betroffen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move GamePort's downloaded files for %@ to the Trash? You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover los archivos descargados de GamePort de %@ al basurero? Puedes restaurarlos desde el basurero hasta que lo vacíes. Las instalaciones de Mac Steam, CrossOver y Highball no se ven afectadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placer les fichiers téléchargés par GamePort pour %@ dans la corbeille ? Vous pouvez les restaurer depuis la corbeille tant qu’elle n’est pas vidée. Les installations Mac Steam, CrossOver et Highball ne sont pas affectées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spostare i file scaricati da GamePort per %@ nel Cestino? Puoi ripristinarli dal Cestino finché non lo svuoti. Le installazioni di Mac Steam, CrossOver e Highball non vengono toccate."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover os arquivos baixados pelo GamePort de %@ para o Lixo? Você pode restaurá-los do Lixo até esvaziá-lo. Instalações do Mac Steam, CrossOver e Highball não são afetadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 GamePort 为 %@ 下载的文件移到废纸篓吗？在清倒废纸篓之前，你可以从废纸篓中恢复它们。Mac Steam、CrossOver 和 Highball 中的安装不会受影响。"
+          }
+        }
+      }
+    },
+    "Could not move these folders for %@ to the Trash (%@). Permanently delete them instead? Any game saves stored inside this Windows profile and all of its snapshots will be permanently deleted and cannot be recovered. Mac Steam, CrossOver, and Highball installs are not affected.": {
+      "comment": "GamePort UI",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Ordner für %@ konnten nicht in den Papierkorb gelegt werden (%@). Stattdessen endgültig löschen? Alle in diesem Windows-Profil gespeicherten Spielstände und alle zugehörigen Snapshots werden endgültig gelöscht und können nicht wiederhergestellt werden. Installationen von Mac Steam, CrossOver und Highball sind nicht betroffen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not move these folders for %@ to the Trash (%@). Permanently delete them instead? Any game saves stored inside this Windows profile and all of its snapshots will be permanently deleted and cannot be recovered. Mac Steam, CrossOver, and Highball installs are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron mover estas carpetas de %@ al basurero (%@). ¿Eliminarlas permanentemente en su lugar? Todas las partidas guardadas dentro de este perfil de Windows y todas sus instantáneas se eliminarán permanentemente y no se podrán recuperar. Las instalaciones de Mac Steam, CrossOver y Highball no se ven afectadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de placer ces dossiers pour %@ dans la corbeille (%@). Les supprimer définitivement à la place ? Toutes les sauvegardes stockées dans ce profil Windows ainsi que tous ses instantanés seront définitivement supprimés et ne pourront pas être récupérés. Les installations Mac Steam, CrossOver et Highball ne sont pas affectées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile spostare queste cartelle di %@ nel Cestino (%@). Eliminarle definitivamente? Tutti i salvataggi conservati in questo profilo Windows e tutti i relativi snapshot verranno eliminati definitivamente e non potranno essere recuperati. Le installazioni di Mac Steam, CrossOver e Highball non vengono toccate."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível mover estas pastas de %@ para o Lixo (%@). Excluí-las permanentemente? Todos os jogos salvos armazenados neste perfil do Windows e todos os seus instantâneos serão excluídos permanentemente e não poderão ser recuperados. Instalações do Mac Steam, CrossOver e Highball não são afetadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将 %@ 的这些文件夹移到废纸篓（%@）。改为永久删除吗？存储在此 Windows 配置文件中的所有游戏存档及其所有快照都将被永久删除且无法恢复。Mac Steam、CrossOver 和 Highball 中的安装不会受影响。"
+          }
+        }
+      }
+    },
+    "Could not move these downloaded files for %@ to the Trash (%@). Permanently delete them instead? They cannot be recovered once deleted. Mac Steam, CrossOver, and Highball installs are not affected.": {
+      "comment": "GamePort UI",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese heruntergeladenen Dateien für %@ konnten nicht in den Papierkorb gelegt werden (%@). Stattdessen endgültig löschen? Nach dem Löschen können sie nicht wiederhergestellt werden. Installationen von Mac Steam, CrossOver und Highball sind nicht betroffen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not move these downloaded files for %@ to the Trash (%@). Permanently delete them instead? They cannot be recovered once deleted. Mac Steam, CrossOver, and Highball installs are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron mover estos archivos descargados de %@ al basurero (%@). ¿Eliminarlos permanentemente en su lugar? No se podrán recuperar una vez eliminados. Las instalaciones de Mac Steam, CrossOver y Highball no se ven afectadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de placer ces fichiers téléchargés pour %@ dans la corbeille (%@). Les supprimer définitivement à la place ? Ils ne pourront plus être récupérés une fois supprimés. Les installations Mac Steam, CrossOver et Highball ne sont pas affectées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile spostare questi file scaricati di %@ nel Cestino (%@). Eliminarli definitivamente? Non potranno essere recuperati una volta eliminati. Le installazioni di Mac Steam, CrossOver e Highball non vengono toccate."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível mover estes arquivos baixados de %@ para o Lixo (%@). Excluí-los permanentemente? Eles não poderão ser recuperados após a exclusão. Instalações do Mac Steam, CrossOver e Highball não são afetadas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将 %@ 的这些已下载文件移到废纸篓（%@）。改为永久删除吗？删除后将无法恢复。Mac Steam、CrossOver 和 Highball 中的安装不会受影响。"
           }
         }
       }

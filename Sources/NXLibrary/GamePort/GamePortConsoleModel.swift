@@ -372,6 +372,25 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
+    func setGameError(
+        forGameID gameID: UUID,
+        title: String,
+        message: String,
+        retryTitle: String = "Retry",
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        gameErrors[.game(gameID)] = GamePortGameError(
+            title: title,
+            message: message,
+            retryTitle: retryTitle,
+            retry: retry
+        )
+    }
+
+    func clearGameError(forGameID gameID: UUID) {
+        gameErrors.removeValue(forKey: .game(gameID))
+    }
+
     func clearGameError(forProfileID profileID: String) {
         gameErrors.removeValue(forKey: .profile(profileID))
         gameErrors.removeValue(forKey: .game(UnifiedHubGame.stableUUID(for: "hub:profile:\(profileID)")))
@@ -779,6 +798,20 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
+    /// Stops a profile's Wine session and verifies that its wineserver and Windows Steam have exited.
+    /// Throws instead of continuing if stopping fails or processes remain active.
+    nonisolated private static func ensureProfileStopped(_ profileID: String, kit: GamePort) throws {
+        try kit.stop(profileID)
+        let runner = try kit.runner(for: profileID)
+        let stopped = try runner.waitForServer(timeout: 5)
+        guard stopped else {
+            throw GamePortUninstallError.profileStillRunning(profileID)
+        }
+        if let steam = try? kit.steam(for: profileID), steam.isRunning {
+            throw GamePortUninstallError.profileStillRunning(profileID)
+        }
+    }
+
     /// Stops any running profile process and restores the chosen APFS snapshot.
     func restoreSnapshot(
         _ snapshot: GamePortKit.Snapshot,
@@ -811,7 +844,7 @@ final class GamePortConsoleModel: ObservableObject {
                 )
             }
         ) { kit, _ in
-            try? kit.stop(profileID)
+            try Self.ensureProfileStopped(profileID, kit: kit)
             _ = try kit.restore(profileID, snapshot: snapshotName)
             return "Restored \(displayTitle) to \(snapshotName)"
         }
@@ -852,29 +885,42 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
-    /// Stops any running profile process and removes GamePort-owned profile and downloaded depot folders.
-    /// External installs (Mac Steam, CrossOver, Highball, storefronts) are never deleted.
+    /// Stops any running profile process and moves the confirmed GamePort-owned targets to the Trash
+    /// (or permanently deletes them when `mode == .permanent`). External installs (Mac Steam, CrossOver,
+    /// Highball, storefronts) are never deleted.
     func uninstallWindowsGame(
         title: String,
+        plan: GamePortUninstallPlan,
         profileID: String?,
         steamAppID: Int?,
+        gameID: UUID? = nil,
+        mode: GamePortUninstallMode = .trash,
+        onTrashFailed: (@MainActor (GamePortUninstallPlan, String) -> Void)? = nil,
         then: (@MainActor () -> Void)? = nil
     ) {
         if let reason = maintenanceBlockReason(profileID: profileID, appID: steamAppID) {
             say("✗ \(reason.explanation)")
             return
         }
-        let plan = uninstallPlan(profileID: profileID, steamAppID: steamAppID)
         guard !plan.isEmpty else { return }
+        let resolvedGameID = gameID ?? steamAppID.map { UnifiedHubGame.stableUUID(for: "hub:steam:\($0)") }
         if let profileID { clearGameError(forProfileID: profileID) }
+        if let resolvedGameID { clearGameError(forGameID: resolvedGameID) }
         job(
-            "Uninstalling \(title)",
+            mode == .trash ? "Moving \(title) to Trash" : "Uninstalling \(title)",
             then: { [weak self] in
                 if let profileID { self?.clearGameError(forProfileID: profileID) }
+                if let resolvedGameID { self?.clearGameError(forGameID: resolvedGameID) }
                 then?()
             },
             onError: { [weak self] error in
                 guard let self else { return }
+                if let uninstallError = error as? GamePortUninstallError,
+                   case .trashFailed(let remaining, let reason) = uninstallError,
+                   let onTrashFailed, !remaining.isEmpty {
+                    onTrashFailed(remaining, reason)
+                    return
+                }
                 let message = GamePortErrorPresentation.message(
                     for: error,
                     fallback: "GamePort could not finish uninstalling \(title). Try again."
@@ -885,31 +931,28 @@ final class GamePortConsoleModel: ObservableObject {
                         title: "Could not uninstall \(title)",
                         message: message
                     )
+                } else if let resolvedGameID {
+                    self.setGameError(
+                        forGameID: resolvedGameID,
+                        title: "Could not uninstall \(title)",
+                        message: message
+                    )
                 }
             }
         ) { kit, _ in
             let root = kit.paths.root
-            if let profileID {
-                try? kit.stop(profileID)
+            try GamePortUninstallScope.validateOwnedTargets(plan, within: root)
+            if let profileID, plan.includesProfile {
+                try Self.ensureProfileStopped(profileID, kit: kit)
             }
-            for target in plan.targets {
-                guard GamePortUninstallScope.isOwnedPath(target.url, within: root) else {
-                    throw GamePortUninstallError.outsideGamePortRoot(target.url.path)
-                }
-                switch target.kind {
-                case .profile:
-                    if let profileID {
-                        try kit.profiles.delete(profileID)
-                    } else if FileManager.default.fileExists(atPath: target.url.path) {
-                        try FileManager.default.removeItem(at: target.url)
-                    }
-                case .steamDepot:
-                    if FileManager.default.fileExists(atPath: target.url.path) {
-                        try FileManager.default.removeItem(at: target.url)
-                    }
-                }
+            switch mode {
+            case .trash:
+                _ = try GamePortUninstallScope.trashOwnedTargets(plan, within: root)
+                return "Moved \(title) to the Trash"
+            case .permanent:
+                _ = try GamePortUninstallScope.removeOwnedTargets(plan, within: root)
+                return "Uninstalled \(title)"
             }
-            return "Uninstalled \(title)"
         }
     }
 

@@ -8,7 +8,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Added
 
-- **Snapshot history picker and confirmed Windows game uninstall.** Windows game options (`Maintenance & Files`) and the Windows Games console now list all APFS snapshots with per-row **Restore** and confirmed **Delete** actions, and offer a confirmed **Uninstall…** action that removes only GamePort-owned profile and downloaded Steam depot folders while leaving Mac Steam, CrossOver, and Highball installs untouched.
+- **Snapshot history picker and confirmed Windows game uninstall.** Windows game options (`Maintenance & Files`) and the Windows Games console now list all APFS snapshots with per-row **Restore** and confirmed **Delete** actions, and offer a confirmed **Uninstall…** action that verifies the profile has stopped, clearly warns about saves and snapshots inside the profile, moves only GamePort-owned profile and downloaded Steam depot folders to the Trash (offering permanent deletion only if moving to the Trash fails), and leaves Mac Steam, CrossOver, and Highball installs untouched.
 
 ## 0.3.13 — 2026-12-18
 

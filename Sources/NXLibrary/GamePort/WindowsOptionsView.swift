@@ -96,6 +96,7 @@ struct WindowsOptionsView: View {
     private enum PendingConfirmation: Equatable {
         case deleteSnapshot(Profile, GamePortKit.Snapshot)
         case uninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan)
+        case permanentUninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan, reason: String)
     }
 
     @State private var level: Level = .main
@@ -295,6 +296,48 @@ struct WindowsOptionsView: View {
                         .foregroundColor(SeleneTheme.ink75)
                 }
                 .padding(.leading, canvas.u(8))
+                .padding(.bottom, canvas.u(10))
+            }
+
+            if let gameError = gp.gameError(for: current) {
+                HStack(alignment: .top, spacing: canvas.u(12)) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(SeleneTheme.untested)
+                        .padding(.top, canvas.u(2))
+                    VStack(alignment: .leading, spacing: canvas.u(4)) {
+                        Text(gameError.title)
+                            .seleneFont(15, .semibold)
+                            .foregroundColor(SeleneTheme.untested)
+                        Text(gameError.message)
+                            .seleneFont(13)
+                            .foregroundColor(SeleneTheme.ink82)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: canvas.u(12))
+                    Button(L10n.text("Dismiss")) {
+                        SoundEffectService.shared.play(.back)
+                        gp.clearGameError(for: current)
+                    }
+                    .buttonStyle(.plain)
+                    .seleneFont(13, .semibold)
+                    .foregroundColor(SeleneTheme.ink)
+                    .padding(.horizontal, canvas.u(12))
+                    .padding(.vertical, canvas.u(6))
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous)
+                            .fill(SeleneTheme.glassLight)
+                    )
+                }
+                .padding(canvas.u(14))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                        .fill(SeleneTheme.untested.opacity(0.14))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                        .strokeBorder(SeleneTheme.untested.opacity(0.35))
+                )
                 .padding(.bottom, canvas.u(10))
             }
 
@@ -550,8 +593,8 @@ struct WindowsOptionsView: View {
                 id: .uninstallGame,
                 icon: .delete,
                 title: "Uninstall…",
-                about: maintenanceBlock?.explanation ?? "Deletes GamePort's Windows profile and downloaded files for this game.",
-                help: "Permanently deletes GamePort-owned files for this game after confirmation.",
+                about: maintenanceBlock?.explanation ?? "Moves GamePort's Windows profile (including saves and snapshots) and downloaded files to the Trash.",
+                help: "Moves GamePort-owned files for this game (including saves inside the profile and its snapshots) to the Trash after confirmation.",
                 enabled: !isMaintenanceBlocked,
                 destructive: true
             ) {
@@ -1199,8 +1242,18 @@ struct WindowsOptionsView: View {
         case .uninstall(let title, _, _, let plan):
             GamePortConfirmOverlay(
                 title: "Uninstall Windows Game?",
-                message: "Permanently remove GamePort's files for \(title)? Mac Steam, CrossOver, and Highball installs are not affected.",
-                confirmTitle: "Uninstall",
+                message: GamePortConfirmOverlay.uninstallMessage(title: title, plan: plan),
+                confirmTitle: "Move to Trash",
+                paths: plan.targets,
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        case .permanentUninstall(let title, _, _, let plan, let reason):
+            GamePortConfirmOverlay(
+                title: "Delete Permanently?",
+                message: GamePortConfirmOverlay.uninstallMessage(title: title, plan: plan, permanentReason: reason),
+                confirmTitle: "Delete Permanently",
                 paths: plan.targets,
                 focus: $confirmFocus,
                 onCancel: dismissConfirmation,
@@ -1220,10 +1273,40 @@ struct WindowsOptionsView: View {
         switch pending {
         case .deleteSnapshot(let profile, let snapshot):
             gp.deleteSnapshot(snapshot, for: profile, appID: current.steamAppID)
-        case .uninstall(let title, let profileID, let steamAppID, _):
-            gp.uninstallWindowsGame(title: title, profileID: profileID, steamAppID: steamAppID) {
-                onClose()
-            }
+        case .uninstall(let title, let profileID, let steamAppID, let plan):
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                gameID: current.id,
+                mode: .trash,
+                onTrashFailed: { remaining, reason in
+                    confirmFocus = .cancel
+                    confirmation = .permanentUninstall(
+                        title: title,
+                        profileID: profileID,
+                        steamAppID: steamAppID,
+                        plan: remaining,
+                        reason: reason
+                    )
+                },
+                then: {
+                    onClose()
+                }
+            )
+        case .permanentUninstall(let title, let profileID, let steamAppID, let plan, _):
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                gameID: current.id,
+                mode: .permanent,
+                then: {
+                    onClose()
+                }
+            )
         }
     }
 

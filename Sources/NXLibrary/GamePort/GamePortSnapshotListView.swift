@@ -188,6 +188,35 @@ struct GamePortConfirmOverlay: View {
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
+    static func uninstallMessage(
+        title: String,
+        plan: GamePortUninstallPlan,
+        permanentReason: String? = nil
+    ) -> String {
+        if let reason = permanentReason {
+            if plan.includesProfile {
+                return L10n.format(
+                    "Could not move these folders for %@ to the Trash (%@). Permanently delete them instead? Any game saves stored inside this Windows profile and all of its snapshots will be permanently deleted and cannot be recovered. Mac Steam, CrossOver, and Highball installs are not affected.",
+                    [title, reason]
+                )
+            }
+            return L10n.format(
+                "Could not move these downloaded files for %@ to the Trash (%@). Permanently delete them instead? They cannot be recovered once deleted. Mac Steam, CrossOver, and Highball installs are not affected.",
+                [title, reason]
+            )
+        }
+        if plan.includesProfile {
+            return L10n.format(
+                "Move GamePort's folders for %@ to the Trash? This includes any game saves stored inside this Windows profile and all of its snapshots. You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected.",
+                [title]
+            )
+        }
+        return L10n.format(
+            "Move GamePort's downloaded files for %@ to the Trash? You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected.",
+            [title]
+        )
+    }
+
     var body: some View {
         ZStack {
             SeleneTheme.scrim45
