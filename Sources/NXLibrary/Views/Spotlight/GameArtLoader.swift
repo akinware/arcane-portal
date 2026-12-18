@@ -137,6 +137,15 @@ final class GameArtLoader {
         return NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width), height: CGFloat(image.height)))
     }
 
+    /// Decodes a local file off the main thread, or fetches a remote HTTPS image through
+    /// `URLSessionArtworkClient` (`BoundedDownload`) before decoding.
+    nonisolated static func loadImage(at url: URL, maxPixelSize: Int,
+                                      client: URLSessionArtworkClient = .shared) async -> NSImage? {
+        if url.isFileURL { return await decode(at: url, maxPixelSize: maxPixelSize) }
+        guard let data = await client.fetchImageData(from: url) else { return nil }
+        return await decode(data: data, maxPixelSize: maxPixelSize)
+    }
+
     /// The pixels decoded off the main thread, as a CGImage for callers that build their own NSImage.
     nonisolated static func thumbnail(at url: URL, maxPixelSize: Int) async -> CGImage? {
         await Task.detached(priority: .utility) { () -> CGImage? in
