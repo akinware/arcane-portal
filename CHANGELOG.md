@@ -4,6 +4,12 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## Unreleased
+
+### Added
+
+- **Snapshot history picker and confirmed Windows game uninstall.** Windows game options (`Maintenance & Files`) and the Windows Games console now list all APFS snapshots with per-row **Restore** and confirmed **Delete** actions, and offer a confirmed **Uninstall…** action that removes only GamePort-owned profile and downloaded Steam depot folders while leaving Mac Steam, CrossOver, and Highball installs untouched.
+
 ## 0.3.13 — 2026-12-18
 
 ### Added

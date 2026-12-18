@@ -731,6 +731,188 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
+    // MARK: - Snapshots & Uninstall
+
+    private var isLaunchStateActive: Bool {
+        switch launchState {
+        case .startingSteam, .waitingForGame, .preparing, .running, .closing:
+            return true
+        case .idle, .needsAttention:
+            return false
+        }
+    }
+
+    /// Returns a blocking reason when snapshot restore/delete or uninstall cannot run safely.
+    func maintenanceBlockReason(profileID: String?, appID: Int?) -> GamePortMaintenanceBlockReason? {
+        GamePortUninstallScope.blockReason(
+            busy: busy,
+            activeLaunchProfileID: launchState.profileID,
+            isLaunchActive: isLaunchStateActive,
+            targetProfileID: profileID,
+            activeDownloadAppID: steamDownload?.appID,
+            isDownloadActive: steamDownload?.isActive == true,
+            targetAppID: appID
+        )
+    }
+
+    /// Returns GamePort-owned profile and downloaded Steam depot folders that exist for this game.
+    func uninstallPlan(profileID: String?, steamAppID: Int?) -> GamePortUninstallPlan {
+        let profileDir = profileID.map { gameport.profiles.directory($0) }
+        let depotDir = steamAppID.map { gameport.steamDepot.depotDirectory(appID: $0) }
+        return GamePortUninstallScope.plan(
+            gamePortRoot: gameport.paths.root,
+            profileDirectory: profileDir,
+            depotDirectory: depotDir
+        )
+    }
+
+    /// Returns GamePort-owned files to remove for a unified hub game. External installs (Mac Steam,
+    /// CrossOver bottles, Highball, Epic/GOG storefronts) are never included.
+    func uninstallPlan(for game: UnifiedHubGame) -> GamePortUninstallPlan {
+        switch game.kind {
+        case .profile(let profile, _):
+            return uninstallPlan(profileID: profile.id, steamAppID: game.steamAppID)
+        case .ownedSteam:
+            return uninstallPlan(profileID: nil, steamAppID: game.steamAppID)
+        case .crossOverBottle, .highball, .storefront:
+            return GamePortUninstallPlan(targets: [])
+        }
+    }
+
+    /// Stops any running profile process and restores the chosen APFS snapshot.
+    func restoreSnapshot(
+        _ snapshot: GamePortKit.Snapshot,
+        for profile: Profile,
+        title: String? = nil,
+        appID: Int? = nil,
+        then: (@MainActor () -> Void)? = nil
+    ) {
+        if let reason = maintenanceBlockReason(profileID: profile.id, appID: appID) {
+            say("✗ \(reason.explanation)")
+            return
+        }
+        let displayTitle = title ?? profile.title
+        let profileID = profile.id
+        let snapshotName = snapshot.name
+        clearGameError(forProfileID: profileID)
+        job(
+            "Restoring snapshot \(snapshotName)",
+            then: then,
+            onError: { [weak self] error in
+                guard let self else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "GamePort could not restore snapshot \(snapshotName) for \(displayTitle). Try again."
+                )
+                self.setGameError(
+                    forProfileID: profileID,
+                    title: "Could not restore snapshot",
+                    message: message
+                )
+            }
+        ) { kit, _ in
+            try? kit.stop(profileID)
+            _ = try kit.restore(profileID, snapshot: snapshotName)
+            return "Restored \(displayTitle) to \(snapshotName)"
+        }
+    }
+
+    /// Permanently removes a single APFS snapshot from a GamePort profile.
+    func deleteSnapshot(
+        _ snapshot: GamePortKit.Snapshot,
+        for profile: Profile,
+        appID: Int? = nil,
+        then: (@MainActor () -> Void)? = nil
+    ) {
+        if let reason = maintenanceBlockReason(profileID: profile.id, appID: appID) {
+            say("✗ \(reason.explanation)")
+            return
+        }
+        let profileID = profile.id
+        let snapshotName = snapshot.name
+        clearGameError(forProfileID: profileID)
+        job(
+            "Deleting snapshot \(snapshotName)",
+            then: then,
+            onError: { [weak self] error in
+                guard let self else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "GamePort could not delete snapshot \(snapshotName). Try again."
+                )
+                self.setGameError(
+                    forProfileID: profileID,
+                    title: "Could not delete snapshot",
+                    message: message
+                )
+            }
+        ) { kit, _ in
+            try kit.profiles.deleteSnapshot(profileID, name: snapshotName)
+            return "Deleted snapshot \(snapshotName)"
+        }
+    }
+
+    /// Stops any running profile process and removes GamePort-owned profile and downloaded depot folders.
+    /// External installs (Mac Steam, CrossOver, Highball, storefronts) are never deleted.
+    func uninstallWindowsGame(
+        title: String,
+        profileID: String?,
+        steamAppID: Int?,
+        then: (@MainActor () -> Void)? = nil
+    ) {
+        if let reason = maintenanceBlockReason(profileID: profileID, appID: steamAppID) {
+            say("✗ \(reason.explanation)")
+            return
+        }
+        let plan = uninstallPlan(profileID: profileID, steamAppID: steamAppID)
+        guard !plan.isEmpty else { return }
+        if let profileID { clearGameError(forProfileID: profileID) }
+        job(
+            "Uninstalling \(title)",
+            then: { [weak self] in
+                if let profileID { self?.clearGameError(forProfileID: profileID) }
+                then?()
+            },
+            onError: { [weak self] error in
+                guard let self else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "GamePort could not finish uninstalling \(title). Try again."
+                )
+                if let profileID {
+                    self.setGameError(
+                        forProfileID: profileID,
+                        title: "Could not uninstall \(title)",
+                        message: message
+                    )
+                }
+            }
+        ) { kit, _ in
+            let root = kit.paths.root
+            if let profileID {
+                try? kit.stop(profileID)
+            }
+            for target in plan.targets {
+                guard GamePortUninstallScope.isOwnedPath(target.url, within: root) else {
+                    throw GamePortUninstallError.outsideGamePortRoot(target.url.path)
+                }
+                switch target.kind {
+                case .profile:
+                    if let profileID {
+                        try kit.profiles.delete(profileID)
+                    } else if FileManager.default.fileExists(atPath: target.url.path) {
+                        try FileManager.default.removeItem(at: target.url)
+                    }
+                case .steamDepot:
+                    if FileManager.default.fileExists(atPath: target.url.path) {
+                        try FileManager.default.removeItem(at: target.url)
+                    }
+                }
+            }
+            return "Uninstalled \(title)"
+        }
+    }
+
     func updateProfile(_ profileID: String, mutate: (inout Profile) -> Void) {
         do {
             var p = try gameport.profiles.load(profileID)
