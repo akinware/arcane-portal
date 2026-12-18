@@ -700,6 +700,97 @@ final class NintendoStoreMetadataTests: XCTestCase {
             XCTAssertTrue(BackgroundSourceID.isHTTPS(url), "Expected openURL guard to allow \(raw)")
         }
     }
+
+    /// Counting FileManager subclass for verifying localized directory enumeration counts.
+    private final class CountingFileManager: FileManager, @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var localizedEnumerationCount = 0
+
+        func resetCounts() {
+            lock.lock()
+            localizedEnumerationCount = 0
+            lock.unlock()
+        }
+
+        override func contentsOfDirectory(
+            at url: URL,
+            includingPropertiesForKeys keys: [URLResourceKey]?,
+            options mask: FileManager.DirectoryEnumerationOptions = []
+        ) throws -> [URL] {
+            if url.lastPathComponent == "localized" {
+                lock.lock()
+                localizedEnumerationCount += 1
+                lock.unlock()
+            }
+            return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
+        }
+    }
+
+    func testCachedForDisplayEnumeratesLocalizedDirectoryAtMostOnceOnMissAndFallback() throws {
+        let cache = cacheDirectory()
+        let fm = CountingFileManager()
+        let localizedRoot = cache.appendingPathComponent("localized")
+        for folder in ["it_IT", "de_DE", "es_ES"] {
+            try fm.createDirectory(at: localizedRoot.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+
+        let now = Date()
+        let exactID = "0100000000001001"
+        let exactMeta = NintendoStoreMetadata(
+            titleId: exactID, name: "Exact", description: "English exact.",
+            developers: [], publishers: [], genres: [], releaseDate: nil,
+            storeURL: NintendoStoreMetadata.defaultStoreURL, imageURL: nil, headerImageURL: nil,
+            nsuid: nil, fetchedAt: now
+        )
+        try JSONEncoder().encode(exactMeta).write(to: cache.appendingPathComponent("\(exactID).json"))
+
+        let fallbackID = "0100000000001002"
+        var olderIT = NintendoStoreMetadata(
+            titleId: fallbackID, name: "Fallback", description: "Vecchia descrizione.",
+            developers: [], publishers: [], genres: [], releaseDate: nil,
+            storeURL: NintendoStoreMetadata.defaultStoreURL, imageURL: nil, headerImageURL: nil,
+            nsuid: nil, fetchedAt: now.addingTimeInterval(-3600)
+        )
+        olderIT.descriptionLanguage = "it"
+        olderIT.localeKey = "it_IT"
+        var newerDE = NintendoStoreMetadata(
+            titleId: fallbackID, name: "Fallback", description: "Neuere Beschreibung.",
+            developers: [], publishers: [], genres: [], releaseDate: nil,
+            storeURL: NintendoStoreMetadata.defaultStoreURL, imageURL: nil, headerImageURL: nil,
+            nsuid: nil, fetchedAt: now
+        )
+        newerDE.descriptionLanguage = "de"
+        newerDE.localeKey = "de_DE"
+        try JSONEncoder().encode(olderIT).write(to: localizedRoot.appendingPathComponent("it_IT/\(fallbackID).json"))
+        try JSONEncoder().encode(newerDE).write(to: localizedRoot.appendingPathComponent("de_DE/\(fallbackID).json"))
+
+        let service = NintendoStoreMetadataService(client: FakeClient(), cacheDirectory: cache, fileManager: fm)
+        let enUS = AppLocale(language: .english, region: "US")
+        let frFR = AppLocale(language: .french, region: "FR")
+
+        // 1. Exact cache hit enumerates `localized` 0 times.
+        fm.resetCounts()
+        let hit = try XCTUnwrap(service.cachedForDisplay(for: exactID, locale: enUS))
+        XCTAssertEqual(hit.name, "Exact")
+        XCTAssertEqual(fm.localizedEnumerationCount, 0)
+
+        // 2. Cross-language fallback enumerates `localized` at most once and picks the newest entry.
+        fm.resetCounts()
+        let fallback = try XCTUnwrap(service.cachedForDisplay(for: fallbackID, locale: frFR))
+        XCTAssertEqual(fallback.description, "Neuere Beschreibung.")
+        XCTAssertEqual(fm.localizedEnumerationCount, 1)
+
+        // 3. Complete cache miss enumerates `localized` at most once (never twice).
+        fm.resetCounts()
+        XCTAssertNil(service.cachedForDisplay(for: "0100000000009999", locale: frFR))
+        XCTAssertEqual(fm.localizedEnumerationCount, 1)
+
+        // 4. Same-language region fallback enumerates `localized` at most once.
+        fm.resetCounts()
+        let swissGerman = try XCTUnwrap(service.cachedForDisplay(for: fallbackID, locale: AppLocale(language: .german, region: "CH")))
+        XCTAssertEqual(swissGerman.description, "Neuere Beschreibung.")
+        XCTAssertEqual(fm.localizedEnumerationCount, 1)
+    }
 }
 
 private final class StoreClientStub: URLProtocol {

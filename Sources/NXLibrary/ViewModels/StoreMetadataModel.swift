@@ -13,16 +13,28 @@ final class StoreMetadataModel: ObservableObject {
     /// The coordinator: library, focused game and personalization keys.
     unowned let app: AppViewModel
 
-    init(app: AppViewModel) {
+    init(
+        app: AppViewModel,
+        storeMetadataService: NintendoStoreMetadataService = NintendoStoreMetadataService(),
+        screenshotFallback: ScreenshotFallbackStore = ScreenshotFallbackStore()
+    ) {
         self.app = app
+        self.storeMetadataService = storeMetadataService
+        self.screenshotFallback = screenshotFallback
     }
 
     @Published var storeMetadata: [UUID: NintendoStoreMetadata] = [:]
     @Published var storeMetadataLoading: Set<UUID> = []
     @Published var storeMetadataErrors: [UUID: String] = [:]
-    private lazy var storeMetadataService = NintendoStoreMetadataService()
+    private let storeMetadataService: NintendoStoreMetadataService
     private var metadataLocaleGeneration = UUID()
     private var localizedMetadataRefresh: Task<Void, Never>?
+    /// Games confirmed to have no cached metadata on disk in the active `metadataLocaleGeneration`.
+    private var missedMetadataPreloadIDs: Set<UUID> = []
+    /// Games covered by an in-flight preload pass in the active `metadataLocaleGeneration`.
+    private var inFlightMetadataPreloadIDs: Set<UUID> = []
+    private var metadataPreloadTask: Task<Void, Never>?
+    private var metadataPreloadGeneration: UInt64 = 0
 
     func loadStoreMetadata(for game: PortedGame) {
         Task { @MainActor [weak self] in await self?.fetchStoreMetadata(for: game) }
@@ -63,23 +75,34 @@ final class StoreMetadataModel: ObservableObject {
     func refreshLocalizedMetadata() {
         metadataLocaleGeneration = UUID()
         let generation = metadataLocaleGeneration
+        cancelMetadataPreload()
+        missedMetadataPreloadIDs.removeAll()
         localizedMetadataRefresh?.cancel()
         storeMetadataErrors.removeAll()
         storeMetadataLoading.removeAll()
         let games = app.libraryGames
         let locale = L10n.context
         let service = storeMetadataService
+        let fallback = screenshotFallback
         // Keep a visible description while another language loads. Disk reads do not block the UI.
         localizedMetadataRefresh = Task { @MainActor [weak self] in
-            let entries = await Task.detached(priority: .userInitiated) {
-                games.compactMap { game -> (PortedGame, NintendoStoreMetadata)? in
-                    guard let titleID = game.titleId,
-                          let cached = service.cachedForDisplay(for: titleID, locale: locale) else { return nil }
-                    return (game, cached)
+            let worker = Task.detached(priority: .userInitiated) {
+                var loaded: [(PortedGame, NintendoStoreMetadata, NintendoStoreMetadata)] = []
+                for game in games {
+                    if Task.isCancelled { break }
+                    guard let titleID = game.titleId, !titleID.isEmpty,
+                          let cached = service.cachedForDisplay(for: titleID, locale: locale) else { continue }
+                    loaded.append((game, cached, fallback.filled(cached)))
                 }
-            }.value
+                return loaded
+            }
+            let entries = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard let self, !Task.isCancelled, self.metadataLocaleGeneration == generation else { return }
-            for (game, metadata) in entries { self.setStoreMetadata(metadata, for: game) }
+            self.applyStoreMetadataBatch(entries, overwriteExisting: true)
             // Every game gets the new language without being opened, the focused one first.
             let focused = self.app.currentFocusedGame
             self.languageFetchQueue = []
@@ -161,17 +184,69 @@ final class StoreMetadataModel: ObservableObject {
     /// A game shown in another language (the language changed while the app was closed) is
     /// queued for the app's language in the background.
     func preloadCachedStoreMetadata() {
+        let generation = metadataLocaleGeneration
         let locale = L10n.context
-        var otherLanguage: [PortedGame] = []
-        for game in app.libraryGames {
+        let candidates = app.libraryGames.filter { game in
             guard storeMetadata[game.id] == nil,
+                  !missedMetadataPreloadIDs.contains(game.id),
                   let titleId = game.titleId,
-                  !titleId.isEmpty,
-                  let metadata = storeMetadataService.cachedForDisplay(for: titleId, locale: locale) else { continue }
-            setStoreMetadata(metadata, for: game)
-            if !storeMetadataService.isInLanguage(metadata, locale: locale) { otherLanguage.append(game) }
+                  !titleId.isEmpty else { return false }
+            return true
         }
-        queueLanguageFetch(otherLanguage)
+        guard !candidates.isEmpty else { return }
+        let candidateIDs = Set(candidates.map(\.id))
+        if metadataPreloadTask != nil, candidateIDs.isSubset(of: inFlightMetadataPreloadIDs) {
+            return
+        }
+        cancelMetadataPreload()
+        metadataPreloadGeneration &+= 1
+        let preloadToken = metadataPreloadGeneration
+        inFlightMetadataPreloadIDs = candidateIDs
+        let service = storeMetadataService
+        let fallback = screenshotFallback
+        metadataPreloadTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
+                var loaded: [(PortedGame, NintendoStoreMetadata, NintendoStoreMetadata)] = []
+                var missed: [UUID] = []
+                for game in candidates {
+                    if Task.isCancelled { break }
+                    guard let titleId = game.titleId, !titleId.isEmpty else { continue }
+                    if let cached = service.cachedForDisplay(for: titleId, locale: locale) {
+                        loaded.append((game, cached, fallback.filled(cached)))
+                    } else {
+                        missed.append(game.id)
+                    }
+                }
+                return (loaded, missed)
+            }
+            let (loaded, missed) = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard let self,
+                  !Task.isCancelled,
+                  self.metadataLocaleGeneration == generation,
+                  self.metadataPreloadGeneration == preloadToken else { return }
+            self.metadataPreloadTask = nil
+            self.inFlightMetadataPreloadIDs.removeAll()
+            for id in missed where self.storeMetadata[id] == nil {
+                self.missedMetadataPreloadIDs.insert(id)
+            }
+            let applied = self.applyStoreMetadataBatch(loaded, overwriteExisting: false)
+            let otherLanguage = applied.compactMap { game, original in
+                service.isInLanguage(original, locale: locale) ? nil : game
+            }
+            if !otherLanguage.isEmpty {
+                self.queueLanguageFetch(otherLanguage)
+            }
+        }
+    }
+
+    private func cancelMetadataPreload() {
+        metadataPreloadTask?.cancel()
+        metadataPreloadTask = nil
+        inFlightMetadataPreloadIDs.removeAll()
     }
 
     /// The store's metadata as fetched, before the player's choices are laid over it.
@@ -179,12 +254,37 @@ final class StoreMetadataModel: ObservableObject {
 
     /// Keeps the fetched metadata and shows it with the player's choices (`MetadataPicks`) over it.
     private func setStoreMetadata(_ metadata: NintendoStoreMetadata, for game: PortedGame) {
+        missedMetadataPreloadIDs.remove(game.id)
         storeMetadataOriginals[game.id] = metadata
         let shown = MetadataPicks.shared.applied(to: metadata, titleID: app.personalizationKey(for: game))
         storeMetadata[game.id] = screenshotFallback.filled(shown)
     }
 
-    private let screenshotFallback = ScreenshotFallbackStore()
+    /// Applies preloaded or refreshed metadata (already filled with screenshot fallbacks off-thread)
+    /// in a single `@MainActor` batch assignment so observers redraw at most once per pass.
+    @discardableResult
+    @MainActor
+    private func applyStoreMetadataBatch(
+        _ entries: [(PortedGame, NintendoStoreMetadata, NintendoStoreMetadata)],
+        overwriteExisting: Bool
+    ) -> [(PortedGame, NintendoStoreMetadata)] {
+        guard !entries.isEmpty else { return [] }
+        var updated = storeMetadata
+        var applied: [(PortedGame, NintendoStoreMetadata)] = []
+        for (game, original, withScreenshots) in entries {
+            if !overwriteExisting, updated[game.id] != nil { continue }
+            missedMetadataPreloadIDs.remove(game.id)
+            storeMetadataOriginals[game.id] = original
+            updated[game.id] = MetadataPicks.shared.applied(to: withScreenshots, titleID: app.personalizationKey(for: game))
+            applied.append((game, original))
+        }
+        if !applied.isEmpty {
+            storeMetadata = updated
+        }
+        return applied
+    }
+
+    private let screenshotFallback: ScreenshotFallbackStore
     /// Games whose LaunchBox screenshots are being looked up; Details waits before saying it has none.
     @Published private(set) var screenshotLookups: Set<UUID> = []
 
@@ -225,6 +325,8 @@ final class StoreMetadataModel: ObservableObject {
     }
 
     func clearMetadataCache() {
+        cancelMetadataPreload()
+        missedMetadataPreloadIDs.removeAll()
         storeMetadataService.clearCache()
         WikipediaDescriptionService.shared.clearCache()
         storeMetadata.removeAll()
