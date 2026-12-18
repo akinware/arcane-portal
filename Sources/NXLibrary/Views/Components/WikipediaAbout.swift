@@ -48,7 +48,7 @@ struct WikipediaCredit: View {
         } label: {
             HStack(spacing: canvas.u(4)) {
                 Text(L10n.text("From Wikipedia, CC BY-SA."))
-                Image(systemName: "arrow.up.right")
+                SeleneDecorativeIcon("arrow.up.right")
             }
             .seleneFont(14)
             .foregroundColor(SeleneTheme.ink60)

@@ -69,6 +69,7 @@ struct GameBananaBlurView: View {
             }
         }
         .clipped()
+        .accessibilityHidden(true)
         .task(id: url) {
             guard let url else { image = nil; return }
             if let cached = GameBananaBlur.cached(for: url, radius: radius) {

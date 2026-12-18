@@ -153,6 +153,7 @@ struct ConsoleView: View {
                     .seleneFont(40)
                     .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: canvas.u(20))
                 Text(countLine(logs))
                     .seleneFont(15)

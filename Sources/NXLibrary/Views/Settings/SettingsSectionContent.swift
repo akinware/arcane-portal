@@ -80,6 +80,7 @@ struct SettingsSubheading: View {
             .padding(.top, canvas.u(18))
             .padding(.bottom, canvas.u(4))
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

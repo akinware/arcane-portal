@@ -40,6 +40,7 @@ struct FoundGamesSetupView: View {
             VStack(spacing: 0) {
                 Text(title).seleneFont(46, .semibold).foregroundColor(SeleneTheme.ink)
                     .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
                 Text(subtitle).seleneFont(19).foregroundColor(SeleneTheme.ink75)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
