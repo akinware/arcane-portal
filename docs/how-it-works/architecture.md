@@ -673,6 +673,7 @@ Il percorso completo è in [flows.md](flows.md#6-importare-o-ripristinare-un-sal
     - Le aziende sono qualificate dai flag developer/publisher, non dalla semplice presenza nell'elenco. Una data richiede la piattaforma corrispondente e il formato `YYYYMMDD`: una data Windows non diventa Mac, e un anno o un mese non diventano un giorno inventato.
     - `IGDBMetadataService` conserva solo la proposta e l'identità verificate, per client pubblico e query, in `metadata/igdb`: sette giorni per i dati, uno per assenze o ambiguità. Gli errori non diventano assenze in cache, e i dati salvati restano disponibili offline con un avviso. Risposte tardive o di credenziali rimosse non si pubblicano.
 - **Download a blocchi.** I download di Wikidata, IGDB, LaunchBox/TheGamesDB e Steam passano da `BoundedDownload`, che conserva i blocchi ricevuti da URLSession invece di leggere un byte alla volta. Limiti di dimensione, rifiuto dei redirect e annullamento restano gli stessi.
+- **Coalescing condiviso.** `CriticRatingService`, `DatabaseMetadataService`, `IGDBRatingService`, `SteamMetadataService` e `BoxArtService` integrano `SingleFlightGroup` direttamente nel proprio attore per condividere le richieste concorrenti per chiave, propagare l'annullamento solo quando l'ultimo waiter esce e azzerare le richieste attive senza hop aggiuntivi tra attori.
 
 Prove e misure di queste scelte: [docs/history/reviews/2026-11-16-ratings-metadata-evidence.md](../history/reviews/2026-11-16-ratings-metadata-evidence.md).
 
@@ -798,7 +799,7 @@ Nel repository, `.build/` contiene gli output SwiftPM, `work/Runtime` il runtime
 **Script di build e release.**
 - `bundle_runtime.sh` prepara Python e strumenti da `runtime.lock`, controlla gli hash e sistema i riferimenti Mach-O con `relink_macho.py`.
 - `build_app.sh` compila e confeziona bundle, risorse, plist e firma ad hoc, poi installa il bundle completo attraverso `BuildOutputInstaller` dopo firma e verifica. Il suo parametro di destinazione permette di preparare una copia temporanea prima di sostituire quella installata.
-- `release.sh` richiede un albero pulito e il runtime pronto, esegue suite Swift e tutti i controlli `Tests/CatalogAppChecks/run_*.py` senza UI, imposta versione e marker di release e crea ZIP e DMG. `--publish` abilita tag e pubblicazione su GitHub, solo con autorizzazione esplicita dell'utente. `build_dmg.sh` confeziona un bundle già costruito.
+- `release.sh` richiede un albero pulito e il runtime pronto, esegue suite Swift e tutti i controlli `Tests/CatalogAppChecks/run_*.py` senza UI, imposta versione e marker di release, crea ZIP e DMG, genera e verifica localmente `work/release/SHA256SUMS.txt` con i soli nomi relativi (`shasum -a 256 -c SHA256SUMS.txt`) e stampa entrambi gli hash. `--publish` abilita tag e pubblicazione su GitHub con ZIP, DMG e `SHA256SUMS.txt`, solo con autorizzazione esplicita dell'utente. `build_dmg.sh` confeziona un bundle già costruito.
 - Il runtime e i contenuti versionati si verificano con `scripts/check_publication.py`.
 
 ## Verifica e manutenzione

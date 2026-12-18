@@ -283,10 +283,24 @@ struct ModStoreRow: View {
             }
             HStack(alignment: .top, spacing: canvas.u(ModStoreLayout.gap)) {
                 ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
-                    ModStoreTile(entry: entry, showsGame: showsGame, focused: focusedIndex == index,
-                                 chip: ModStoreChip(entry: entry, host: host, installs: host.panel.gameBanana))
-                        .onTapGesture(count: 2) { onOpen(index) }
-                        .simultaneousGesture(TapGesture().onEnded { onFocus(index) })
+                    SeleneActionButton(
+                        accessibilityLabel: L10n.format("%@, for %@, by %@", [String(describing: entry.mod.name), String(describing: entry.gameName), String(describing: entry.mod.author)]),
+                        action: {
+                            if focusedIndex == index {
+                                onOpen(index)
+                            } else {
+                                onFocus(index)
+                            }
+                        }
+                    ) {
+                        ModStoreTile(entry: entry, showsGame: showsGame, focused: focusedIndex == index,
+                                     chip: ModStoreChip(entry: entry, host: host, installs: host.panel.gameBanana))
+                    }
+                    .accessibilityAddTraits(focusedIndex == index ? .isSelected : [])
+                    .accessibilityAction {
+                        onFocus(index)
+                        onOpen(index)
+                    }
                 }
             }
             .padding(canvas.u(14))
@@ -348,10 +362,6 @@ struct ModStoreTile: View {
         .scaleEffect(focused ? 1.05 : 1)
         .zIndex(focused ? 1 : 0)
         .animation(reduceMotion ? nil : SpotlightScreenshotStrip.motion, value: focused)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.format("%@, for %@, by %@", [String(describing: entry.mod.name), String(describing: entry.gameName), String(describing: entry.mod.author)]))
-        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
 }
 
