@@ -12,7 +12,6 @@ struct MoreSettingsPanel: View {
     let onClose: () -> Void
     @State private var snapshot: GameSettingsSnapshot?
     @State private var focus = 0
-    @State private var keyMonitor: Any?
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
@@ -48,10 +47,13 @@ struct MoreSettingsPanel: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear {
-            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-            keyMonitor = nil
+        .onLocalKeyDown(isEnabled: {
+            viewModel.gameForSettingsSheet?.id == game.id &&
+            viewModel.gameWithInstallFailure == nil && viewModel.settingsNotice == nil
+        }) { event in
+            guard let action = KeyDownActionMapper.action(for: event) else { return event }
+            handle(action)
+            return nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
             if let action = note.object as? GamepadAction { handle(action) }
@@ -151,29 +153,6 @@ struct MoreSettingsPanel: View {
             onClose()
         default:
             break
-        }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.gameForSettingsSheet?.id == game.id, let window = event.window,
-                  viewModel.gameWithInstallFailure == nil, viewModel.settingsNotice == nil,
-                  !window.isSheet, window.attachedSheet == nil, NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText),
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 126: action = .navigateUp
-            case 125: action = .navigateDown
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 76, 49: action = .confirm
-            case 53: action = .cancel
-            default: return event
-            }
-            handle(action)
-            return nil
         }
     }
 }

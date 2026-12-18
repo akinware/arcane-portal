@@ -259,6 +259,12 @@ extension AppShellView {
         .preferredColorScheme(.dark)
         .frame(minWidth: 1100, minHeight: 700)
         .onAppear(perform: startRuntime)
+        .onLocalKeyDown(
+            isEnabled: { !router.isScreenshotViewerOpen && !nativeDialogOwnsInput },
+            textFieldPolicy: .allowCustomHandler,
+            allowModifierKeys: true,
+            perform: handleGestureKeyDown
+        )
         .onReceive(settings.$loadError) { error in
             guard error != nil else { return }
             let writing = settings.errorKind == .writing
@@ -275,7 +281,6 @@ extension AppShellView {
             SteamPlaytimeCoordinator.shared.stop()
             SteamAchievementsStore.shared.stop()
             steamWatcher.stop()
-            removeGestureKeyMonitor()
         }
         .onChange(of: viewModel.libraryGames) { _, games in
             runningGames.setGames(games)

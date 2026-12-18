@@ -252,66 +252,49 @@ extension GameDetailView {
 
     // MARK: - Keyboard and wheel
 
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
-            guard !router.isMenuPresented,
-                  !NativeMenuCommands.shared.isTracking,
-                  case .detail(let id) = router.route, id == game.id,
-                  viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
-                  !viewModel.isGameOptionsOpen,
-                  viewModel.gameToClose == nil,
-                  viewModel.gameToRemove == nil,
-                  !viewModel.isUpdateOfferOpen,
-                  !viewModel.isWelcomeOpen,
-                  !viewModel.showSetupCheck,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            if event.type == .scrollWheel {
-                return handleWheel(event)
-            }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            if modsHost.isPanelOpen {
-                guard let action = ModsBandHost.panelAction(keyCode: event.keyCode) else { return event }
-                handle(action)
-                return nil
-            }
-            if viewer != nil {
-                // The viewer owns the keyboard: arrows page, Esc closes, the rest is swallowed.
-                switch event.keyCode {
-                case 123: handle(.navigateLeft)
-                case 124: handle(.navigateRight)
-                case 53: handle(.cancel)
-                case 12: handle(.tabPrevious)
-                case 14: handle(.tabNext)
-                case 36, 49, 125, 126, 7, 16, 48: break
-                default: return event
-                }
-                return nil
-            }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 125: action = .navigateDown
-            case 126: action = .navigateUp
-            case 36, 49: action = .confirm
-            case 53: action = .cancel           // Esc: back to where Details was opened from
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            default: return event
-            }
+    var canHandleDetailInput: Bool {
+        guard !router.isMenuPresented,
+              case .detail(let id) = router.route, id == game.id,
+              viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
+              !viewModel.isGameOptionsOpen,
+              viewModel.gameToClose == nil,
+              viewModel.gameToRemove == nil,
+              !viewModel.isUpdateOfferOpen,
+              !viewModel.isWelcomeOpen,
+              !viewModel.showSetupCheck else { return false }
+        return true
+    }
+
+    func handleDetailKeyDown(_ event: NSEvent) -> NSEvent? {
+        if modsHost.isPanelOpen {
+            guard let action = ModsBandHost.panelAction(keyCode: event.keyCode) else { return event }
             handle(action)
             return nil
         }
+        if viewer != nil {
+            // The viewer owns the keyboard: arrows page, Esc closes, the rest is swallowed.
+            switch event.keyCode {
+            case 123: handle(.navigateLeft)
+            case 124: handle(.navigateRight)
+            case 53: handle(.cancel)
+            case 12: handle(.tabPrevious)
+            case 14: handle(.tabNext)
+            case 36, 49, 125, 126, 7, 16, 48: break
+            default: return event
+            }
+            return nil
+        }
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeKeypadEnter: false,
+            includeSecondaryShortcuts: true
+        ) else { return event }
+        handle(action)
+        return nil
     }
 
     /// The wheel moves between bands, except while the description is open: then it scrolls the text.
-    private func handleWheel(_ event: NSEvent) -> NSEvent? {
+    func handleWheel(_ event: NSEvent) -> NSEvent? {
         if modsHost.isPanelOpen {
             // The mod panel's description scrolls under the wheel; nothing reaches the page beneath.
             let dy = event.scrollingDeltaY
@@ -330,10 +313,5 @@ extension GameDetailView {
         wheel = gate
         if let action { handle(action) }
         return nil
-    }
-
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }

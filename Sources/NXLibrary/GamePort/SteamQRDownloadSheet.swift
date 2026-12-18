@@ -95,7 +95,6 @@ struct SteamQRDownloadSheet: View {
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
 
     @State private var focus: SeleneConfirmButton = .confirm
-    @State private var keyMonitor: Any?
 
     var body: some View {
         ZStack {
@@ -122,8 +121,16 @@ struct SteamQRDownloadSheet: View {
                     .environment(\.seleneMinimumFont, 12)
             }
         }
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown { event in
+            guard let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
+                switch mapped {
+                case .navigateLeft, .navigateRight, .confirm, .cancel: return mapped
+                default: return nil
+                }
+            }) else { return event }
+            handleGamepad(action)
+            return nil
+        }
         .onExitCommand { cancelOrDismiss() }
         .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
             guard let action = note.object as? GamepadAction else { return }
@@ -384,26 +391,6 @@ struct SteamQRDownloadSheet: View {
         default:
             break
         }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 123: handleGamepad(.navigateLeft)
-            case 124: handleGamepad(.navigateRight)
-            case 36, 76, 49: handleGamepad(.confirm)
-            case 53: handleGamepad(.cancel)
-            default: return event
-            }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }
 

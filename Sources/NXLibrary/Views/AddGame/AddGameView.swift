@@ -37,7 +37,6 @@ struct AddGameView: View {
     @State var windowsJob: String?
     @ObservedObject var hub = GamePortConsoleModel.shared
     @State var focusedID: String?
-    @State private var keyMonitor: Any?
     @State private var dropTargeted = false
     @FocusState var editing: String?
 
@@ -87,7 +86,21 @@ struct AddGameView: View {
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirmDiscard)
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: dropTargeted)
         .onAppear(perform: appear)
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(
+            isEnabled: {
+                router.route == .addGame &&
+                !viewModel.showSetupCheck &&
+                !router.isMenuPresented &&
+                viewModel.gameToClose == nil &&
+                viewModel.gameToRemove == nil &&
+                viewModel.gameWithInstallFailure == nil &&
+                !viewModel.isUpdateOfferOpen &&
+                !viewModel.isWelcomeOpen &&
+                viewModel.alertMessage == nil && viewModel.settingsNotice == nil
+            },
+            textFieldPolicy: .allowCustomHandler,
+            perform: handleKeyDown
+        )
         .onChange(of: reviewSelectionID) { reviewEntryIfReady() }
         .onChange(of: porting.buildWizardStep) { _, step in
             editing = nil
@@ -351,7 +364,6 @@ struct AddGameView: View {
     // MARK: - Open and close
 
     private func appear() {
-        installKeyMonitor()
         focusedID = defaultRowID(for: porting.buildWizardStep)
         reviewEntryIfReady()
     }
@@ -370,50 +382,17 @@ struct AddGameView: View {
 
     // MARK: - Input
 
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard router.route == .addGame,
-                  !NativeMenuCommands.shared.isTracking,
-                  !viewModel.showSetupCheck,
-                  !router.isMenuPresented,
-                  viewModel.gameToClose == nil,
-                  viewModel.gameToRemove == nil,
-                  viewModel.gameWithInstallFailure == nil,
-                  !viewModel.isUpdateOfferOpen,
-                  !viewModel.isWelcomeOpen,
-                  viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil else { return event }
-            // Typing in a field: Return, Tab and Esc end the editing; everything else types.
-            if window.firstResponder is NSText {
-                guard [36, 76, 48, 53].contains(event.keyCode) else { return event }
-                editing = nil
-                window.makeFirstResponder(nil)
-                return nil
-            }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 126: action = .navigateUp
-            case 125: action = .navigateDown
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 76, 49: action = .confirm
-            case 53: action = .cancel
-            default: return event
-            }
-            handleGamepad(action)
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        // Typing in a field: Return, Tab and Esc end the editing; everything else types.
+        if let window = event.window, window.firstResponder is NSText {
+            guard [36, 76, 48, 53].contains(event.keyCode) else { return event }
+            editing = nil
+            window.makeFirstResponder(nil)
             return nil
         }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        guard let action = KeyDownActionMapper.action(for: event) else { return event }
+        handleGamepad(action)
+        return nil
     }
 
     private func handleGamepad(_ action: GamepadAction) {

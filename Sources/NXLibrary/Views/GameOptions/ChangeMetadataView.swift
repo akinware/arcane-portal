@@ -35,7 +35,6 @@ struct ChangeMetadataView: View {
     @State private var titleDB: TitleDBInfo?
     @State private var gameTDB: [GameTDBEntry] = []
     @State private var searching: Bool
-    @State private var keyMonitor: Any?
     @State private var editing = false
     @State private var draft = ""
     @State private var editorFocus: SeleneConfirmButton = .cancel
@@ -177,8 +176,12 @@ struct ChangeMetadataView: View {
             .allowsHitTesting(!editing)
             if editing { editor }
         }
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(
+            isEnabled: { viewModel.optionsGameID == subject.id && viewModel.settingsNotice == nil },
+            textFieldPolicy: .allowCustomHandler,
+            allowModifierKeys: true,
+            perform: handleKeyDown
+        )
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
@@ -551,34 +554,24 @@ struct ChangeMetadataView: View {
         }
     }
 
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.optionsGameID == subject.id, viewModel.settingsNotice == nil,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil else { return event }
-            if editing {
-                if event.keyCode == 53 { editing = false; return nil }
-                if [36, 76].contains(event.keyCode), event.modifierFlags.contains(.command) { saveDraft(); return nil }
-                return event
-            }
-            guard !(window.firstResponder is NSText) else { return event }
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 126: move(by: -1)
-            case 125: move(by: 1)
-            case 123, 12: shiftField(by: -1)
-            case 124, 14: shiftField(by: 1)
-            case 36, 76, 49: chooseFocused()
-            case 53: close()
-            default: return event
-            }
-            return nil
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        if editing {
+            if event.keyCode == 53 { editing = false; return nil }
+            if [36, 76].contains(event.keyCode), event.modifierFlags.contains(.command) { saveDraft(); return nil }
+            return event
         }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        guard !(event.window?.firstResponder is NSText),
+              !LocalEventGuard.hasDisallowedModifiers(event) else { return event }
+        guard let action = KeyDownActionMapper.action(for: event, includeTabShortcuts: true) else { return event }
+        switch action {
+        case .navigateUp: move(by: -1)
+        case .navigateDown: move(by: 1)
+        case .navigateLeft, .tabPrevious: shiftField(by: -1)
+        case .navigateRight, .tabNext: shiftField(by: 1)
+        case .confirm: chooseFocused()
+        case .cancel: close()
+        default: return event
+        }
+        return nil
     }
 }
