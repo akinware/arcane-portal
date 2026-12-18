@@ -194,9 +194,11 @@ struct CollectionView: View {
                 .foregroundColor(SeleneTheme.ink)
                 .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
                 .allowsHitTesting(false)
+                .accessibilityAddTraits(.isHeader)
         } else {
             VStack(spacing: canvas.u(14)) {
                 Text(L10n.text("Add your first game")).seleneFont(34).foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text(L10n.text("Choose game files or find your existing apps."))
                     .seleneFont(19).foregroundColor(SeleneTheme.ink60)
                 HStack(spacing: canvas.u(14)) {

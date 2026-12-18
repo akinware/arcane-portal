@@ -167,16 +167,21 @@ struct ModDetailPanel: View {
 
     /// A row: a click focuses and runs it. Rows scrolled out of the window take no clicks.
     private func rowButton(_ row: Row, at index: Int) -> some View {
-        rowView(row, focused: focus == index)
-            .contentShape(Rectangle())
-            .onTapGesture {
+        let text = describe(row)
+        return SeleneActionButton(
+            accessibilityLabel: [text.title, text.detail, text.action, text.message].compactMap { $0 }.joined(separator: ", "),
+            disabled: !text.enabled,
+            action: {
                 focus = index
                 activate(row)
             }
-            .allowsHitTesting(isInWindow(index))
-            .background(GeometryReader { proxy in
-                Color.clear.preference(key: RowFramesKey.self, value: [index: proxy.frame(in: .named(Self.space))])
-            })
+        ) {
+            rowView(row, focused: focus == index)
+        }
+        .allowsHitTesting(isInWindow(index))
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: RowFramesKey.self, value: [index: proxy.frame(in: .named(Self.space))])
+        })
     }
 
     private func isInWindow(_ index: Int) -> Bool {
@@ -402,9 +407,6 @@ struct ModDetailPanel: View {
             .strokeBorder(SeleneTheme.focus, lineWidth: canvas.u(2.5))
             .padding(canvas.u(-3))
             .opacity(focused ? 1 : 0))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([text.title, text.detail, text.action, text.message].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(.isButton)
     }
 
     /// A row's action: shared with the page's controller handling.

@@ -124,7 +124,7 @@ struct GameLaunchStatusPanel: View {
         VStack(alignment: .leading, spacing: canvas.u(10)) {
             HStack(spacing: canvas.u(10)) {
                 if p.looksStuck {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    SeleneDecorativeIcon("exclamationmark.triangle.fill")
                         .seleneFont(16, .semibold)
                         .foregroundColor(SeleneTheme.untested)
                 } else {
@@ -200,7 +200,7 @@ struct GameLaunchStatusPanel: View {
 
     private func running(seconds: Int, fps: Double?) -> some View {
         HStack(spacing: canvas.u(10)) {
-            Image(systemName: "play.circle.fill")
+            SeleneDecorativeIcon("play.circle.fill")
                 .seleneFont(18)
                 .foregroundColor(SeleneTheme.success)
             Text(L10n.text("Running"))
@@ -274,7 +274,7 @@ struct GameLaunchStatusPanel: View {
     private func actionButton(_ title: String, icon: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: canvas.u(6)) {
-                Image(systemName: icon).seleneFont(12, .semibold)
+                SeleneDecorativeIcon(icon).seleneFont(12, .semibold)
                 Text(title).seleneFont(13, .semibold)
             }
             .foregroundColor(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)

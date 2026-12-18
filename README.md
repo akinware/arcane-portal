@@ -123,9 +123,14 @@ Build options, runtime dependencies, debug builds and release packaging are docu
 
 ### Installing a packaged release
 
-1. Download `ArcanePortal-<version>.dmg` from [Releases](https://github.com/akinware/arcane-portal/releases).
-2. Open it and drag **Arcane Portal** to **Applications**.
-3. Open Arcane Portal from Applications. The alpha is ad-hoc signed and not notarised, so macOS blocks the first
+1. Download `ArcanePortal-<version>.dmg` and `SHA256SUMS.txt` from [Releases](https://github.com/akinware/arcane-portal/releases).
+2. Verify the download in Terminal from the folder containing the files:
+   ~~~bash
+   shasum -a 256 -c SHA256SUMS.txt
+   ~~~
+   Confirm that `ArcanePortal-<version>.dmg` (and `NXLibrary-<version>.zip`, if downloaded too) prints `OK`. If you downloaded only the DMG, add `--ignore-missing` so `shasum` skips the ZIP entry.
+3. Open `ArcanePortal-<version>.dmg` and drag **Arcane Portal** to **Applications**.
+4. Open Arcane Portal from Applications. The alpha is ad-hoc signed and not notarised, so macOS blocks the first
    opening: choose **Done**, then **System Settings → Privacy & Security → Open Anyway** and confirm. Do this only
    for a copy you downloaded from this repository's Releases or built yourself.
 

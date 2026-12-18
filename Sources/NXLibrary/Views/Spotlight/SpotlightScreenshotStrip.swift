@@ -60,13 +60,30 @@ struct SpotlightScreenshotStrip: View {
                     let tile = ScreenshotTile(titleID: titleID, index: index, url: url,
                                               focused: focusedIndex == index, artwork: artwork,
                                               style: style)
+                    let label = L10n.format("Screenshot %@", [String(describing: index + 1)])
                     if let onActivate {
-                        tile
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { onActivate(index) }
-                            .simultaneousGesture(TapGesture().onEnded { onSelect(index) })
+                        SeleneActionButton(
+                            accessibilityLabel: label,
+                            action: {
+                                if focusedIndex == index {
+                                    onActivate(index)
+                                } else {
+                                    onSelect(index)
+                                }
+                            }
+                        ) {
+                            tile
+                        }
+                        .accessibilityAddTraits(focusedIndex == index ? .isSelected : [])
+                        .accessibilityAction {
+                            onSelect(index)
+                            onActivate(index)
+                        }
                     } else {
-                        tile.onTapGesture { onSelect(index) }
+                        SeleneActionButton(accessibilityLabel: label, action: { onSelect(index) }) {
+                            tile
+                        }
+                        .accessibilityAddTraits(focusedIndex == index ? .isSelected : [])
                     }
                 }
             }
@@ -128,8 +145,6 @@ private struct ScreenshotTile: View {
         )
         .scaleEffect(focused ? style.focusScale : 1)
         .animation(reduceMotion ? nil : SpotlightScreenshotStrip.motion, value: focused)
-        .accessibilityElement()
-        .accessibilityLabel(L10n.format("Screenshot %@", [String(describing: index + 1)]))
         .task(id: "\(titleID)|\(index)|\(url.absoluteString)") {
             image = nil
             guard let file = await artwork.screenshot(titleID: titleID, index: index, remoteURL: url),

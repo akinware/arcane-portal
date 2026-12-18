@@ -38,8 +38,13 @@ extension GameArtLoader {
             if let cached = cachedHero(for: .windows(game)) { return cached }
             // The player's pick or the game's own backdrop, then a store screenshot, then Steam's header.
             let shots = SteamGameFacts.shared.metadata(appID: game.steamAppID)?.screenshots ?? []
-            for url in [game.preferredHeroURL, shots.first, game.steamHeaderURL].compactMap({ $0 }) {
-                if let image = await Self.windowsImage(at: url, maxPixelSize: 2560) {
+            let candidates: [(URL, URLSessionArtworkClient)] = [
+                game.preferredHeroURL.map { ($0, RemoteMediaURL.isSteamCDN($0) ? .steamCDN : .shared) },
+                shots.first.map { ($0, .steamCDN) },
+                game.steamHeaderURL.map { ($0, .steamCDN) }
+            ].compactMap { $0 }
+            for (url, client) in candidates {
+                if let image = await Self.windowsImage(at: url, maxPixelSize: 2560, client: client) {
                     steamArt.setObject(image, forKey: Self.windowsKey(game, .hero))
                     return image
                 }
@@ -72,12 +77,10 @@ extension GameArtLoader {
         }
     }
 
-    /// A file decoded off the main thread; a web image downloaded first (store art has no local copy).
-    private static func windowsImage(at url: URL, maxPixelSize: Int) async -> NSImage? {
-        if url.isFileURL { return await decode(at: url, maxPixelSize: maxPixelSize) }
-        guard let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return nil }
-        return await decode(data: data, maxPixelSize: maxPixelSize)
+    /// A file decoded off the main thread; a web image downloaded through `URLSessionArtworkClient` first.
+    private static func windowsImage(at url: URL, maxPixelSize: Int,
+                                     client: URLSessionArtworkClient = .shared) async -> NSImage? {
+        await loadImage(at: url, maxPixelSize: maxPixelSize, client: client)
     }
 
     private static func windowsKey(_ game: UnifiedHubGame, _ role: LibraryArtworkRole) -> NSString {

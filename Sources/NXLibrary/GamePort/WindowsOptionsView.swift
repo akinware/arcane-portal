@@ -280,6 +280,7 @@ struct WindowsOptionsView: View {
                     .seleneFont(40)
                     .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Text(current.storeBadge)
                     .seleneFont(16, .medium)
                     .foregroundColor(SeleneTheme.ink60)
