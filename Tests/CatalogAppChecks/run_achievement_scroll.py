@@ -163,6 +163,7 @@ with tempfile.TemporaryDirectory(prefix='achievement-scroll-check-') as folder:
                     str(ROOT / 'Sources/NXLibrary/ViewModels/AchievementsScreenModel.swift'),
                     str(ROOT / 'Sources/NXLibrary/ViewModels/ListScroll.swift'),
                     str(ROOT / 'Sources/NXLibrary/Views/Components/GlideGroup.swift'),
+                    str(ROOT / 'Sources/NXLibrary/Views/Components/SeleneActionButton.swift'),
                     str(BIN / 'NXLibraryCore.o'), str(BIN / 'ArcanePorting.o'), '-o', str(executable)], cwd=ROOT, check=True)
     subprocess.run([str(executable)], check=True,
                    env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)))

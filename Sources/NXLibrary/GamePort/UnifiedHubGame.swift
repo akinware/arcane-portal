@@ -242,6 +242,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
         // 3. Installed Epic / GOG / Heroic games + owned Epic games
         for game in storefrontGames + epicLibrary {
             guard seenStoreIDs.insert(game.id).inserted else { continue }
+            let safeArtworkURL = game.artworkURL.flatMap { RemoteMediaURL.isPublicHTTPS($0) ? $0 : nil }
             items.append(UnifiedHubGame(
                 id: stableUUID(for: "hub:store:\(game.id)"),
                 title: game.title,
@@ -253,8 +254,8 @@ struct UnifiedHubGame: Identifiable, Equatable {
                 lastPlayed: nil,
                 steamAppID: nil,
                 localArtwork: nil,
-                remotePosterURL: game.artworkURL,
-                remoteHeroURL: game.artworkURL,
+                remotePosterURL: safeArtworkURL,
+                remoteHeroURL: safeArtworkURL,
                 remoteLogoURL: nil,
                 antiCheat: nil,
                 kind: .storefront(game)

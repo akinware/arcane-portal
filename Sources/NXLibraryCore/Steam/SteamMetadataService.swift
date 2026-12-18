@@ -8,12 +8,7 @@ public actor SteamMetadataService {
     public static let shared = SteamMetadataService()
     private let directory: URL
     private let transport: Transport
-    private struct Flight {
-        let id: UUID
-        let task: Task<Data, Error>
-        var waiters: Set<UUID>
-    }
-    private var pending: [URL: Flight] = [:]
+    private var pending = SingleFlightGroup<URL, Data, Error>()
     private var failedAt: [URL: Date] = [:]
     /// At most this many downloads at once; later requests wait for a free one (a screen of achievement
     /// icons asks for dozens together: refused, they stayed blank until their row was drawn again).
@@ -54,12 +49,6 @@ public actor SteamMetadataService {
               let final = http.url, allowed(final) else { throw URLError(.badServerResponse) }
         return data
     }
-    private func release(_ url: URL, flightID: UUID, waiter: UUID) {
-        guard var flight = pending[url], flight.id == flightID else { return }
-        flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[url] = nil; wakeSlotWaiters() }
-        else { pending[url] = flight }
-    }
     /// Every waiter looks again: one may now share a flight that started meanwhile, or take the free slot.
     private func wakeSlotWaiters() {
         let waiting = slotWaiters.values
@@ -86,25 +75,22 @@ public actor SteamMetadataService {
         try Task.checkCancellation()
         // A recent failure answers at once, before and after waiting for a slot (it may fail meanwhile).
         try refuseIfFailedRecently(url)
-        while pending[url] == nil && pending.count >= Self.concurrentDownloads { try await waitForSlot() }
+        while !pending.contains(url) && pending.count >= Self.concurrentDownloads { try await waitForSlot() }
         try refuseIfFailedRecently(url)
-        let waiter = UUID()
-        var flight: Flight
-        if let existing = pending[url] { flight = existing; flight.waiters.insert(waiter) }
-        else {
-            let transport = transport
-            flight = Flight(id: UUID(), task: Task { try await transport(url) }, waiters: [waiter])
-        }
-        pending[url] = flight
-        let id = flight.id, task = flight.task
-        return try await withTaskCancellationHandler(operation: {
-            defer { release(url, flightID: id, waiter: waiter) }
-            do { let data = try await task.value; try Task.checkCancellation(); return data }
-            catch {
-                if !Task.isCancelled && !(error is CancellationError) { failedAt[url] = Date() }
-                throw error
+        let transport = transport
+        guard let handle = pending.joinOrStart(for: url, makeTask: {
+            Task { try await transport(url) }
+        }) else { throw URLError(.resourceUnavailable) }
+        do {
+            return try await handle.awaitValue(on: self) { service, handle in
+                if service.pending.release(handle) {
+                    service.wakeSlotWaiters()
+                }
             }
-        }, onCancel: { Task { await self.release(url, flightID: id, waiter: waiter) } })
+        } catch {
+            if !Task.isCancelled && !(error is CancellationError) { failedAt[url] = Date() }
+            throw error
+        }
     }
     private static let metadataLanguages: Set<String> = ["english", "italian", "french", "german", "spanish", "brazilian", "schinese"]
 

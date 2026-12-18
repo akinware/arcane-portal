@@ -4,9 +4,10 @@
 # Builds a release copy of Arcane Portal (version in its plist, NXLibraryRelease marker, bundled
 # runtime), verifies its signature and zips it as work/release/NXLibrary-<version>.zip, the asset
 # the app's updater looks for, plus work/release/ArcanePortal-<version>.dmg for a first install (the
-# DMG must hold the release copy, or that install would never update itself). Nothing leaves
-# this Mac unless --publish is given: then the tag v<version> is pushed and a GitHub release is
-# created with both files (GitHub computes the zip's digest, which the app checks).
+# DMG must hold the release copy, or that install would never update itself) and
+# work/release/SHA256SUMS.txt for both archives. Nothing leaves this Mac unless --publish is given:
+# then the tag v<version> is pushed and a GitHub release is created with the ZIP, DMG and
+# SHA256SUMS.txt (GitHub also computes the zip's digest, which the app checks).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -98,17 +99,24 @@ codesign --verify --deep --strict "$OUT/.update-check/NXLibrary.app"
 python3 "$ROOT/scripts/check_localizations.py" --app "$OUT/.update-check/NXLibrary.app"
 rm -rf "$OUT/.update-check"
 echo "Zip: $ZIP"
-echo "SHA-256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
 DMG="$OUT/ArcanePortal-$VERSION.dmg"
 bash "$ROOT/scripts/build_dmg.sh" "$APP"
 mv "$ROOT/dist/NXLibrary.dmg" "$DMG"
 echo "DMG: $DMG"
+CHECKSUMS="$OUT/SHA256SUMS.txt"
+(
+  cd "$OUT" &&
+  shasum -a 256 "$(basename "$DMG")" "$(basename "$ZIP")" > SHA256SUMS.txt &&
+  shasum -a 256 -c SHA256SUMS.txt
+)
+echo "Checksums: $CHECKSUMS"
+cat "$CHECKSUMS"
 
 if [ "$PUBLISH" = "1" ]; then
   git tag "$TAG"
   git push origin "$TAG"
   { cat "$NOTES"; printf '\n\n%s\n' "$REQUIRES"; } > "$OUT/notes.md"
-  gh release create "$TAG" "$ZIP" "$DMG" --repo "$REPOSITORY" \
+  gh release create "$TAG" "$ZIP" "$DMG" "$CHECKSUMS" --repo "$REPOSITORY" \
     --title "Arcane Portal $VERSION" --notes-file "$OUT/notes.md"
   echo "Published $TAG"
 else

@@ -4,6 +4,12 @@ User-visible changes to Arcane Portal are recorded here, newest first. Arcane Po
 [Arcane](https://github.com/Bium23/NxLibrary) (formerly NX Library); the entries from 0.2.1 down are Arcane's own
 releases, kept as they were. Engine changes also have their own [upgrade notes](docs/history/engine-upgrades/README.md).
 
+## Unreleased
+
+### Added
+
+- **Release checksums (`SHA256SUMS.txt`).** `scripts/release.sh` now writes and verifies `work/release/SHA256SUMS.txt` for both `ArcanePortal-<version>.dmg` and `NXLibrary-<version>.zip`, prints both SHA-256 digests during dry runs and uploads `SHA256SUMS.txt` alongside the archives when publishing.
+
 ## 0.3.13 — 2026-12-18
 
 ### Added

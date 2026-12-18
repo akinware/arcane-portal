@@ -8,44 +8,46 @@ import NXLibraryCore
 extension ChangeArtworkView {
     // MARK: - Tiles
 
-    func tileView(_ tile: Tile, focused: Bool) -> some View {
+    func tileView(_ tile: Tile, focused: Bool, action: @escaping () -> Void) -> some View {
         let size = CGSize(width: canvas.u(tileSize.width), height: canvas.u(tileSize.height))
         let radius = canvas.u(12)
         let face = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return VStack(alignment: .leading, spacing: canvas.u(8)) {
-            ZStack(alignment: .topTrailing) {
-                face.fill(SeleneTheme.glass)
-                preview(tile, size: size)
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(face)
-                if isCurrent(tile) {
-                    MaterialIconView(.check, size: 26)
-                        .foregroundColor(SeleneTheme.focus)
-                        .padding(canvas.u(4))
-                        .background(Circle().fill(SeleneTheme.glassSolid))
-                        .padding(canvas.u(8))
+        return SeleneActionButton(
+            accessibilityLabel: "\(caption(tile).title), \(caption(tile).detail)",
+            action: action
+        ) {
+            VStack(alignment: .leading, spacing: canvas.u(8)) {
+                ZStack(alignment: .topTrailing) {
+                    face.fill(SeleneTheme.glass)
+                    preview(tile, size: size)
+                        .frame(width: size.width, height: size.height)
+                        .clipShape(face)
+                    if isCurrent(tile) {
+                        MaterialIconView(.check, size: 26)
+                            .foregroundColor(SeleneTheme.focus)
+                            .padding(canvas.u(4))
+                            .background(Circle().fill(SeleneTheme.glassSolid))
+                            .padding(canvas.u(8))
+                    }
                 }
+                .frame(width: size.width, height: size.height)
+                // The ring sits 6 outside the tile, centred on it.
+                .overlay(SeleneTileRing(cornerRadius: canvas.u(18), active: focused).padding(canvas.u(-6)))
+                VStack(alignment: .leading, spacing: canvas.u(2)) {
+                    Text(caption(tile).title)
+                        .seleneFont(14, .semibold)
+                        .foregroundColor(SeleneTheme.ink)
+                    Text(caption(tile).detail)
+                        .seleneFont(13)
+                        .foregroundColor(SeleneTheme.ink60)
+                }
+                .lineLimit(1)
+                .frame(width: size.width, alignment: .leading)
             }
-            .frame(width: size.width, height: size.height)
-            // The ring sits 6 outside the tile, centred on it.
-            .overlay(SeleneTileRing(cornerRadius: canvas.u(18), active: focused).padding(canvas.u(-6)))
-            VStack(alignment: .leading, spacing: canvas.u(2)) {
-                Text(caption(tile).title)
-                    .seleneFont(14, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
-                Text(caption(tile).detail)
-                    .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
-            }
-            .lineLimit(1)
-            .frame(width: size.width, alignment: .leading)
+            .scaleEffect(focused ? 1.04 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
         }
-        .scaleEffect(focused ? 1.04 : 1)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(caption(tile).title), \(caption(tile).detail)")
-        .accessibilityAddTraits(isCurrent(tile) ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isCurrent(tile) ? .isSelected : [])
     }
 
     @ViewBuilder

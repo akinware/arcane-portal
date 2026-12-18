@@ -14,6 +14,13 @@ public actor BoxArtService {
     /// Maximum inflated `switchtdb.xml` size (64 MiB).
     public static let maxDatabaseXMLBytes = 64 * 1024 * 1024
 
+    /// Primary GameTDB regions probed first so US/EN hits avoid querying the remaining regions.
+    public static let primaryBatchSize = 2
+    /// Maximum concurrent probes per subsequent GameTDB region batch.
+    public static let secondaryBatchSize = 4
+    /// Maximum concurrent probes per TheGamesDB cover candidate batch.
+    public static let fallbackBatchSize = 3
+
     private let artwork: ArtworkStore
     private let index: GameTDBStore
     private let client: ArtworkHTTPClient
@@ -22,6 +29,7 @@ public actor BoxArtService {
     private let maxDownloadBytes: Int
     private var entries: [GameTDBEntry]?
     private var misses: [String: Date]?
+    private var inFlight = SingleFlightGroup<String, URL?, Never>()
 
     public init(artwork: ArtworkStore, index: GameTDBStore,
                 client: ArtworkHTTPClient = URLSessionArtworkClient(),
@@ -46,17 +54,138 @@ public actor BoxArtService {
         let resolver = platform == .switch2 ? "tgdb-switch2" : "tgdb"
         let missKey = ([resolver, titleID] + names.map(GameTDB.normalize)).joined(separator: "|")
         if let missed = missTable()[missKey], now().timeIntervalSince(missed) < Self.missRetry { return nil }
+        guard !Task.isCancelled else { return nil }
 
-        let match = names.lazy.compactMap { GameTDB.exactMatch(for: $0, in: entries) }.first
-        for url in match.map({ GameTDB.coverURLs(id: $0.id) }) ?? [] {
-            if let found = await artwork.fetch(titleID: titleID, remoteURL: url, kind: .boxart) { return found }
+        guard let handle = inFlight.joinOrStart(for: missKey, makeTask: {
+            let match = names.lazy.compactMap { GameTDB.exactMatch(for: $0, in: entries) }.first
+            let artwork = self.artwork
+            let client = self.client
+            return Task<URL?, Never> { [weak self] in
+                let found = await Self.resolveCover(
+                    titleID: titleID,
+                    names: names,
+                    platform: platform,
+                    match: match,
+                    artwork: artwork,
+                    client: client
+                )
+                if found == nil, !Task.isCancelled {
+                    await self?.recordMiss(missKey)
+                }
+                return found
+            }
+        }) else { return nil }
+
+        return await handle.awaitValue(on: self, cancelledValue: nil) { service, handle in
+            _ = service.inFlight.release(handle)
         }
-        let covers = await TheGamesDBArt.find(names: names, platform: platform, client: client).filter { $0.slot == .cover }
-        for candidate in covers {
-            if let found = await artwork.fetch(titleID: titleID, remoteURL: candidate.url, kind: .boxart) { return found }
+    }
+
+    private static func resolveCover(
+        titleID: String,
+        names: [String],
+        platform: CriticRatingQuery.Platform,
+        match: GameTDBEntry?,
+        artwork: ArtworkStore,
+        client: ArtworkHTTPClient
+    ) async -> URL? {
+        if let match {
+            let batches = regionBatches(for: GameTDB.coverURLs(id: match.id))
+            if let data = await fetchFirstImage(in: batches, client: client) {
+                guard !Task.isCancelled else { return nil }
+                if let saved = await artwork.store(data, titleID: titleID, kind: .boxart) {
+                    return saved
+                }
+            }
         }
-        recordMiss(missKey)
+        guard !Task.isCancelled else { return nil }
+        let covers = await TheGamesDBArt.find(names: names, platform: platform, client: client)
+            .filter { $0.slot == .cover }
+        let fallbackBatches = chunked(covers.map(\.url), size: fallbackBatchSize)
+        if let data = await fetchFirstImage(in: fallbackBatches, client: client) {
+            guard !Task.isCancelled else { return nil }
+            if let saved = await artwork.store(data, titleID: titleID, kind: .boxart) {
+                return saved
+            }
+        }
         return nil
+    }
+
+    private static func regionBatches(for urls: [URL]) -> [[URL]] {
+        guard !urls.isEmpty else { return [] }
+        let primary = Array(urls.prefix(primaryBatchSize))
+        let rest = Array(urls.dropFirst(primaryBatchSize))
+        return [primary] + chunked(rest, size: secondaryBatchSize)
+    }
+
+    private static func chunked(_ urls: [URL], size: Int) -> [[URL]] {
+        guard size > 0, !urls.isEmpty else { return [] }
+        var batches: [[URL]] = []
+        var start = urls.startIndex
+        while start < urls.endIndex {
+            let end = urls.index(start, offsetBy: size, limitedBy: urls.endIndex) ?? urls.endIndex
+            batches.append(Array(urls[start..<end]))
+            start = end
+        }
+        return batches
+    }
+
+    private static func fetchFirstImage(in batches: [[URL]], client: ArtworkHTTPClient) async -> Data? {
+        for batch in batches {
+            guard !Task.isCancelled else { return nil }
+            if let winner = await fetchBatchWinner(batch, client: client) {
+                return winner
+            }
+        }
+        return nil
+    }
+
+    private static func fetchBatchWinner(_ urls: [URL], client: ArtworkHTTPClient) async -> Data? {
+        guard !urls.isEmpty, !Task.isCancelled else { return nil }
+        return await withTaskGroup(of: (Int, Data?).self, returning: Data?.self) { group in
+            for (index, url) in urls.enumerated() {
+                group.addTask {
+                    guard !Task.isCancelled else { return (index, nil) }
+                    let data = await Self.probeImage(at: url, client: client)
+                    return (index, data)
+                }
+            }
+
+            var completed = Set<Int>()
+            var best: (index: Int, data: Data)?
+
+            for await (index, data) in group {
+                completed.insert(index)
+                if let data, best == nil || index < best!.index {
+                    best = (index, data)
+                }
+                if let currentBest = best,
+                   (0..<currentBest.index).allSatisfy({ completed.contains($0) }) {
+                    group.cancelAll()
+                    return currentBest.data
+                }
+            }
+
+            return best?.data
+        }
+    }
+
+    private static func probeImage(at url: URL, client: ArtworkHTTPClient) async -> Data? {
+        guard !Task.isCancelled else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, http) = try await client.data(for: request)
+            guard !Task.isCancelled,
+                  (200..<300).contains(http.statusCode),
+                  ArtworkStore.isValidImageData(data) else {
+                return nil
+            }
+            return data
+        } catch {
+            return nil
+        }
     }
 
     /// GameTDB entries for the artwork picker: every region of an exact title,

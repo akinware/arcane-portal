@@ -241,6 +241,7 @@ struct SelenePanel<Content: View>: View {
                         .tracking(1.4)
                         .textCase(.uppercase)
                         .foregroundColor(SeleneTheme.ink60)
+                        .accessibilityAddTraits(.isHeader)
                     if let info {
                         SeleneInfoTip(info)
                     }

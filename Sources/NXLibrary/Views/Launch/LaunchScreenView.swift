@@ -53,20 +53,22 @@ struct LaunchScreenView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black
-            if showsArt {
-                art
+        SeleneActionButton(
+            accessibilityLabel: L10n.format("Starting %@", [String(describing: game.name)]),
+            action: { finish() }
+        ) {
+            ZStack {
+                Color.black
+                if showsArt {
+                    art
+                }
+                centrePiece
+                Color.black.opacity(blackout ? 1 : 0)
             }
-            centrePiece
-            Color.black.opacity(blackout ? 1 : 0)
+            .ignoresSafeArea()
         }
         .ignoresSafeArea()
         .opacity(shown && !leaving ? 1 : 0)
-        .contentShape(Rectangle())
-        .onTapGesture { finish() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.format("Starting %@", [String(describing: game.name)]))
         .onAppear(perform: appear)
         .onChange(of: state.isReady) { _, ready in
             if ready { finish() }

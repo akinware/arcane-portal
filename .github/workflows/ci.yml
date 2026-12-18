@@ -53,16 +53,32 @@ jobs:
         run: python3 -m unittest discover -s Tests/PublicationChecks
       - name: Swift tests
         run: swift test --build-system swiftbuild
-      - name: Offscreen metadata text layout check
-        run: |
-          xcrun swiftc Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
-            scripts/check_metadata_text_layout.swift -o /tmp/nxlibrary-text-layout
-          /tmp/nxlibrary-text-layout
       - name: Application regressions without UI
         run: |
-          for check in Tests/CatalogAppChecks/run_*.py; do
-            python3 "$check" || exit 1
+          shopt -s nullglob
+          checks=(Tests/CatalogAppChecks/run_*.py)
+          if (( ${#checks[@]} == 0 )); then
+            echo "No app check scripts matched Tests/CatalogAppChecks/run_*.py" >&2
+            exit 1
+          fi
+          failed=()
+          for check in "${checks[@]}"; do
+            if ! python3 "$check"; then
+              failed+=("$check")
+            fi
           done
+          if (( ${#failed[@]} > 0 )); then
+            echo "Failed app checks (${#failed[@]}):" >&2
+            printf '  %s\n' "${failed[@]}" >&2
+            exit 1
+          fi
+      - name: Metadata text layout probe
+        run: |
+          xcrun swiftc \
+            Sources/NXLibrary/Views/Components/SeleneExpandableText.swift \
+            scripts/check_metadata_text_layout.swift \
+            -o "$RUNNER_TEMP/nxlibrary-text-layout"
+          "$RUNNER_TEMP/nxlibrary-text-layout"
       - name: Release compilation
         run: swift build -c release --build-system swiftbuild --product NXLibrary
       - name: Package and verify development app
