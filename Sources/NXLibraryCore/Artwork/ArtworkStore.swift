@@ -156,18 +156,10 @@ public final class ArtworkStore: ObservableObject {
                 return cachedURL(titleID: titleID, kind: kind)
             }
 
-            let maxPixelSize = kind.maxPixelSize
-            let asPNG = kind.isPNG
-            let encoded = await Task.detached(priority: .utility) {
-                Self.downsample(data, maxPixelSize: maxPixelSize, png: asPNG)
-            }.value
-            guard let encoded else { return cachedURL(titleID: titleID, kind: kind) }
-
-            let url = fileURL(titleID: titleID, kind: kind)
-            try fileManager.createDirectory(at: url.deletingLastPathComponent(),
-                                            withIntermediateDirectories: true)
-            try encoded.write(to: url, options: .atomic)
-            return url
+            if let url = try await downsampleAndWrite(data, titleID: titleID, kind: kind) {
+                return url
+            }
+            return cachedURL(titleID: titleID, kind: kind)
         } catch {
             if kind == .hero, fetchURL.absoluteString != "https://api.nlib.cc/nx/\(titleID)/banner",
                titleID.count == 16, titleID.hasPrefix("0100") {
@@ -177,6 +169,33 @@ public final class ArtworkStore: ObservableObject {
             }
             return cachedURL(titleID: titleID, kind: kind)
         }
+    }
+
+    /// Downsamples `data` to `kind.maxPixelSize` and writes it atomically to the artwork cache.
+    public func store(_ data: Data, titleID: String, kind: ArtworkKind) async -> URL? {
+        try? await downsampleAndWrite(data, titleID: titleID, kind: kind)
+    }
+
+    /// True when `data` contains at least one decodable image frame.
+    public static func isValidImageData(_ data: Data) -> Bool {
+        guard !data.isEmpty,
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return CGImageSourceGetCount(source) > 0
+    }
+
+    private func downsampleAndWrite(_ data: Data, titleID: String, kind: ArtworkKind) async throws -> URL? {
+        let maxPixelSize = kind.maxPixelSize
+        let asPNG = kind.isPNG
+        let encoded = await Task.detached(priority: .utility) {
+            Self.downsample(data, maxPixelSize: maxPixelSize, png: asPNG)
+        }.value
+        guard let encoded else { return nil }
+
+        let url = fileURL(titleID: titleID, kind: kind)
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(),
+                                        withIntermediateDirectories: true)
+        try encoded.write(to: url, options: .atomic)
+        return url
     }
 
     /// Cached title screenshot (`screen-<index>.jpg`, max 1600 px). Cache hit needs no network.
