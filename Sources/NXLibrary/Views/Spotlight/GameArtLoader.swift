@@ -131,16 +131,34 @@ final class GameArtLoader {
         return NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width), height: CGFloat(image.height)))
     }
 
+    /// Decodes raw image bytes off the main thread, downsampled to `maxPixelSize`.
+    nonisolated static func decode(data: Data, maxPixelSize: Int) async -> NSImage? {
+        guard let image = await thumbnail(data: data, maxPixelSize: maxPixelSize) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width), height: CGFloat(image.height)))
+    }
+
     /// The pixels decoded off the main thread, as a CGImage for callers that build their own NSImage.
     nonisolated static func thumbnail(at url: URL, maxPixelSize: Int) async -> CGImage? {
         await Task.detached(priority: .utility) { () -> CGImage? in
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
-            ]
-            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            return Self.thumbnail(from: source, maxPixelSize: maxPixelSize)
         }.value
+    }
+
+    /// Decodes raw image bytes into a downsampled CGImage off the main thread.
+    nonisolated static func thumbnail(data: Data, maxPixelSize: Int) async -> CGImage? {
+        await Task.detached(priority: .utility) { () -> CGImage? in
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            return Self.thumbnail(from: source, maxPixelSize: maxPixelSize)
+        }.value
+    }
+
+    private nonisolated static func thumbnail(from source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }

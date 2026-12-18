@@ -77,7 +77,7 @@ extension GameArtLoader {
         if url.isFileURL { return await decode(at: url, maxPixelSize: maxPixelSize) }
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return nil }
-        return await Task.detached(priority: .utility) { NSImage(data: data) }.value
+        return await decode(data: data, maxPixelSize: maxPixelSize)
     }
 
     private static func windowsKey(_ game: UnifiedHubGame, _ role: LibraryArtworkRole) -> NSString {

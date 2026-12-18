@@ -88,27 +88,38 @@ final class SeleneHeroArt: ObservableObject {
         return "hub-hero|\(game.id)|\(game.preferredHeroURL?.absoluteString ?? "")|\(SteamPersonalizations.shared.artwork.revision)"
     }
 
+    static func hubHeroCacheKey(gameID: UUID, revision: Int) -> NSString {
+        "hub-hero|\(gameID.uuidString)|\(revision)" as NSString
+    }
+
     /// Loads full-screen hero backdrop art for a UnifiedHubGame (prefers instant 0ms local Steam
     /// librarycache files, falling back cleanly to Steam CDN / Epic artwork decoded off the main thread).
     func loadHubHero(game: UnifiedHubGame?, current: () -> UUID?, settle: UInt64 = 120_000_000) async {
         guard let game else { return }
-        let loadedFor = "\(game.id.uuidString)|hub\(SteamPersonalizations.shared.artwork.revision)|"
+        let revision = SteamPersonalizations.shared.artwork.revision
+        let loadedFor = "\(game.id.uuidString)|hub\(revision)|"
         if key.hasPrefix(loadedFor) { return }
         try? await Task.sleep(nanoseconds: settle)
         guard !Task.isCancelled, current() == game.id else { return }
+        let cacheKey = Self.hubHeroCacheKey(gameID: game.id, revision: revision)
+        if let cached = GameArtLoader.shared.steamArt.object(forKey: cacheKey) {
+            image = cached
+            key = loadedFor + "\(ObjectIdentifier(cached).hashValue)"
+            return
+        }
         // A game without art of its own shows the wallpaper, never the previous game's backdrop.
         guard let url = game.preferredHeroURL else { image = nil; key = "none"; return }
         let loaded: NSImage?
         if url.isFileURL {
             loaded = await GameArtLoader.decodeHero(at: url)
+        } else if let (data, resp) = try? await URLSession.shared.data(from: url),
+                  (resp as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled {
+            loaded = await GameArtLoader.decode(data: data, maxPixelSize: 2560)
         } else {
-            loaded = await Task.detached(priority: .utility) { () -> NSImage? in
-                guard let (data, resp) = try? await URLSession.shared.data(from: url),
-                      (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-                return NSImage(data: data)
-            }.value
+            loaded = nil
         }
         guard !Task.isCancelled, current() == game.id else { return }
+        if let loaded { GameArtLoader.shared.steamArt.setObject(loaded, forKey: cacheKey) }
         image = loaded
         key = loaded.map { loadedFor + "\(ObjectIdentifier($0).hashValue)" } ?? "none"
     }
