@@ -1,7 +1,7 @@
-import Foundation
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
 
 struct GameDLCItem: Identifiable, Hashable {
     let id: String

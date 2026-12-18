@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
 import Combine
 import NXLibraryCore
+import SwiftUI
 
 /// Keyboard equivalents of the controller gestures, the menu's input and its actions.
 extension AppShellView {
@@ -21,8 +21,8 @@ extension AppShellView {
             let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
             // The Setup check and the welcome take the keyboard: arrows, Return, Space and Esc go to them.
             if viewModel.showSetupCheck || (showsWelcome && !showsSettingsNotice && !showsInstallFailure
-                                            && !showsUpdateOffer && viewModel.gameToClose == nil
-                                            && viewModel.gameToRemove == nil) {
+                && !showsUpdateOffer && viewModel.gameToClose == nil
+                && viewModel.gameToRemove == nil) {
                 guard mods.isEmpty, !(event.window?.firstResponder is NSText) else { return event }
                 let setupAction: GamepadAction?
                 switch event.keyCode {
@@ -64,17 +64,17 @@ extension AppShellView {
             if router.isMenuPresented, mods.isEmpty {
                 let menuAction: GamepadAction?
                 switch event.keyCode {
-                case 123: menuAction = .navigateLeft     // Left arrow
-                case 124: menuAction = .navigateRight    // Right arrow
-                case 125: menuAction = .navigateDown     // Down arrow
-                case 126: menuAction = .navigateUp       // Up arrow
-                case 36, 76, 49: menuAction = .confirm   // Return, keypad Enter, Space
-                case 53: menuAction = .cancel            // Esc
-                case 51: menuAction = router.isThemePickerOpen ? .contextAction : nil   // Delete: remove your own wallpaper
-                case 12: menuAction = router.isThemePickerOpen ? .tabPrevious : nil     // Q: Wallpapers / Live, as LB
-                case 14: menuAction = router.isThemePickerOpen ? .tabNext : nil         // E: as RB
-                case 7: menuAction = router.isThemePickerOpen ? .secondaryAction : nil  // X: open the page
-                case 16: menuAction = router.isThemePickerOpen ? .contextAction : nil   // Y: remove
+                case 123: menuAction = .navigateLeft // Left arrow
+                case 124: menuAction = .navigateRight // Right arrow
+                case 125: menuAction = .navigateDown // Down arrow
+                case 126: menuAction = .navigateUp // Up arrow
+                case 36, 76, 49: menuAction = .confirm // Return, keypad Enter, Space
+                case 53: menuAction = .cancel // Esc
+                case 51: menuAction = router.isThemePickerOpen ? .contextAction : nil // Delete: remove your own wallpaper
+                case 12: menuAction = router.isThemePickerOpen ? .tabPrevious : nil // Q: Wallpapers / Live, as LB
+                case 14: menuAction = router.isThemePickerOpen ? .tabNext : nil // E: as RB
+                case 7: menuAction = router.isThemePickerOpen ? .secondaryAction : nil // X: open the page
+                case 16: menuAction = router.isThemePickerOpen ? .contextAction : nil // Y: remove
                 default: menuAction = nil
                 }
                 if let menuAction {
@@ -86,19 +86,19 @@ extension AppShellView {
             let typing = event.window?.firstResponder is NSText
             var action: GamepadAction?
             switch (event.keyCode, key, mods) {
-            case (48, _, []):                       // Tab
+            case (48, _, []): // Tab
                 if typing { return event }
                 action = .view
-            case (_, "f", [.command]):              // Cmd+F
+            case (_, "f", [.command]): // Cmd+F
                 if typing { return event }
                 action = .viewHold
-            case (_, ",", [.command]):              // Cmd+,
+            case (_, ",", [.command]): // Cmd+,
                 // Same as holding Menu. Consumed, so the menu-bar Settings command does not open Settings a second time.
                 action = .menuHold
-            case (115, _, []):                      // Home
+            case (115, _, []): // Home
                 if typing { return event }
                 action = .jumpToStart
-            case (119, _, []):                      // End
+            case (119, _, []): // End
                 if typing { return event }
                 action = .jumpToEnd
             default:

@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class ModStoreLayoutTests: XCTestCase {
     private func mod(_ id: Int, downloads: Int = 0, likes: Int = 0, added: TimeInterval = 0, updated: TimeInterval = 0,
@@ -85,7 +85,7 @@ final class ModStoreLayoutTests: XCTestCase {
     }
 
     func testRowsHoldAtMostTwelve() {
-        let many = ModCatalogGame(titleID: "Z", name: "Zelda", mods: (1...20).map { mod($0, downloads: $0) })
+        let many = ModCatalogGame(titleID: "Z", name: "Zelda", mods: (1 ... 20).map { mod($0, downloads: $0) })
         let sections = ModStoreLayout.sections(games: [many], sort: .popular)
         XCTAssertEqual(sections.first { $0.kind == .popular }?.entries.count, ModStoreLayout.rowLimit)
         XCTAssertEqual(sections.first { $0.kind == .featured }?.entries.count, ModStoreLayout.featuredCount)
@@ -141,7 +141,7 @@ final class ModStoreFocusTests: XCTestCase {
         XCTAssertTrue(focus.down(in: sections))
         XCTAssertEqual(focus.kind, .game("Z"))
         XCTAssertFalse(focus.down(in: sections), "the last section holds")
-        for _ in 0..<3 { XCTAssertTrue(focus.up(in: sections)) }
+        for _ in 0 ..< 3 { XCTAssertTrue(focus.up(in: sections)) }
         XCTAssertFalse(focus.up(in: sections), "Up from the top leaves the store")
     }
 
@@ -149,13 +149,13 @@ final class ModStoreFocusTests: XCTestCase {
         var focus = ModStoreFocus()
         focus.down(in: sections)
         focus.down(in: sections)
-        for _ in 0..<5 { XCTAssertTrue(focus.right(in: sections)) }
+        for _ in 0 ..< 5 { XCTAssertTrue(focus.right(in: sections)) }
         XCTAssertEqual(focus.index, 5)
         focus.up(in: sections)
         XCTAssertEqual(focus.index, 0)
         focus.down(in: sections)
         XCTAssertEqual(focus.index, 5)
-        for _ in 0..<5 { focus.right(in: sections) }
+        for _ in 0 ..< 5 { focus.right(in: sections) }
         XCTAssertEqual(focus.index, 7)
         XCTAssertFalse(focus.right(in: sections))
         XCTAssertTrue(focus.left(in: sections))
@@ -185,7 +185,7 @@ final class ModStoreFocusTests: XCTestCase {
 
     func testAVanishedSectionGivesWayToTheOneAbove() {
         var focus = ModStoreFocus()
-        for _ in 0..<3 { focus.down(in: sections) }
+        for _ in 0 ..< 3 { focus.down(in: sections) }
         focus.settle(in: Array(sections.prefix(2)))
         XCTAssertEqual(focus.kind, .featured)
         focus.settle(in: [ModStoreFocus.Section(kind: .sort, count: 4), ModStoreFocus.Section(kind: .featured, count: 1)])
@@ -289,7 +289,7 @@ final class ModStoreOverlayValidationTests: XCTestCase {
             "safe_mod\nARCANE_INERT_MARKER=1\n#",
             "bad\rmod",
             "bad:mod",
-            "bad\u{0007}mod",
+            "bad\u{0007}mod"
         ]
         for name in invalidNames {
             try createMod(name, in: store)
@@ -309,7 +309,7 @@ final class ModStoreOverlayValidationTests: XCTestCase {
 
         let records = [
             ModRecord(folderName: validName, isOn: true),
-            ModRecord(folderName: evilName, isOn: true),
+            ModRecord(folderName: evilName, isOn: true)
         ]
         try FileManager.default.createDirectory(at: store.recordsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(records).write(to: store.recordsFile, options: .atomic)

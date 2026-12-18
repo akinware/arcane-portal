@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// The rows of each Add game step. The first rows are the step's next move (as
 /// Play leads Game options); details and settings follow under small headings.
@@ -116,8 +116,7 @@ extension AddGameView {
             parts.append(raw.lowercased().hasPrefix("v") ? raw : "v\(raw)")
         }
         let bundled = porting.selectedGame?.files.contains { $0.id != item.id && $0.url == item.url } == true
-        if bundled && item.type != .base { parts.append(item.layout == .container ? L10n.text("In the NUP file") : L10n.text("In package")) }
-        else { parts.append(item.layout == .extracted ? L10n.text("Extracted folder") : item.formattedSize) }
+        if bundled && item.type != .base { parts.append(item.layout == .container ? L10n.text("In the NUP file") : L10n.text("In package")) } else { parts.append(item.layout == .extracted ? L10n.text("Extracted folder") : item.formattedSize) }
         return parts.joined(separator: " · ")
     }
 
@@ -139,7 +138,7 @@ extension AddGameView {
             AddGameRow(id: "sources", kind: .action {
                 withAnimation(reduceMotion ? nil : SeleneTheme.standard) { porting.goToWizardStep(1) }
             }, icon: .folder, title: L10n.text("Change sources"),
-               about: "\(sourceCountText) · \(porting.formattedSelectedSourcesSize)"),
+            about: "\(sourceCountText) · \(porting.formattedSelectedSourcesSize)"),
             AddGameRow(id: "runtimeHeading", kind: .heading, title: L10n.text("Next launch")),
             toggle("fps60", "60 FPS", "Frame-rate target",
                    $porting.pendingRuntimeConfig.enable60FPS),
@@ -149,7 +148,7 @@ extension AddGameView {
                    $porting.pendingRuntimeConfig.enableMetalFXUpscale),
             toggle("metalHUD", "Metal HUD", "Performance overlay",
                    $porting.pendingRuntimeConfig.enableMetalHUD),
-            AddGameRow(id: "appHeading", kind: .heading, title: L10n.text("App")),
+            AddGameRow(id: "appHeading", kind: .heading, title: L10n.text("App"))
         ]
         let languages = languageOptions
         let current = languages.firstIndex { $0.code == porting.pendingRuntimeConfig.language } ?? 0
@@ -258,6 +257,6 @@ extension AddGameView {
         "cancel": .close, "openLog": .history, "console": .terminal, "play": .play,
         "library": .collections, "another": .add, "reveal": .folder, "retry": .restartAlt,
         "options": .tune, "review": .chevronLeft, "portAnyway": .restartAlt, "engine": .settings,
-        "setup": .checklist, "keys": .key, "storage": .storage, "diagnostics": .info,
+        "setup": .checklist, "keys": .key, "storage": .storage, "diagnostics": .info
     ]
 }

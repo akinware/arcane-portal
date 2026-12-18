@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 import IOKit.pwr_mgt
 import NXLibraryCore
 
@@ -245,8 +245,7 @@ public final class BuildService {
         // Decode complete lines, so a pipe read may safely split any UTF-8 character.
         // Malformed text stays visible; the disk log always keeps the original bytes.
         let line = String(decoding: data, as: UTF8.self)
-        if asError { eventHandler?(.log(line)) }
-        else if let event = BuildEventParser.parse(line) { eventHandler?(event) }
+        if asError { eventHandler?(.log(line)) } else if let event = BuildEventParser.parse(line) { eventHandler?(event) }
     }
 
     /// `holdInstall` is asked once the build succeeds: true keeps the new app at `tempApp` (its game is running and

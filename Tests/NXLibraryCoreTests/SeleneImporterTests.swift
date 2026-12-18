@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SeleneImporterTests: XCTestCase {
     private var root: URL!
@@ -44,7 +44,7 @@ final class SeleneImporterTests: XCTestCase {
         let report = try SeleneImporter(destination: destination).importFrom(seleneRoot: selene)
         XCTAssertEqual(report.missing, [])
         XCTAssertEqual(Set(report.copied), Set(SeleneImporter.soundFiles.map { "Sounds/\($0).wav" }
-            + ["Wallpapers/nord/1-aurora.jpg", "Wallpapers/gruvbox/2-flower.png"]))
+                + ["Wallpapers/nord/1-aurora.jpg", "Wallpapers/gruvbox/2-flower.png"]))
         XCTAssertTrue(fm.fileExists(atPath: destination.appendingPathComponent("Sounds/GameReady.wav").path))
         XCTAssertTrue(fm.fileExists(atPath: destination.appendingPathComponent("Wallpapers/nord/1-aurora.jpg").path))
     }
@@ -55,7 +55,7 @@ final class SeleneImporterTests: XCTestCase {
         XCTAssertTrue(report.copied.contains("Sounds/OpenPanel.wav"))
         XCTAssertEqual(Set(report.missing),
                        Set(SeleneImporter.soundFiles.filter { $0 != "OpenPanel" && $0 != "Alert" }
-                            .map { "Sounds/\($0).wav" }))
+                           .map { "Sounds/\($0).wav" }))
     }
 
     func testReimportOverwritesAndKeepsOthers() throws {

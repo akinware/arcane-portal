@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class AppUpdateTests: XCTestCase {
     private var dir: URL!
@@ -207,7 +207,7 @@ final class AppUpdateTests: XCTestCase {
         let r = AppUpdate.Requirements(minimumXcode: "27.2", engineCommit: "2716f78f01e90a9f9bbf0d09e7a798903525962f")
         XCTAssertEqual(AppUpdate.requirementNotes(r, installedXcode: "27.1", currentEngine: "ee369f09984f"), [
             "New portings need Xcode 27.2; this Mac has 27.1. Update Xcode from the App Store first. Your games keep playing.",
-            "It comes with nxnative 2716f78: after the restart, Setup downloads it in one step.",
+            "It comes with nxnative 2716f78: after the restart, Setup downloads it in one step."
         ])
         XCTAssertEqual(AppUpdate.requirementNotes(r, installedXcode: "27.2", currentEngine: "2716f78f01e90a9f9bbf0d09e7a798903525962f"), [])
         XCTAssertEqual(AppUpdate.requirementNotes(AppUpdate.Requirements(), installedXcode: nil, currentEngine: "x"), [])
@@ -368,7 +368,7 @@ final class AppUpdateTests: XCTestCase {
         let current = try makeApp(in: installed, marker: "current")
         let staged = try makeApp(in: dir.appendingPathComponent("download"))
         XCTAssertThrowsError(try AppUpdate.install(staged, over: current, trashOld: false,
-                                                  fileManager: UpdateCopyFailure(), io: BuildInstallIO()))
+                                                   fileManager: UpdateCopyFailure(), io: BuildInstallIO()))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: installed.path), ["NXLibrary.app"])
         XCTAssertTrue(try String(contentsOf: current.appendingPathComponent("Contents/MacOS/NXLibrary"), encoding: .utf8).contains("current"))
     }

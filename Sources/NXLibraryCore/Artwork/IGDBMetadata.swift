@@ -68,7 +68,7 @@ public enum IGDBMetadataParser {
             add(.publisher, names((involved_companies ?? []).filter { $0.publisher == true }.compactMap { $0.company?.name }))
             let dates = (release_dates ?? []).compactMap { release -> Double? in
                 guard release.platform == query.platform.igdbID, release.date_format?.format == "YYYYMMDD",
-                      let date = release.date, date.isFinite, (-2_208_988_800...7_258_118_400).contains(date) else { return nil }
+                      let date = release.date, date.isFinite, (-2_208_988_800 ... 7_258_118_400).contains(date) else { return nil }
                 return date
             }
             if let date = dates.min() {
@@ -110,7 +110,6 @@ public enum IGDBMetadataParser {
     }
     private static func decode<T: Decodable>(_ data: Data) throws -> T {
         guard data.count <= 2_097_152 else { throw IGDBError.invalidResponse }
-        do { return try JSONDecoder().decode(T.self, from: data) }
-        catch { throw IGDBError.invalidResponse }
+        do { return try JSONDecoder().decode(T.self, from: data) } catch { throw IGDBError.invalidResponse }
     }
 }

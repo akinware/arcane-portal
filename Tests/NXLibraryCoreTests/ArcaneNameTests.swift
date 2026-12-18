@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 /// The app shows itself as Arcane everywhere a person or a web service can see a name.
 final class ArcaneNameTests: XCTestCase {

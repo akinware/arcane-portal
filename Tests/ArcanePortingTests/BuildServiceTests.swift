@@ -1,7 +1,7 @@
-import XCTest
+@testable import ArcanePorting
 import Darwin
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 final class BuildServiceTests: XCTestCase {
     /// A build that cannot even start (here: its working folder is gone) closes its log and its output pipes.
@@ -25,7 +25,7 @@ final class BuildServiceTests: XCTestCase {
         }
         XCTAssertEqual(try failOnce()?.success, false)
         let before = openFiles()
-        for _ in 0..<20 { _ = try failOnce() }
+        for _ in 0 ..< 20 { _ = try failOnce() }
         XCTAssertLessThan(openFiles() - before, 5, "each failed start must close its log file and both pipes")
     }
 
@@ -46,10 +46,10 @@ final class BuildServiceTests: XCTestCase {
         var result: BuildResult?
         let service = BuildService()
         service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: [script.path, staged.path, destinationFolder.path], environment: [:], workingDirectory: root),
-            logURL: root.appendingPathComponent("build.log"), tempApp: staged,
-            finalApp: destinationFolder.appendingPathComponent("Game.app"), eventHandler: { _ in },
-            completion: { result = $0; finished.fulfill() })
+                                            arguments: [script.path, staged.path, destinationFolder.path], environment: [:], workingDirectory: root),
+                      logURL: root.appendingPathComponent("build.log"), tempApp: staged,
+                      finalApp: destinationFolder.appendingPathComponent("Game.app"), eventHandler: { _ in },
+                      completion: { result = $0; finished.fulfill() })
         wait(for: [finished], timeout: 10)
         let ready = try XCTUnwrap(result)
         XCTAssertTrue(ready.installationFailed)
@@ -105,11 +105,11 @@ final class BuildServiceTests: XCTestCase {
         var events: [BuildEvent] = []
         let service = BuildService()
         service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: [file.path, log.path, String(firstChunkBytes)],
-            environment: ["PATH": "/usr/bin:/bin"], workingDirectory: root),
-            logURL: log, tempApp: root.appendingPathComponent("Temp.app"),
-            finalApp: root.appendingPathComponent("Final.app"),
-            eventHandler: { events.append($0) }, completion: { _ in finished.fulfill() })
+                                            arguments: [file.path, log.path, String(firstChunkBytes)],
+                                            environment: ["PATH": "/usr/bin:/bin"], workingDirectory: root),
+                      logURL: log, tempApp: root.appendingPathComponent("Temp.app"),
+                      finalApp: root.appendingPathComponent("Final.app"),
+                      eventHandler: { events.append($0) }, completion: { _ in finished.fulfill() })
         wait(for: [finished], timeout: 10)
         return (events, try Data(contentsOf: log))
     }
@@ -133,9 +133,9 @@ final class BuildServiceTests: XCTestCase {
         let finished = expectation(description: "installation failed after compilation")
         var result: BuildResult?
         service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: [script.path, temp.path, runs.path], environment: [:], workingDirectory: root),
-            logURL: root.appendingPathComponent("build.log"), tempApp: temp, finalApp: final,
-            eventHandler: { _ in }, completion: { result = $0; finished.fulfill() })
+                                            arguments: [script.path, temp.path, runs.path], environment: [:], workingDirectory: root),
+                      logURL: root.appendingPathComponent("build.log"), tempApp: temp, finalApp: final,
+                      eventHandler: { _ in }, completion: { result = $0; finished.fulfill() })
         wait(for: [finished], timeout: 10)
         let ready = try XCTUnwrap(result)
         XCTAssertFalse(ready.success)
@@ -150,8 +150,8 @@ final class BuildServiceTests: XCTestCase {
         var game = PortedGame(name: "Game", url: final, platform: .macApp, sizeBytes: 1, modificationDate: Date())
         game.status = .built
         let pending = PendingInstall(tempApp: try XCTUnwrap(ready.heldApp), finalApp: final,
-            record: BuildRecord(startedAt: Date(timeIntervalSince1970: 10), engineCommit: "2716f78"),
-            toolchain: ToolchainInfo(engineCommit: "2716f78"))
+                                     record: BuildRecord(startedAt: Date(timeIntervalSince1970: 10), engineCommit: "2716f78"),
+                                     toolchain: ToolchainInfo(engineCommit: "2716f78"))
         PendingInstaller.hold(pending, for: &game)
         XCTAssertThrowsError(try PendingInstaller.install(&game, fileManager: denied))
         XCTAssertEqual(game.pendingInstall, pending)
@@ -183,16 +183,16 @@ final class BuildServiceTests: XCTestCase {
         let service = BuildService()
         let finished = expectation(description: "unready build")
         service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: [file.path, root.appendingPathComponent("Temp.app").path], environment: [:], workingDirectory: root),
-            logURL: root.appendingPathComponent("build.log"), tempApp: root.appendingPathComponent("Temp.app"),
-            finalApp: root.appendingPathComponent("Final.app"), eventHandler: { _ in }, completion: { result in
-                XCTAssertFalse(result.success)
-                XCTAssertFalse(result.installationFailed)
-                XCTAssertNil(result.heldApp)
-                XCTAssertNil(result.outputURL)
-                XCTAssertNotNil(result.error)
-                finished.fulfill()
-            })
+                                            arguments: [file.path, root.appendingPathComponent("Temp.app").path], environment: [:], workingDirectory: root),
+                      logURL: root.appendingPathComponent("build.log"), tempApp: root.appendingPathComponent("Temp.app"),
+                      finalApp: root.appendingPathComponent("Final.app"), eventHandler: { _ in }, completion: { result in
+                          XCTAssertFalse(result.success)
+                          XCTAssertFalse(result.installationFailed)
+                          XCTAssertNil(result.heldApp)
+                          XCTAssertNil(result.outputURL)
+                          XCTAssertNotNil(result.error)
+                          finished.fulfill()
+                      })
         wait(for: [finished], timeout: 10)
     }
 
@@ -224,9 +224,9 @@ final class BuildServiceTests: XCTestCase {
                       tempApp: tempApp, finalApp: finalApp,
                       eventHandler: { events.append($0) },
                       completion: { result in
-            XCTAssertTrue(result.success)
-            exp.fulfill()
-        })
+                          XCTAssertTrue(result.success)
+                          exp.fulfill()
+                      })
         wait(for: [exp], timeout: 10)
         XCTAssertTrue(events.contains { if case .stage = $0 { return true }; return false })
         XCTAssertTrue(FileManager.default.fileExists(atPath: finalApp.appendingPathComponent("Contents/Info.plist").path))
@@ -279,17 +279,17 @@ final class BuildServiceTests: XCTestCase {
         let done = expectation(description: "held behind saves")
         let service = BuildService()
         service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: [script.path, temp.path], environment: [:], workingDirectory: root),
-            logURL: root.appendingPathComponent("log"), tempApp: temp, finalApp: final,
-            acquireInstall: {
-                guard let lease = gate.begin(titleID: "0100000000000001") else { return nil }
-                return { gate.end(titleID: "0100000000000001", token: lease) }
-            }, eventHandler: { _ in }, completion: { result in
-                XCTAssertTrue(result.success)
-                XCTAssertEqual(result.heldApp, temp)
-                XCTAssertFalse(FileManager.default.fileExists(atPath: final.path))
-                done.fulfill()
-            })
+                                            arguments: [script.path, temp.path], environment: [:], workingDirectory: root),
+                      logURL: root.appendingPathComponent("log"), tempApp: temp, finalApp: final,
+                      acquireInstall: {
+                          guard let lease = gate.begin(titleID: "0100000000000001") else { return nil }
+                          return { gate.end(titleID: "0100000000000001", token: lease) }
+                      }, eventHandler: { _ in }, completion: { result in
+                          XCTAssertTrue(result.success)
+                          XCTAssertEqual(result.heldApp, temp)
+                          XCTAssertFalse(FileManager.default.fileExists(atPath: final.path))
+                          done.fulfill()
+                      })
         wait(for: [done], timeout: 10)
         gate.end(titleID: "0100000000000001", token: token)
     }
@@ -319,9 +319,9 @@ final class BuildServiceTests: XCTestCase {
                       finalApp: root.appendingPathComponent("Final.app"),
                       eventHandler: { _ in },
                       completion: { result in
-            XCTAssertTrue(result.cancelled)
-            exp.fulfill()
-        })
+                          XCTAssertTrue(result.cancelled)
+                          exp.fulfill()
+                      })
         let deadline = Date().addingTimeInterval(5)
         while !FileManager.default.fileExists(atPath: pidFile.path), Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
@@ -364,9 +364,9 @@ final class BuildServiceTests: XCTestCase {
         service.start(command: command, logURL: root.appendingPathComponent("build.log"),
                       tempApp: root.appendingPathComponent("Temp.app"), finalApp: root.appendingPathComponent("Final.app"),
                       eventHandler: { _ in }, completion: { result in
-            XCTAssertTrue(result.cancelled)
-            done.fulfill()
-        })
+                          XCTAssertTrue(result.cancelled)
+                          done.fulfill()
+                      })
         let deadline = Date().addingTimeInterval(10)
         while !FileManager.default.fileExists(atPath: pidFile.path), Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         return try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))

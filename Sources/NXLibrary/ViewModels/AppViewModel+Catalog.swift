@@ -1,5 +1,5 @@
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
 
 extension AppViewModel {
     func personalizationKey(for game: PortedGame) -> String { personalizations.nxnativeKey(for: game) }
@@ -13,8 +13,7 @@ extension AppViewModel {
     }
 
     func reloadCatalog() {
-        do { applyCatalog(try catalogRepository.load()) }
-        catch { reportCatalogFailure(error) }
+        do { applyCatalog(try catalogRepository.load()) } catch { reportCatalogFailure(error) }
     }
 
     @discardableResult
@@ -48,5 +47,4 @@ extension AppViewModel {
             if !persistBuildOutcome(result, retrying: true) { break }
         }
     }
-
 }

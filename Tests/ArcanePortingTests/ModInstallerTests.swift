@@ -1,8 +1,8 @@
-import XCTest
+@testable import ArcanePorting
 import CryptoKit
 import Darwin
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 /// Runs bsdtar for real, except `-x` when told to fail, and can flip "game running" on `-x`.
 private final class ScriptedRunner: CommandRunning {
@@ -287,7 +287,7 @@ final class ModInstallerTests: XCTestCase {
             "romfs/f1.bin": "1",
             "romfs/f2.bin": "2",
             "romfs/f3.bin": "3",
-            "romfs/f4.bin": "4",
+            "romfs/f4.bin": "4"
         ], name: "many.zip")
         var extracted = false
         runner.onExtract = { extracted = true }

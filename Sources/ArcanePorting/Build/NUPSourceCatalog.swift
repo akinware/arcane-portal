@@ -36,36 +36,36 @@ public struct NUPSourceCatalog {
 
     public func scan(nup: URL) throws -> DetectedGame {
         let script = #"""
-import sys
-from pathlib import Path
-repo, path = Path(sys.argv[1]), Path(sys.argv[2])
-sys.path.insert(0, str(repo / 'scripts'))
-import pack_nup
-try:
-    with pack_nup.Nup(path) as n:
-        app, base, vers, dlc = pack_nup.scan(n)
-        newest = vers[max(vers)] if vers else base
-        name = ''
-        # No base game (nxnative 777a5f6c): the name comes from the newest update, else the metadata record.
-        for k in (newest, base if base is not None else pack_nup.app_package(n)):
-            if k is None: continue
-            nacp = k.meta().get(pack_nup.T_NACP, b'')
-            for i in range(16):
-                raw = nacp[i * 0x300:i * 0x300 + 0x200].split(b'\0', 1)[0]
-                if raw:
-                    name = raw.decode('utf-8', 'replace'); break
-            if name: break
-        print(f'title {app:016X}')
-        if getattr(n, 'application', None) is not None:
-            print(f'application {n.application:016X}')
-            print(f'aoc_base {n.aoc_base:016X}')
-        print('name ' + name.encode().hex())
-        if base is not None: print(f'base {n.tree_bytes(base.root)}')
-        for v, k in sorted(vers.items()): print(f'update {v} {n.tree_bytes(k.root)}')
-        for t, k in sorted(dlc.items()): print(f'dlc {t:016X} {n.tree_bytes(k.root)}')
-except pack_nup.Error as e:
-    sys.exit(str(e))
-"""#
+        import sys
+        from pathlib import Path
+        repo, path = Path(sys.argv[1]), Path(sys.argv[2])
+        sys.path.insert(0, str(repo / 'scripts'))
+        import pack_nup
+        try:
+            with pack_nup.Nup(path) as n:
+                app, base, vers, dlc = pack_nup.scan(n)
+                newest = vers[max(vers)] if vers else base
+                name = ''
+                # No base game (nxnative 777a5f6c): the name comes from the newest update, else the metadata record.
+                for k in (newest, base if base is not None else pack_nup.app_package(n)):
+                    if k is None: continue
+                    nacp = k.meta().get(pack_nup.T_NACP, b'')
+                    for i in range(16):
+                        raw = nacp[i * 0x300:i * 0x300 + 0x200].split(b'\0', 1)[0]
+                        if raw:
+                            name = raw.decode('utf-8', 'replace'); break
+                    if name: break
+                print(f'title {app:016X}')
+                if getattr(n, 'application', None) is not None:
+                    print(f'application {n.application:016X}')
+                    print(f'aoc_base {n.aoc_base:016X}')
+                print('name ' + name.encode().hex())
+                if base is not None: print(f'base {n.tree_bytes(base.root)}')
+                for v, k in sorted(vers.items()): print(f'update {v} {n.tree_bytes(k.root)}')
+                for t, k in sorted(dlc.items()): print(f'dlc {t:016X} {n.tree_bytes(k.root)}')
+        except pack_nup.Error as e:
+            sys.exit(str(e))
+        """#
         let environment = toolchain.environment(base: ProcessInfo.processInfo.environment, developerDir: developerDir)
         let result = try runner.run(toolchain.python, ["-B", "-c", script, repo.path, nup.path],
                                     environment: environment, currentDirectory: repo)
@@ -169,7 +169,7 @@ private extension Data {
         var index = hex.startIndex
         while index < hex.endIndex {
             let next = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            guard let byte = UInt8(hex[index ..< next], radix: 16) else { return nil }
             bytes.append(byte)
             index = next
         }

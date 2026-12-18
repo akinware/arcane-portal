@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
 import CoreImage
 import ImageIO
+import SwiftUI
 
 /// A mod's art, small and blurred once, kept in memory: the Featured banner's ground and the art behind the Mods
 /// card. Blurring a 240-pixel image once is far cheaper than blurring the full art on every frame of a glide.

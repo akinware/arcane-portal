@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SpotlightRowGeometryTests: XCTestCase {
     private let extra = 174 * 0.3
@@ -17,7 +17,7 @@ final class SpotlightRowGeometryTests: XCTestCase {
     /// row stays put while the selection walks toward it, and the one camera carries it with its neighbours.
     func testATileAheadOfTheSelectionKeepsItsPlaceAsTheRowSlides() {
         let before = SpotlightRowGeometry.place(of: 14, selected: 4)
-        for selected in 5...13 {
+        for selected in 5 ... 13 {
             XCTAssertEqual(SpotlightRowGeometry.place(of: 14, selected: selected), before, accuracy: 1e-9)
         }
     }
@@ -27,7 +27,7 @@ final class SpotlightRowGeometryTests: XCTestCase {
     func testAWholePositionIsTheRowAsItStands() {
         for selected in [nil, 0, 1, 2, 3, 7] as [Int?] {
             let position = selected.map { CGFloat($0) } ?? SpotlightRowGeometry.noSelection
-            for index in 0..<12 {
+            for index in 0 ..< 12 {
                 XCTAssertEqual(SpotlightRowGeometry.place(of: CGFloat(index), at: position),
                                SpotlightRowGeometry.place(of: index, selected: selected), accuracy: 1e-9)
                 XCTAssertEqual(SpotlightRowGeometry.scale(of: CGFloat(index), at: position),
@@ -43,9 +43,9 @@ final class SpotlightRowGeometryTests: XCTestCase {
     /// after them gives way by as much: neighbours keep their 4u wherever the glide is. With the place and the size
     /// glided apart, the growing tile pulled away from the tile on its right during quick presses.
     func testNeighboursKeepTheirGapAnywhereInTheGlide() {
-        for step in 0...220 {
+        for step in 0 ... 220 {
             let position = SpotlightRowGeometry.noSelection + CGFloat(step) * 0.05
-            for index in 0..<12 {
+            for index in 0 ..< 12 {
                 let tile = CGFloat(index)
                 let right = SpotlightRowGeometry.place(of: tile, at: position) + 1
                     + 174 * SpotlightRowGeometry.scale(of: tile, at: position)
@@ -58,8 +58,8 @@ final class SpotlightRowGeometryTests: XCTestCase {
     /// Tiles are made well past each edge, so a row still gliding after quick presses never shows one appear or
     /// vanish: four spare tiles beyond what the screen holds on either side.
     func testTheWindowKeepsFourSpareTilesPastEachEdge() {
-        XCTAssertEqual(SpotlightRowGeometry.window(count: 100, offset: 20, tilesLeftOfStage: 1, tilesAcross: 8), 15..<32)
-        XCTAssertEqual(SpotlightRowGeometry.window(count: 10, offset: 0, tilesLeftOfStage: 1, tilesAcross: 8), 0..<10)
-        XCTAssertEqual(SpotlightRowGeometry.window(count: 0, offset: 0, tilesLeftOfStage: 1, tilesAcross: 8), 0..<0)
+        XCTAssertEqual(SpotlightRowGeometry.window(count: 100, offset: 20, tilesLeftOfStage: 1, tilesAcross: 8), 15 ..< 32)
+        XCTAssertEqual(SpotlightRowGeometry.window(count: 10, offset: 0, tilesLeftOfStage: 1, tilesAcross: 8), 0 ..< 10)
+        XCTAssertEqual(SpotlightRowGeometry.window(count: 0, offset: 0, tilesLeftOfStage: 1, tilesAcross: 8), 0 ..< 0)
     }
 }

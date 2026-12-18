@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class FirstRunFindingsTests: XCTestCase {
     private func emptyApps() throws -> URL {
@@ -104,7 +104,7 @@ final class FirstRunFindingsTests: XCTestCase {
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         try PropertyListSerialization.data(fromPropertyList: [
             "CFBundleName": "Ported", "CFBundleIdentifier": "org.nxnative.01007ef00011e000",
-            "CFBundleShortVersionString": "1.0", "DMTitleID": "01007EF00011E000",
+            "CFBundleShortVersionString": "1.0", "DMTitleID": "01007EF00011E000"
         ], format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
         let absent = FileManager.default.temporaryDirectory.appendingPathComponent("NoSteam-\(UUID().uuidString)")
         let findings = FirstRunFindings.read(steamRoot: absent, appsFolder: apps, cancelled: { false })

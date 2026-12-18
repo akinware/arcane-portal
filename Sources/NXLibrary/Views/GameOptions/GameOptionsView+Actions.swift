@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Actions: changing a setting or the language, each row's action and Rebuild.
 extension GameOptionsView {

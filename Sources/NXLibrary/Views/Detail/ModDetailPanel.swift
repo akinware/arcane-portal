@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// One GameBanana mod over the game's page: its images, author, version beside the game's, likes and downloads, the
 /// description as plain text with Read more under it, then its files, one row each (Install / Update / Installed,
@@ -104,7 +104,7 @@ struct ModDetailPanel: View {
                 if abs(height - contentHeight) > 0.5 { contentHeight = height }
             }
             .onPreferenceChange(RowFramesKey.self) { frames in
-                scroll.rows = frames.keys.sorted().compactMap { frames[$0].map { $0.minY...$0.maxY } }
+                scroll.rows = frames.keys.sorted().compactMap { frames[$0].map { $0.minY ... $0.maxY } }
             }
             .onAppear { scroll.setLayout(content: contentHeight, visible: window) }
             .onChange(of: [contentHeight, window]) { _, sizes in scroll.setLayout(content: sizes[0], visible: sizes[1]) }

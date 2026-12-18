@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class PortingFailureReasonTests: XCTestCase {
     /// One real line per table row, as the pinned engine prints it ("[RED] " + its BuildError text).
@@ -28,7 +28,7 @@ final class PortingFailureReasonTests: XCTestCase {
         ("disk.low", .diskFull, "[RED] less than 40 GB free on the volume of /Users/x/work"),
         ("disk.app", .diskFull, "the app needs 12.4 GB on the volume of /Users/x/Temp (no APFS clones from the build there) and 13.1 GB are free"),
         ("disk.full", .diskFull, "OSError: [Errno 28] No space left on device"),
-        ("icloud.detritus", .cloudFolder, "x.app: resource fork, Finder information, or similar detritus not allowed"),
+        ("icloud.detritus", .cloudFolder, "x.app: resource fork, Finder information, or similar detritus not allowed")
     ]
 
     private func classify(_ log: String, sources: [String] = [], keys: String = "",

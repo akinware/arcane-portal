@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 struct SavesPanel: View {
     @ObservedObject var viewModel: AppViewModel
@@ -55,8 +55,8 @@ struct SavesPanel: View {
                 SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"), action: close)], right: [HintItem(.a, L10n.text("Select"))],
                                bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .allowsHitTesting(!confirming)
-            .accessibilityHidden(confirming)
+                .allowsHitTesting(!confirming)
+                .accessibilityHidden(confirming)
             if confirming {
                 ZStack {
                     SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle()).onTapGesture { close() }
@@ -101,8 +101,7 @@ struct SavesPanel: View {
         .onChange(of: model.restorePreview) { confirmFocus = .cancel }
         .task(id: model.importSuccess) {
             guard model.importSuccess != nil else { return }
-            do { try await Task.sleep(nanoseconds: 3_000_000_000) }
-            catch { return }
+            do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
             model.dismissImportSuccess()
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
@@ -138,10 +137,10 @@ struct SavesPanel: View {
                     }
                 }.padding(.top, canvas.u(6)).padding(.bottom, canvas.u(24))
             }.scrollIndicators(.hidden)
-            .onChange(of: focus) { _, index in
-                guard rows.indices.contains(index) else { return }
-                withAnimation(reduceMotion ? nil : SeleneTheme.quick) { proxy.scrollTo(rows[index], anchor: .center) }
-            }
+                .onChange(of: focus) { _, index in
+                    guard rows.indices.contains(index) else { return }
+                    withAnimation(reduceMotion ? nil : SeleneTheme.quick) { proxy.scrollTo(rows[index], anchor: .center) }
+                }
         }
     }
     private var issueAnnouncement: String? {
@@ -216,12 +215,11 @@ struct SavesPanel: View {
             .disabled(model.busy)
         } else if let snapshot = model.restorePreview?.snapshot {
             SeleneConfirmDialog(title: L10n.text("Restore this backup?"), message: SavePresentation.restoreMessage(snapshot, installedVersion: game.versionString),
-                confirmTitle: L10n.text("Restore"), focus: $confirmFocus,
-                onCancel: { if !model.busy { model.cancelPreview() } }, onConfirm: { if !model.busy { model.confirmRestore() } }).disabled(model.busy)
+                                confirmTitle: L10n.text("Restore"), focus: $confirmFocus,
+                                onCancel: { if !model.busy { model.cancelPreview() } }, onConfirm: { if !model.busy { model.confirmRestore() } }).disabled(model.busy)
         } else if cloudPrompt {
             SeleneConfirmDialog(title: L10n.text("Cloud saves on"), message: cloudHelp.message + "\n\n" + SavePresentation.cloudNotice, confirmTitle: cloudHelp.button,
-                focus: $confirmFocus, onCancel: { cloudPrompt = false }, onConfirm: resolveCloud)
-
+                                focus: $confirmFocus, onCancel: { cloudPrompt = false }, onConfirm: resolveCloud)
         }
     }
     private var cloudHelp: (message: String, button: String) {
@@ -252,11 +250,9 @@ struct SavesPanel: View {
         case .backup: model.backUp()
         case .target: target = target == .account ? .device : .account
         case .add:
-            if model.importAction == .cloudSettings { cloudPrompt = true; confirmFocus = .cancel }
-            else { model.chooseImport(slot: target) }
+            if model.importAction == .cloudSettings { cloudPrompt = true; confirmFocus = .cancel } else { model.chooseImport(slot: target) }
         case .refresh: model.refresh()
         case .backups: model.showBackups()
-
         }
     }
     private func close() {
@@ -274,11 +270,7 @@ struct SavesPanel: View {
             case .navigateRight: confirmFocus = .confirm
             case .cancel, .secondaryAction, .menu: close()
             case .confirm:
-                if model.issue != nil { model.dismissIssue() }
-                else if confirmFocus == .cancel { close() }
-                else if model.preview != nil { model.confirmImport() }
-                else if model.restorePreview != nil { model.confirmRestore() }
-                else if cloudPrompt { resolveCloud() }
+                if model.issue != nil { model.dismissIssue() } else if confirmFocus == .cancel { close() } else if model.preview != nil { model.confirmImport() } else if model.restorePreview != nil { model.confirmRestore() } else if cloudPrompt { resolveCloud() }
             default: break
             }
             return

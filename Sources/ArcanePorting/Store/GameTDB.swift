@@ -88,7 +88,7 @@ public enum GameTDB {
 
     /// High-quality covers (1166×1888) for `id`, one per region, to try in order.
     public static func coverURLs(id: String) -> [URL] {
-        guard (4...6).contains(id.count), id.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) else { return [] }
+        guard (4 ... 6).contains(id.count), id.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) else { return [] }
         return coverRegions.compactMap { URL(string: "https://art.gametdb.com/switch/coverHQ/\($0)/\(id).jpg") }
     }
 

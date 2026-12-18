@@ -1,9 +1,9 @@
-import Foundation
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// What a game's page and Game options ask of the library: options, Favorite, Hidden, cloud saves, Close Game and removal.
 extension AppViewModel {
@@ -81,8 +81,7 @@ extension AppViewModel {
 
     /// Applies one change to the stored game and saves the library, the same way for every flag.
     private func updateStoredGame(_ game: PortedGame, _ change: (inout PortedGame) -> Void) {
-        do { applyCatalog(try catalogRepository.updateNXNative(id: game.id, change)) }
-        catch { reportCatalogFailure(error) }
+        do { applyCatalog(try catalogRepository.updateNXNative(id: game.id, change)) } catch { reportCatalogFailure(error) }
     }
 
     /// Opens the Close Game confirmation for a running game (Spotlight and Details).

@@ -9,7 +9,7 @@ final class EngineRuntimeRequirementsTests: XCTestCase {
         // tools.txt (04df08d4 on) pins the whole repository's tools, not only the build's.
         "numpy": "only dm/tools/nso_fnmap.py, which carries addresses to a new game build by hand; no build step imports it",
         "pillow": "only for looking at dumped frames while debugging; nothing in the engine imports PIL",
-        "texture2ddecoder": "only for decoding dumped textures while debugging; nothing in the engine imports it",
+        "texture2ddecoder": "only for decoding dumped textures while debugging; nothing in the engine imports it"
     ]
 
     func testRuntimeLockHasEveryEnginePackage() throws {

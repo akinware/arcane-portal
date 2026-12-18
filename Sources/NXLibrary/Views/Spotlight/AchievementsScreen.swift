@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// A Steam game's achievements, over the game's art (darker), laid out like Selene's: the logo and the recently
 /// unlocked icons on the left, the progress and the tier crystals on the right, filters between LB and RB, a
@@ -77,10 +77,10 @@ struct AchievementsScreen: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 SeleneHintsBar(left: [HintItem(.b, L10n.text("Back")) {
-                                   if state.isDetailOpen { onCloseDetail() } else { onClose() }
-                               }],
-                               right: state.isDetailOpen ? [] : listHints(hasRows: !rows.isEmpty),
-                               bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
+                    if state.isDetailOpen { onCloseDetail() } else { onClose() }
+                }],
+                right: state.isDetailOpen ? [] : listHints(hasRows: !rows.isEmpty),
+                bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
             }
         }
         .animation(SeleneTheme.quick, value: state.isDetailOpen)
@@ -504,8 +504,8 @@ private struct AchievementsList: View {
         let layout = layout
         let offset = scroll.state.offset
         let lines = layout.visibleLines(count: rows.count, offset: offset, visible: height, buffer: height)
-        let indices = lines.map { ($0.lowerBound * layout.columns)..<min(($0.upperBound + 1) * layout.columns, rows.count) }
-            ?? 0..<0
+        let indices = lines.map { ($0.lowerBound * layout.columns) ..< min(($0.upperBound + 1) * layout.columns, rows.count) }
+            ?? 0 ..< 0
         let pitch = canvas.u(Screen.listWidth)
         return ZStack(alignment: .topLeading) {
             ForEach(indices, id: \.self) { index in

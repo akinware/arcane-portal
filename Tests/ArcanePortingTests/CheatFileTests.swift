@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 /// The parser mirrors nxnative's dm/host/hle_cheats.c (parse_file, ins_dec, meta_load, pairs_link) at the pin; the
 /// cases come from dm/host/tests/t_cheats.c where it has one. Words are made-up stores, never a real game's cheat.
@@ -30,7 +30,7 @@ final class CheatFileTests: XCTestCase {
     // t_cheats.c "labels" / "labels2": a header glued to a word, code on the header's line, a bracket inside a name
     func testHeaderGluedToWord() throws {
         let file = CheatFile.parse("[a]\n04000000 00004070 00000001[b]\n04000000 00004074 00000002\n"
-                                   + "[inline] 04000000 00004078 00000003\n[Max 999[A]]\n04000000 00004080 00000004\n")
+            + "[inline] 04000000 00004078 00000003\n[Max 999[A]]\n04000000 00004080 00000004\n")
         XCTAssertEqual(file.entries.map(\.name), ["a", "b", "inline", "Max 999[A"])
         XCTAssertEqual(try entry(file, "a").words.count, 3)
         XCTAssertEqual(try entry(file, "inline").words.count, 3)
@@ -46,7 +46,7 @@ final class CheatFileTests: XCTestCase {
     // t_cheats.c "labels": entries between the markers carry the section; the markers are labels
     func testSectionsFromEdiZonMarkers() throws {
         let file = CheatFile.parse("[www.example.com]\n[--SectionStart:Stats--]\n[a]\n04000000 00004070 00000001\n"
-                                   + "[--SectionEnd:Stats--]\n[far]\n04000000 00004074 00000001\n")
+            + "[--SectionEnd:Stats--]\n[far]\n04000000 00004074 00000001\n")
         XCTAssertEqual(try entry(file, "a").section, "Stats")
         XCTAssertNil(try entry(file, "far").section)
         XCTAssertEqual(try entry(file, "--SectionStart:Stats--").kind, .label)
@@ -56,7 +56,7 @@ final class CheatFileTests: XCTestCase {
     // hle_cheats.c onoff_split / pairs_link: "X - on" / "X - off" form one switch, the on half
     func testOnOffPairIsOneSwitch() throws {
         let file = CheatFile.parse("[Fly - on]\n04000000 00004000 00000001\n[Fly - off]\n04000000 00004000 00000000\n"
-                                   + "[Walk]\n04000000 00004004 00000001\n")
+            + "[Walk]\n04000000 00004004 00000001\n")
         XCTAssertEqual(file.switches.map(\.name), ["Fly - on", "Walk"])
         XCTAssertTrue(try entry(file, "Fly - off").pairOff)
         XCTAssertEqual(try entry(file, "Fly - on").pairName, "Fly - off")
@@ -68,8 +68,8 @@ final class CheatFileTests: XCTestCase {
     // (t_cheats.c "labels2", "glued") turns the whole cheat off
     func testUnsupportedOpcodeIsBroken() throws {
         let file = CheatFile.parse("[B]\nB0000000\n[W]\n03000000 00004000 00000001\n[C]\n14070000 00004000 00000001\n"
-                                   + "[T]\n04000000 00004000\n[typo]\n0400000 0000407C 00000001\n[typo2]\nhello world\n"
-                                   + "[Prose]\nby dead beef\n04000000 0000442C 00000005\n[FF0]\nFF000000\n")
+            + "[T]\n04000000 00004000\n[typo]\n0400000 0000407C 00000001\n[typo2]\nhello world\n"
+            + "[Prose]\nby dead beef\n04000000 0000442C 00000005\n[FF0]\nFF000000\n")
         XCTAssertEqual(try entry(file, "B").broken, "unsupported opcode B")
         XCTAssertEqual(try entry(file, "W").broken, "width")
         XCTAssertEqual(try entry(file, "C").broken, "condition")
@@ -83,7 +83,7 @@ final class CheatFileTests: XCTestCase {
 
     // hle_cheats.c CHEAT_MAX 256 (the rest skipped), INS_MAX 0x2000 (a line past it skipped), FILE_MAX 4 MiB
     func testLimits() {
-        let many = (1...257).map { "[c\($0)]\n04000000 00004000 00000001\n" }.joined()
+        let many = (1 ... 257).map { "[c\($0)]\n04000000 00004000 00000001\n" }.joined()
         XCTAssertEqual(CheatFile.parse(many).entries.count, 256)
         let full = "[Big]\n" + String(repeating: "04000000 00004000 00000001\n", count: 0x2000 / 3)
             + "04000000 00004000 00000001\n"
@@ -104,12 +104,12 @@ final class CheatFileTests: XCTestCase {
     // hle_cheats.c meta_load: columns by header name, rows matched by name in order
     func testMetaGivesSectionNoteOncePair() throws {
         var file = CheatFile.parse("[Gold]\n04000000 00004000 00000001\n[Jump]\n04000000 00004004 00000001\n"
-                                   + "[Jump restore]\n04000000 00004004 00000000\n")
+            + "[Jump restore]\n04000000 00004004 00000000\n")
         file.applyMeta("# cheat_anchor.py: compiled from x for build 1111111111111111\n"
-                       + "note\tname\tonce\tsection\tkind\tpair\tresolved\n"
-                       + "Pick up\tGold\t1\tItems\tpatch\t\tstrong\n"
-                       + "\tJump\t\t\tpatch\tJump restore\t\n"
-                       + "\tJump restore\t\t\tpatch-off\tJump\t\n")
+            + "note\tname\tonce\tsection\tkind\tpair\tresolved\n"
+            + "Pick up\tGold\t1\tItems\tpatch\t\tstrong\n"
+            + "\tJump\t\t\tpatch\tJump restore\t\n"
+            + "\tJump restore\t\t\tpatch-off\tJump\t\n")
         XCTAssertEqual(try entry(file, "Gold").section, "Items")
         XCTAssertEqual(try entry(file, "Gold").note, "strong; Pick up")
         XCTAssertTrue(try entry(file, "Gold").once)
@@ -119,7 +119,7 @@ final class CheatFileTests: XCTestCase {
     }
 
     func testSummaryText() {
-        let cheats = (1...10).map { "[c\($0)]\n04000000 00004000 00000001\n" }.joined()
+        let cheats = (1 ... 10).map { "[c\($0)]\n04000000 00004000 00000001\n" }.joined()
         let file = CheatFile.parse(cheats + "{M}\n04000000 00004000 00000001\n[b1]\nB0000000\n[b2]\nB0000000\n")
         XCTAssertEqual(file.summary.cheats, 12)
         XCTAssertEqual(file.summary.alwaysOn, 1)

@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 import NXLibraryCore
 
 /// "Find the game" / "Wrong game?": search GameBanana by name and pick this game's page. Its state lives here so the

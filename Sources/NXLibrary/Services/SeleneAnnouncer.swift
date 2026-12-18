@@ -14,7 +14,7 @@ final class NSAccessibilityAnnouncementSink: SeleneAnnouncementSink {
             notification: .announcementRequested,
             userInfo: [
                 .announcement: announcement.message,
-                .priority: level.rawValue,
+                .priority: level.rawValue
             ]
         )
     }

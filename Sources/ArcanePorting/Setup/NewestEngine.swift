@@ -45,7 +45,7 @@ public enum UpstreamCommitMark: Equatable, Sendable {
 public enum NewestEngineCopy {
     public static var note: String {
         L10n.text("Newest nxnative, not yet tested by Arcane Portal. It usually works, but something may not. ")
-        + L10n.text("Its new features reach Arcane Portal in a future version.")
+            + L10n.text("Its new features reach Arcane Portal in a future version.")
     }
 
     public static func ahead(_ count: Int) -> String {
@@ -76,8 +76,8 @@ public enum NewestEngineCopy {
 
     public static var info: String {
         L10n.text("Builds games with nxnative main instead of the engine this version of Arcane Portal is tested with. ")
-        + L10n.text("Builds are recorded as untested and the untested-toolchain override stays on. ")
-        + L10n.text("Back to tested returns to the tested engine; games you built keep playing.")
+            + L10n.text("Builds are recorded as untested and the untested-toolchain override stays on. ")
+            + L10n.text("Back to tested returns to the tested engine; games you built keep playing.")
     }
 }
 
@@ -130,7 +130,7 @@ public enum NewestEngine {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
-        guard let (data, http) = try? await client.data(for: request), (200..<300).contains(http.statusCode) else {
+        guard let (data, http) = try? await client.data(for: request), (200 ..< 300).contains(http.statusCode) else {
             return nil
         }
         return String(data: data, encoding: .utf8)

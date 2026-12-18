@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 /// Serves a fixed body in several chunks, or a redirect, without the network.
 private final class ChunkedStub: URLProtocol {
@@ -76,8 +76,7 @@ final class BoundedDownloadTests: XCTestCase {
         let session = session()
         let task = Task { try await BoundedDownload.data(for: URLRequest(url: self.url), session: session, limit: 10) }
         task.cancel()
-        do { _ = try await task.value; XCTFail("A cancelled read must not return data") }
-        catch { XCTAssertTrue(error is CancellationError) }
+        do { _ = try await task.value; XCTFail("A cancelled read must not return data") } catch { XCTAssertTrue(error is CancellationError) }
     }
 
     func testArtworkClientFollowsValidHTTPSRedirectWithinHopLimit() async throws {

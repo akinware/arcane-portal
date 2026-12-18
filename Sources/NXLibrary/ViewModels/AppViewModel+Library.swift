@@ -1,13 +1,14 @@
-import Foundation
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// The library: dropped files, loading and scanning, importing existing builds, finding sources and the library folder (`applyCatalog`, which writes the published library, stays in the type).
 extension AppViewModel {
     // MARK: - Drag and Drop & ZIP
+
     func handleDroppedURLs(_ urls: [URL]) {
         dropErrorMessage = nil
         guard let first = urls.first else { return }
@@ -24,6 +25,7 @@ extension AppViewModel {
     }
 
     // MARK: - Library
+
     func refreshLibrary() {
         loadLibrary()
     }
@@ -107,8 +109,7 @@ extension AppViewModel {
     }
 
     func importExistingBuilds() {
-        do { applyCatalog(try catalogRepository.configureSource(.nxnative, enabled: true, root: nil)); loadLibrary() }
-        catch { reportCatalogFailure(error) }
+        do { applyCatalog(try catalogRepository.configureSource(.nxnative, enabled: true, root: nil)); loadLibrary() } catch { reportCatalogFailure(error) }
     }
 
     /// Attach source files to an already-imported app. The app URL, version and
@@ -135,7 +136,7 @@ extension AppViewModel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let urls = ExtractedSourceCatalog.recognizes(folder) ? [] : PortingModel.sourceFileURLs(in: folder)
             let outcome = Result { try PortingModel.scanSources(in: folder, files: urls, catalog: catalog,
-                repo: repo, toolchain: toolchain, keys: keys, developerDir: developer) }
+                                                                repo: repo, toolchain: toolchain, keys: keys, developerDir: developer) }
             let detected = (try? outcome.get().games) ?? []
             let match = detected.first {
                 String(format: "%016llX", $0.baseTitleId)
@@ -145,8 +146,7 @@ extension AppViewModel {
                 guard let self else { return }
                 self.porting.isScanningGameFolder = false
                 guard let match, match.hasGame else {
-                    if case .failure(let error) = outcome { self.alertMessage = error.localizedDescription }
-                    else { self.alertMessage = "No base, update or DLC files for \(game.name) were found in that folder." }
+                    if case .failure(let error) = outcome { self.alertMessage = error.localizedDescription } else { self.alertMessage = "No base, update or DLC files for \(game.name) were found in that folder." }
                     self.logs.append(LogEntry(level: .warning, message: self.alertMessage!))
                     return
                 }
@@ -166,7 +166,7 @@ extension AppViewModel {
                     )
                     self.librarySelection.selectedGameID = updated.id
                     self.logs.append(LogEntry(level: .success,
-                        message: L10n.format("Sources attached to %@; rebuild is now available if the toolchain gate allows it.", [String(describing: game.name)])))
+                                              message: L10n.format("Sources attached to %@; rebuild is now available if the toolchain gate allows it.", [String(describing: game.name)])))
                 } catch {
                     self.alertMessage = error.localizedDescription
                     self.logs.append(LogEntry(level: .error, message: error.localizedDescription))

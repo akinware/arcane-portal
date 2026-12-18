@@ -136,7 +136,7 @@ public enum GameOptionsRow: String, CaseIterable, Sendable {
     /// The setting rows of the main list, in order, for a build with saved choices.
     public static let settingRows: [GameOptionsRow] = [
         .fullscreen, .frameRate, .metalFX, .gameUpscaler, .metalHUD, .consoleMode, .language,
-        .rumble, .rumbleStrength, .renderScale,
+        .rumble, .rumbleStrength, .renderScale
     ]
 
     /// Red title, confirmed in a dialog.

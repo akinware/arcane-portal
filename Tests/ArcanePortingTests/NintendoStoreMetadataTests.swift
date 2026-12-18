@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class NintendoStoreMetadataTests: XCTestCase {
     private final class FakeClient: NintendoStoreHTTPClient {
@@ -229,7 +229,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
         """.utf8)
         let service = NintendoStoreMetadataService(client: client, cacheDirectory: cacheDirectory())
         let metadata = try await service.metadata(for: game(name: "The Legend of Zelda: Breath of the Wild",
-                                                           titleId: "01007EF00011E000"))
+                                                            titleId: "01007EF00011E000"))
         XCTAssertEqual(metadata.name, "The Legend of Zelda™: Breath of the Wild")
         XCTAssertTrue(metadata.description.contains("Forget everything"))
         XCTAssertEqual(metadata.genres, ["Adventure", "Action"])
@@ -267,7 +267,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
         client.responses["nintendo.com/us/store/products/super-mario-bros-wonder-switch"] = Data(page.utf8)
         let service = NintendoStoreMetadataService(client: client, cacheDirectory: cacheDirectory())
         let metadata = try await service.metadata(for: game(name: "Super Mario Bros. Wonder",
-                                                           titleId: "010015100B514000"))
+                                                            titleId: "010015100B514000"))
         XCTAssertEqual(metadata.name, "Super Mario Bros.™ Wonder")
         XCTAssertTrue(metadata.description.contains("Wonder Flowers"))
         XCTAssertEqual(metadata.genres, ["Action"])
@@ -376,7 +376,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
     private let tid = "01007EF00011E000"
 
     private var titleDBJSON: Data {
-        let shots = (1...6).map { "\"http://api.nlib.cc/nx/01007EF00011E000/screen/\($0)\"" }.joined(separator: ",")
+        let shots = (1 ... 6).map { "\"http://api.nlib.cc/nx/01007EF00011E000/screen/\($0)\"" }.joined(separator: ",")
         return Data("""
         {"id":"01007EF00011E000","name":"Zelda","screens":{"count":6,"screenshots":[\(shots)]},"releaseDate":"2017-03-03","developer":null,"category":["Adventure","Action","RPG","Other"]}
         """.utf8)
@@ -528,7 +528,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "httpcustom://www.nintendo.com/us/store/products/wonder/",
             "file:///System/Applications/Calculator.app",
             "javascript:alert(1)",
-            "",
+            ""
         ]
         for raw in rejected {
             XCTAssertNil(NintendoStoreMetadata.validatedStoreURL(from: raw), "Expected rejection for \(raw)")
@@ -542,7 +542,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "https://www.nintendo.com@evil.example/bad/",
             "@evil.example/bad/",
             "//evil.example/bad/",
-            "httpcustom://www.nintendo.com/bad/",
+            "httpcustom://www.nintendo.com/bad/"
         ]
         for bad in maliciousURLs {
             let client = FakeClient()
@@ -572,7 +572,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "@evil.example/phish",
             "//evil.example/phish",
             "httpcustom://evil.example/phish",
-            "file:///System/Applications/Calculator.app",
+            "file:///System/Applications/Calculator.app"
         ]
         for bad in maliciousURLs {
             let client = FakeClient()
@@ -593,7 +593,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "https://evil.example/phish",
             "http://www.nintendo.com/games/detail/zelda/",
             "https://www.nintendo.com@evil.example/games/detail/zelda/",
-            "httpcustom://www.nintendo.com/games/detail/zelda/",
+            "httpcustom://www.nintendo.com/games/detail/zelda/"
         ]
         for bad in badURLs {
             let json = Data("""
@@ -623,7 +623,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "https://evil.example/us/store/products/wonder/",
             "https://www.nintendo.com@evil.example/us/store/products/wonder/",
             "https://www.nintendo.com:8443/us/store/products/wonder/",
-            "httpcustom://www.nintendo.com/us/store/products/wonder/",
+            "httpcustom://www.nintendo.com/us/store/products/wonder/"
         ]
         for raw in disallowed {
             let url = try XCTUnwrap(URL(string: raw))
@@ -639,7 +639,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
         let allowed = [
             "https://www.nintendo.com/us/store/products/wonder/",
             "https://U3B6GR4UA3-dsn.algolia.net/1/indexes/ncom_game_en_us/query",
-            "https://api.nlib.cc/nx/01007EF00011E000",
+            "https://api.nlib.cc/nx/01007EF00011E000"
         ]
         for raw in allowed {
             let url = try XCTUnwrap(URL(string: raw))
@@ -681,7 +681,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "javascript:alert(1)",
             "httpcustom://www.nintendo.com/us/store/products/wonder/",
             "mailto:player@example.com",
-            "https:///missing-host",
+            "https:///missing-host"
         ]
         for raw in disallowed {
             let url = try XCTUnwrap(URL(string: raw))
@@ -693,7 +693,7 @@ final class NintendoStoreMetadataTests: XCTestCase {
             "https://store.steampowered.com/app/620/",
             "https://howlongtobeat.com/game/123",
             "https://gamebanana.com/mods/123",
-            "HTTPS://www.nintendo.com/",
+            "HTTPS://www.nintendo.com/"
         ]
         for raw in allowed {
             let url = try XCTUnwrap(URL(string: raw))

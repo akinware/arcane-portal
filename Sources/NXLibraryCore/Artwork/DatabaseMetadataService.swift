@@ -34,8 +34,7 @@ public actor DatabaseMetadataService {
         guard !query.name.isEmpty, query.name.count <= 300 else { return .missing(.notFound) }
         let waiter = UUID()
         var flight: Flight
-        if let saved = pending[query] { flight = saved; flight.waiters.insert(waiter) }
-        else {
+        if let saved = pending[query] { flight = saved; flight.waiters.insert(waiter) } else {
             guard pending.count < 4 else { return .missing(.unavailable) }
             flight = Flight(id: UUID(), task: Task { await self.resolve(query, now: now, forceRefresh: forceRefresh) }, waiters: [waiter])
         }
@@ -50,8 +49,7 @@ public actor DatabaseMetadataService {
     private func release(_ query: CriticRatingQuery, id: UUID, waiter: UUID) {
         guard var flight = pending[query], flight.id == id else { return }
         flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[query] = nil }
-        else { pending[query] = flight }
+        if flight.waiters.isEmpty { flight.task.cancel(); pending[query] = nil } else { pending[query] = flight }
     }
     private func resolve(_ query: CriticRatingQuery, now: Date, forceRefresh: Bool) async -> DatabaseMetadataResult {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
@@ -67,7 +65,7 @@ public actor DatabaseMetadataService {
             return saved.issue == .notFound || saved.issue == .ambiguous ? saved : nil
         }
         let ttl: TimeInterval = cached?.preview == nil ? 86400 : 7 * 86400
-        if !forceRefresh, let cached, (0..<ttl).contains(now.timeIntervalSince(cached.fetchedAt)) {
+        if !forceRefresh, let cached, (0 ..< ttl).contains(now.timeIntervalSince(cached.fetchedAt)) {
             return .init(preview: cached.preview, issue: cached.issue, isStale: false)
         }
         do {
@@ -123,7 +121,7 @@ public actor DatabaseMetadataService {
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         let (data, response) = try await transport(request)
         try Task.checkCancellation()
-        guard (200..<300).contains(response.statusCode), response.url == url, data.count <= 2_097_152,
+        guard (200 ..< 300).contains(response.statusCode), response.url == url, data.count <= 2_097_152,
               let html = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
         return html
     }

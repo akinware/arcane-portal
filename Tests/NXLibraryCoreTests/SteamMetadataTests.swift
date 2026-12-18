@@ -1,6 +1,6 @@
-import XCTest
 import AppKit
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamMetadataTests: XCTestCase {
     private func payload(id: Int = 10) -> Data {
@@ -108,8 +108,7 @@ final class SteamMetadataTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let service = SteamMetadataService(directory: root, transport: { _ in
             await calls.bump(); started.fulfill()
-            do { try await Task.sleep(nanoseconds: 10_000_000_000); return Data() }
-            catch { stopped.fulfill(); throw error }
+            do { try await Task.sleep(nanoseconds: 10_000_000_000); return Data() } catch { stopped.fulfill(); throw error }
         })
         let request = Task { await service.image(appID: 10, slot: .cover) }
         await fulfillment(of: [started], timeout: 1)
@@ -142,7 +141,7 @@ final class SteamMetadataTests: XCTestCase {
         try initial.save(fields: [.description: "Previous"], images: [.cover: png], automatic: [], titleID: "10")
         let original = initial.url(titleID: "10", slot: .cover)!
         let before = try Data(contentsOf: original)
-        let failing = SteamPersonalizationStore(directory: root, publish: { _,_ in throw CocoaError(.fileWriteOutOfSpace) })
+        let failing = SteamPersonalizationStore(directory: root, publish: { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
         XCTAssertThrowsError(try failing.save(fields: [.description: "New"], images: [.logo: png], automatic: [.cover], titleID: "10"))
         let restored = SteamPersonalizationStore(directory: root)
         XCTAssertEqual(restored.value(titleID: "10", field: .description), "Previous")
@@ -191,7 +190,7 @@ final class SteamMetadataTests: XCTestCase {
             await calls.enter(); try await Task.sleep(nanoseconds: 100_000_000); await calls.leave(); return Data("{}".utf8)
         })
         await withTaskGroup(of: Void.self) { group in
-            for id in 1...20 { group.addTask { _ = await service.metadata(appID: UInt32(id), language: "english") } }
+            for id in 1 ... 20 { group.addTask { _ = await service.metadata(appID: UInt32(id), language: "english") } }
         }
         let peak = await calls.peak; XCTAssertGreaterThan(peak, 0); XCTAssertLessThanOrEqual(peak, 6)
     }
@@ -205,5 +204,4 @@ final class SteamMetadataTests: XCTestCase {
         XCTAssertThrowsError(try store.save(fields: [.description: "New"], images: [:], automatic: [], titleID: "10"))
         XCTAssertEqual(try Data(contentsOf: file), original)
     }
-
 }

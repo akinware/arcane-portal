@@ -1,7 +1,7 @@
-import XCTest
+@testable import ArcanePorting
 import Darwin
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 final class SaveSnapshotStoreTests: XCTestCase {
     func testSystemCopyAndAccessLabelsAreExcludedButGuestNamesAndQuarantineRemainVerified() {

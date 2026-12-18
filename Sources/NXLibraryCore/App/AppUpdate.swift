@@ -1,9 +1,9 @@
 // Adapted from NX2Apple's AppUpdate.swift (https://github.com/LNPANDY/NX2Apple), MIT License,
 // Copyright (c) 2026 LNPANDY and NX2Apple contributors. See NOTICE.
 
-import Foundation
 import CryptoKit
 import Darwin
+import Foundation
 
 /// The rules of Arcane's self-update: which release, what may be installed, which copy may
 /// replace itself, and the swap. Everything works on paths it is given, so the tests run it on
@@ -148,7 +148,7 @@ public enum AppUpdate {
         url.scheme?.lowercased() == "https" && url.user == nil && url.password == nil
             && (url.port == nil || url.port == 443)
             && ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
-                .contains(url.host?.lowercased() ?? "")
+            .contains(url.host?.lowercased() ?? "")
     }
 
     public static func downloadWithinLimit(received: Int64, expected: Int64) -> Bool {
@@ -162,8 +162,7 @@ public enum AppUpdate {
         process.arguments = ["--verify", "--deep", "--strict", app.path]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        do { try process.runWithExitWait()(); return process.terminationStatus == 0 }
-        catch { return false }
+        do { try process.runWithExitWait()(); return process.terminationStatus == 0 } catch { return false }
     }
 
     /// "v1.2.3" or "1.2.3" → "1.2.3"; nil when it is not dotted numbers.
@@ -174,7 +173,7 @@ public enum AppUpdate {
 
     private static func numbers(_ version: String) -> [Int]? {
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...4).contains(parts.count) else { return nil }
+        guard (1 ... 4).contains(parts.count) else { return nil }
         let values = parts.map { part in part.allSatisfy(\.isASCII) ? Int(part) : nil }
         return values.contains(where: { $0 == nil || $0! < 0 }) ? nil : values.map { $0! }
     }
@@ -182,7 +181,7 @@ public enum AppUpdate {
     /// Field by field, a missing field counting as 0: "0.10.0" is newer than "0.9.3", "0.2" equals "0.2.0".
     public static func isNewer(_ candidate: String, than running: String) -> Bool {
         guard let a = numbers(candidate), let b = numbers(running) else { return false }
-        for i in 0..<max(a.count, b.count) {
+        for i in 0 ..< max(a.count, b.count) {
             let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
             if x != y { return x > y }
         }
@@ -328,8 +327,7 @@ public enum AppUpdate {
             }
         }
         if updateIdentity(incoming) == previous {
-            if trashOld { try? fm.trashItem(at: incoming, resultingItemURL: nil) }
-            else { try? fm.removeItem(at: incoming) }
+            if trashOld { try? fm.trashItem(at: incoming, resultingItemURL: nil) } else { try? fm.removeItem(at: incoming) }
         }
         clearQuarantine(current)
         return current
@@ -349,11 +347,11 @@ public enum AppUpdate {
     /// Waits until `$1` (a pid) has exited, at most `$3` ticks of 0.2 s, then opens `$2` with `$4`.
     /// The paths arrive as arguments, never spliced into the script.
     static let relaunchScript = """
-        n=0
-        while kill -0 "$1" 2>/dev/null && [ "$n" -lt "$3" ]; do sleep 0.2; n=$((n+1)); done
-        sleep 0.5
-        exec "$4" "$2"
-        """
+    n=0
+    while kill -0 "$1" 2>/dev/null && [ "$n" -lt "$3" ]; do sleep 0.2; n=$((n+1)); done
+    sleep 0.5
+    exec "$4" "$2"
+    """
 
     /// Starts the new copy once this one is gone (LaunchServices would only activate the running
     /// instance of the same bundle id). The caller terminates the app right after.

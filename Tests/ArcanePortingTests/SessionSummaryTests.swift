@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class SessionSummaryTests: XCTestCase {
     private let game = PortedGame(name: "Zelda",

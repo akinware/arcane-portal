@@ -27,7 +27,7 @@ public enum ModsBandLayout {
     public static let maxInstalled = 5
 
     public static func tiles(installed: Int, available: [Int], status: [ModsBandAction]) -> [ModsBandTile] {
-        (0..<min(max(installed, 0), maxInstalled)).map(ModsBandTile.installed) + [.manage]
+        (0 ..< min(max(installed, 0), maxInstalled)).map(ModsBandTile.installed) + [.manage]
             + available.map(ModsBandTile.available) + status.map(ModsBandTile.status)
     }
 

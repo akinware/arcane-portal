@@ -1,8 +1,8 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// A running porting: the engine's events, the stage timer, the end of the build and its errors.
 extension PortingModel {
@@ -18,7 +18,7 @@ extension PortingModel {
             self.stageIndex = k
             self.totalStages = n
             for index in self.buildStages.indices
-            where self.buildStages[index].id < k && self.buildStages[index].isRunning {
+                where self.buildStages[index].id < k && self.buildStages[index].isRunning {
                 self.buildStages[index].isRunning = false
                 self.buildStages[index].isCompleted = true
             }
@@ -30,8 +30,8 @@ extension PortingModel {
                 }
             } else {
                 self.buildStages.append(BuildStageItem(id: k, name: name,
-                                                  step: step ?? "", isRunning: true,
-                                                  elapsedSeconds: 0))
+                                                       step: step ?? "", isRunning: true,
+                                                       elapsedSeconds: 0))
             }
             startStageElapsedTimerIfNeeded()
             if let step, !step.isEmpty { self.currentStepName = step }
@@ -138,7 +138,7 @@ extension PortingModel {
     }
 
     func finishBuild(_ result: BuildResult, gameID: UUID,
-                             finalApp: URL, tempDir: URL) {
+                     finalApp: URL, tempDir: URL) {
         stopStageElapsedTimer()
         currentBuildCacheURL = nil
         app.portingProgress?.finish(success: result.success)
@@ -199,8 +199,8 @@ extension PortingModel {
                     self.buildError = nil
                     app.lastError = nil
                     app.logs.append(LogEntry(level: .success, message: result.heldApp == nil
-                        ? L10n.format("Build succeeded: %@", [String(describing: finalApp.path)])
-                        : L10n.format("Build succeeded while %@ is open: it installs when the game quits.", [String(describing: game.name)])))
+                            ? L10n.format("Build succeeded: %@", [String(describing: finalApp.path)])
+                            : L10n.format("Build succeeded while %@ is open: it installs when the game quits.", [String(describing: game.name)])))
                     SoundEffectService.shared.play(.launch)
                     notifyPortingEnded(game, success: true, held: result.heldApp != nil)
                 }
@@ -229,7 +229,7 @@ extension PortingModel {
                 self.portingFailureReason = reason
                 app.lastError = message
                 app.logs.append(LogEntry(level: .error,
-                                     message: result.error ?? L10n.format("Build failed (exit code %@).", [String(describing: result.exitCode)])))
+                                         message: result.error ?? L10n.format("Build failed (exit code %@).", [String(describing: result.exitCode)])))
                 app.logs.append(LogEntry(level: .error, message: "\(reason.title). \(message) \(reason.next)"))
                 SoundEffectService.shared.play(.error)
                 notifyPortingEnded(game, success: false)
@@ -317,7 +317,7 @@ extension PortingModel {
         let plist = app.appendingPathComponent("Contents/Info.plist")
         guard let data = try? Data(contentsOf: plist),
               let object = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: Any] else { return nil }
+                  from: data, options: [], format: nil) as? [String: Any] else { return nil }
         return object["CFBundleShortVersionString"] as? String
     }
 }

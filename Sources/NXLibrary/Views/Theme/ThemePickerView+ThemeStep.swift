@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// The theme step: the palettes' swatches, their colour chips and the wallpaper each previews.
 extension ThemePickerView {
@@ -81,7 +81,7 @@ extension ThemePickerView {
     private func chips(_ palette: SelenePalette) -> some View {
         var colors: [UInt32] = []
         for color in palette.base.stops.map(\.color) + [palette.glass, palette.ink, palette.focus, palette.glyph, palette.success]
-        where !colors.contains(color) {
+            where !colors.contains(color) {
             colors.append(color)
         }
         return HStack(spacing: canvas.u(8)) {

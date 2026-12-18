@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Spotlight's stage: the row, the game's info, the overlays over them and the hero art behind.
 extension SpotlightView {
@@ -219,8 +219,8 @@ extension SpotlightView {
                                      guard !state.isLifted, state.focus == .pills, !isGliding else { return }
                                      mutate { $0.pillIndex = index }
                                  })
-                    .id(game.id)
-                    .spotlightBlock(.head)
+                                 .id(game.id)
+                                 .spotlightBlock(.head)
 
                 if !genres.isEmpty {
                     SpotlightGenreChips(genres: genres)
@@ -370,6 +370,7 @@ extension SpotlightView {
     private func logo(for game: PortedGame) -> NSImage? {
         art.logo(for: game)
     }
+
     // MARK: - Art
 
     func loadHero(_ game: PortedGame?) async {

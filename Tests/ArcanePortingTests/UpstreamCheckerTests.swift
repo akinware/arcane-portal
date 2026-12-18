@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class UpstreamCheckerTests: XCTestCase {
     final class FakeClient: UpstreamHTTPClient {
@@ -89,7 +89,7 @@ final class UpstreamCheckerTests: XCTestCase {
         let client = FakeClient()
         client.result = .success((Data("{}".utf8), response(403, headers: [
             "x-ratelimit-remaining": "0",
-            "x-ratelimit-reset": "1793056000",
+            "x-ratelimit-reset": "1793056000"
         ])))
         do {
             _ = try await UpstreamChecker(client: client).check(from: "06b7b3e")

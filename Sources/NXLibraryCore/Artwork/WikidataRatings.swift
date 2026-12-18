@@ -108,7 +108,7 @@ public enum WikidataRatings {
         guard methods == [metric] || (methods.isEmpty && source == .metacritic) else { return nil }
         let parts = raw.split(separator: "/", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count == 2, let score = Double(parts[0]), Double(parts[1]) == 100,
-              score.isFinite, (0...100).contains(score) else { return nil }
+              score.isFinite, (0 ... 100).contains(score) else { return nil }
         let platforms = (quals["P400"] ?? []).compactMap(item)
         guard platforms.count == (quals["P400"] ?? []).count else { return nil }
         guard platforms.isEmpty || platforms.contains(platform) else { return nil }

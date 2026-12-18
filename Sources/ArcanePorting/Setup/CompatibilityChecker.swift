@@ -108,7 +108,7 @@ public final class CompatibilityChecker {
         checks.append(.init(id: "python", title: L10n.text("Python venv"),
                             status: pythonOK ? .pass : .block,
                             detail: pythonVersion.isEmpty ? L10n.text("version unavailable (requires 3.12+)")
-                                                          : L10n.format("%@ (requires 3.12+)", [String(describing: pythonVersion)])))
+                                : L10n.format("%@ (requires 3.12+)", [String(describing: pythonVersion)])))
 
         let help = run(pythonURL.path, [
             repoURL.appendingPathComponent("scripts/build_ipa_from_nsp.py").path, "-h"
@@ -133,7 +133,7 @@ public final class CompatibilityChecker {
         guard let have = metalNumber(installed), let need = metalNumber(required) else { return .unknown }
         let a = have.split(separator: ".").map { Int($0) ?? 0 }
         let b = need.split(separator: ".").map { Int($0) ?? 0 }
-        for i in 0..<max(a.count, b.count) {
+        for i in 0 ..< max(a.count, b.count) {
             let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
             if x > y { return .newer(installed: have, required: need) }
             if x < y { return .older(installed: have, required: need) }

@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamLaunchQuestionsTests: XCTestCase {
     private func date(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
@@ -20,7 +20,7 @@ final class SteamLaunchQuestionsTests: XCTestCase {
     func testColdStartInterstitialDoesNotDismissTheCoverBeforeARealQuestion() {
         var questions = SteamLaunchQuestions()
         questions.read(line(2141910, "changed task to ShowInterstitials with \"\"")
-                       + line(2141910, "waiting for user response to ShowInterstitials \"\""), now: date(7))
+            + line(2141910, "waiting for user response to ShowInterstitials \"\""), now: date(7))
         XCTAssertFalse(questions.isAsking(appID: 2141910, now: date(9)))
 
         questions.read(waiting(), now: date(10))
@@ -59,7 +59,7 @@ final class SteamLaunchQuestionsTests: XCTestCase {
     func testOtherLinesAreIgnored() {
         var questions = SteamLaunchQuestions()
         questions.read("[2026-11-14 18:13:38] ExecuteSteamURL: \"steam://run/2141910\"\n"
-                       + "waiting for user response to KickingOtherSession\n", now: date(0))
+            + "waiting for user response to KickingOtherSession\n", now: date(0))
         XCTAssertFalse(questions.isAsking(appID: 2141910, now: date(5)))
     }
 

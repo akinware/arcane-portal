@@ -1,6 +1,6 @@
-import Foundation
 import CryptoKit
 import Darwin
+import Foundation
 import NXLibraryCore
 
 /// Replaceable filesystem boundary: production copies all metadata; failures leave originals intact.
@@ -98,7 +98,7 @@ extension SaveFiles {
                 digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
             }
             entries.append(SaveInventoryEntry(slot: slot, path: relative, isDirectory: kind == S_IFDIR,
-                byteCount: kind == S_IFREG ? Int64(st.st_size) : 0, sha256: digest, attributes: try attributes(url)))
+                                              byteCount: kind == S_IFREG ? Int64(st.st_size) : 0, sha256: digest, attributes: try attributes(url)))
             if kind == S_IFDIR {
                 for child in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                     try visit(child, relative: relative.isEmpty ? child.lastPathComponent : relative + "/" + child.lastPathComponent)

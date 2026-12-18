@@ -8,7 +8,7 @@ public enum HTMLPlainText {
         let rules: [(String, String)] = [
             ("<li[^>]*>", "\n• "),
             ("<br\\s*/?>|</p>|</div>|</li>|</h[1-6]>", "\n"),
-            ("<[^>]*>", ""),
+            ("<[^>]*>", "")
         ]
         for (pattern, replacement) in rules {
             text = text.replacingOccurrences(of: pattern, with: replacement, options: [.regularExpression, .caseInsensitive])

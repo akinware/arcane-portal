@@ -118,7 +118,7 @@ public struct CheatStore {
         let prefix = "# cheat_anchor.py: compiled from "
         guard let first = meta.split(separator: "\n", maxSplits: 1).first, first.hasPrefix(prefix),
               let cut = first.range(of: " for build ") else { return "" }
-        return String(first[first.index(first.startIndex, offsetBy: prefix.count)..<cut.lowerBound])
+        return String(first[first.index(first.startIndex, offsetBy: prefix.count) ..< cut.lowerBound])
     }
 
     /// newest_other_enabled: a compiled file without its own toggles takes the newest other build's compiled from the
@@ -192,7 +192,7 @@ public struct CheatStore {
             throw CheatStoreError.writeFailed(error.localizedDescription)
         }
         for stale in ["\(buildID).meta.tsv", "\(buildID).values"].map(folder.appendingPathComponent)
-        where fm.fileExists(atPath: stale.path) {
+            where fm.fileExists(atPath: stale.path) {
             do { try trash(stale) } catch { throw CheatStoreError.writeFailed(error.localizedDescription) }
         }
         try write(bytes, to: folder.appendingPathComponent("\(buildID).txt"))

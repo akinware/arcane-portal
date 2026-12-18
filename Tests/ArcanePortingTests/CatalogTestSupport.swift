@@ -1,7 +1,7 @@
-import Foundation
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+import Foundation
+@testable import NXLibraryCore
+import XCTest
 
 enum CatalogTestSupport {
     /// Reads every kind the app knows, as `CatalogStore(directory:)` does.
@@ -13,7 +13,7 @@ enum CatalogTestSupport {
                               bundleId: "org.nxnative.0100000000000001", titleId: "0100000000000001", versionString: "2.0")
         game.status = .builtSourcesMissing
         game.sources = [GameFileItem(url: URL(fileURLWithPath: "/tmp/catalog-fixture/base.nsp"), kind: .base,
-                                    titleId: "0100000000000001", sizeBytes: 456)]
+                                     titleId: "0100000000000001", sizeBytes: 456)]
         game.workspacePath = "/tmp/catalog-fixture/workspace"
         game.buildCachePath = "/tmp/catalog-fixture/workspace/cache"
         game.settings.language = "it"

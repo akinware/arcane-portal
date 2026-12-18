@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class ButtonPromptsTests: XCTestCase {
     func testAutomaticFollowsPad() {
@@ -63,14 +63,14 @@ final class ButtonPromptsTests: XCTestCase {
                      "rectangle.portrait.fill", "rectangle.roundedtop.fill", "button.horizontal.fill"] {
             XCTAssertTrue(ButtonPrompts.isGenericShape(name), name)
             XCTAssertEqual(ButtonPrompts.symbol(.view, style: .automatic, connected: .playstation,
-                                               reported: [.view: name]), "square.and.arrow.up.circle", name)
+                                                reported: [.view: name]), "square.and.arrow.up.circle", name)
             XCTAssertEqual(ButtonPrompts.symbol(.menu, style: .automatic, connected: .playstation,
-                                               reported: [.menu: name]), "line.3.horizontal.circle", name)
+                                                reported: [.menu: name]), "line.3.horizontal.circle", name)
         }
         XCTAssertEqual(ButtonPrompts.symbol(.view, style: .automatic, connected: .xbox,
-                                           reported: [.view: "capsule.portrait"]), "rectangle.on.rectangle.circle")
+                                            reported: [.view: "capsule.portrait"]), "rectangle.on.rectangle.circle")
         XCTAssertEqual(ButtonPrompts.symbol(.menu, style: .automatic, connected: .nintendo,
-                                           reported: [.menu: "button.horizontal.fill"]), "plus.circle")
+                                            reported: [.menu: "button.horizontal.fill"]), "plus.circle")
     }
 
     func testGeometricFaceButtonsAndMeaningfulReportedGlyphsArePreserved() {
@@ -79,7 +79,7 @@ final class ButtonPromptsTests: XCTestCase {
                      "l1.rectangle.roundedbottom", "triangle.circle.fill"] {
             XCTAssertFalse(ButtonPrompts.isGenericShape(name), name)
             XCTAssertEqual(ButtonPrompts.symbol(.a, style: .automatic, connected: .playstation,
-                                               reported: [.a: name]), name)
+                                                reported: [.a: name]), name)
         }
     }
 

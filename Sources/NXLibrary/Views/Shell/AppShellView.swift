@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
 import Combine
 import NXLibraryCore
+import SwiftUI
 
 struct AppShellView: View {
     @StateObject var viewModel: AppViewModel
@@ -122,10 +122,10 @@ struct AppShellView: View {
         let steam = focused?.integration == .steam ? focused : nil
         // A Steam game's details are its Spotlight page; it has no separate Details screen.
         return NativeMenuAvailability(general: general,
-            play: game?.isPlayableLocally == true || steam.map(SteamPlayCoordinator.shared.canPlay) == true,
-            details: isHomeRoute && focused != nil && (focused?.integration != .steam || router.route == .library),
-            options: game != nil || steam != nil,
-            catalogRecovery: general && !viewModel.isBuilding && !viewModel.catalogBuildRecoveries.isEmpty)
+                                      play: game?.isPlayableLocally == true || steam.map(SteamPlayCoordinator.shared.canPlay) == true,
+                                      details: isHomeRoute && focused != nil && (focused?.integration != .steam || router.route == .library),
+                                      options: game != nil || steam != nil,
+                                      catalogRecovery: general && !viewModel.isBuilding && !viewModel.catalogBuildRecoveries.isEmpty)
     }
 
     /// A game the session card or the launch screen names: a library build, a Steam game of the catalog, else a
@@ -173,111 +173,111 @@ struct AppShellView: View {
 
     var body: some View {
         nativeGameCommands
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryCheckAppUpdates)) { _ in
-            guard nativeMenuAvailability.general else { return }
-            router.closeMenu()
-            updater.checkNow()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenMenu)) { _ in
-            guard !isCloseGameOpen, !viewModel.isGameOptionsOpen, !router.isScreenshotViewerOpen else { return }
-            router.isMenuPresented = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenSettings)) { _ in
-            guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen else { return }
-            router.closeMenu()
-            router.openSettings(.startUp)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryRetryCatalogSave)) { _ in
-            guard nativeMenuAvailability.catalogRecovery else { return }
-            viewModel.retrySavingBuildResults()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenConsole)) { _ in
-            guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen else { return }
-            router.closeMenu()
-            router.openConsole()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryPortingNoticeOpened)) { note in
-            guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen,
-                  let id = (note.userInfo?["gameID"] as? String).flatMap(UUID.init(uuidString:)) else { return }
-            router.closeMenu()
-            if note.userInfo?["outcome"] as? String == "failed" {
-                viewModel.lastBuildGameID = id
-                viewModel.porting.reviewsFailureOnAddGame = true
-                if router.route == .addGame {
-                    viewModel.porting.addGameDidBecomeVisible(defaults: settings.settings.gameDefaults, returningFromBack: false)
-                } else {
-                    router.openAddGame()
-                }
-            } else {
-                router.showLibrary()
-                router.requestSpotlightSelect(id)
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryCheckAppUpdates)) { _ in
+                guard nativeMenuAvailability.general else { return }
+                router.closeMenu()
+                updater.checkNow()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenLibrary)) { _ in
-            guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen else { return }
-            router.closeMenu()
-            router.showLibrary()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenAddGame)) { _ in
-            guard !isCloseGameOpen, !router.isMenuPresented, !router.isScreenshotViewerOpen,
-                  !viewModel.isGameOptionsOpen else { return }
-            router.closeMenu()
-            openFreshAddGame()
-        }
-        .onExitCommand {
-            if router.isScreenshotViewerOpen {
-                // The viewer's key monitor closes it.
-            } else if showsSettingsNotice {
-                finishSettingsNotice(choice: 0)
-            } else if showsInstallFailure {
-                viewModel.gameWithInstallFailure = nil
-            } else if viewModel.gameToClose != nil {
-                viewModel.dismissCloseGame()
-            } else if viewModel.gameToRemove != nil {
-                viewModel.dismissRemoveGame()
-            } else if showsUpdateOffer {
-                updater.later()
-            } else if showsSteamDownloadOverlay {
-                NotificationCenter.default.post(name: .nxSteamDownloadGamepadAction, object: GamepadAction.cancel)
-            } else if viewModel.isGameOptionsOpen {
-                // Game options steps back (dialog, then Edit details) or closes.
-                NotificationCenter.default.post(name: .nxGameOptionsGamepadAction, object: GamepadAction.cancel)
-            } else if router.isMenuPresented {
-                menuInput(.cancel)
-            } else if router.isSearchPresented {
-                // FindGameView's key monitor closes it.
-            } else if isHomeRoute {
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenMenu)) { _ in
+                guard !isCloseGameOpen, !viewModel.isGameOptionsOpen, !router.isScreenshotViewerOpen else { return }
                 router.isMenuPresented = true
-            } else if case .settings = router.route {
-                // SettingsView handles its own Esc.
-            } else if case .addGame = router.route {
-                // AddGameView handles its own Esc.
-            } else if case .windowsGames = router.route {
-                // WindowsGamesConsoleView handles its own Esc.
-            } else if case .console = router.route {
-                // ConsoleView handles its own Esc.
-            } else {
-                router.back()
             }
-        }
-        .onChange(of: viewModel.alertMessage) {
-            presentLegacyNotice()
-        }
-        .onChange(of: viewModel.setupCompleted) { _, done in
-            // The Steam switch of `found` applies however the first launch ends (Open library, Porting, Skip).
-            if done, let choice = viewModel.firstRunSetup.steamChoice,
-               choice != sources.configuration.isEnabled {
-                sources.configure(enabled: choice, root: sources.discoveryRoot)
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenSettings)) { _ in
+                guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen else { return }
+                router.closeMenu()
+                router.openSettings(.startUp)
             }
-            // A first setup finished today: this player starts on Arcane and never needs the welcome.
-            if done, !showsWelcome, !settings.settings.welcomeArcaneShown {
-                settings.settings = ArcaneWelcome.markShown(settings.settings)
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryRetryCatalogSave)) { _ in
+                guard nativeMenuAvailability.catalogRecovery else { return }
+                viewModel.retrySavingBuildResults()
             }
-        }
-        .task(id: welcomeTrigger) { await presentWelcomeIfDue() }
-        .onChange(of: viewModel.settingsNotice?.id) { _, id in
-            if id == nil { presentLegacyNotice() }
-        }
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenConsole)) { _ in
+                guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen else { return }
+                router.closeMenu()
+                router.openConsole()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryPortingNoticeOpened)) { note in
+                guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen,
+                      let id = (note.userInfo?["gameID"] as? String).flatMap(UUID.init(uuidString:)) else { return }
+                router.closeMenu()
+                if note.userInfo?["outcome"] as? String == "failed" {
+                    viewModel.lastBuildGameID = id
+                    viewModel.porting.reviewsFailureOnAddGame = true
+                    if router.route == .addGame {
+                        viewModel.porting.addGameDidBecomeVisible(defaults: settings.settings.gameDefaults, returningFromBack: false)
+                    } else {
+                        router.openAddGame()
+                    }
+                } else {
+                    router.showLibrary()
+                    router.requestSpotlightSelect(id)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenLibrary)) { _ in
+                guard !isCloseGameOpen, !router.isScreenshotViewerOpen, !viewModel.isGameOptionsOpen else { return }
+                router.closeMenu()
+                router.showLibrary()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenAddGame)) { _ in
+                guard !isCloseGameOpen, !router.isMenuPresented, !router.isScreenshotViewerOpen,
+                      !viewModel.isGameOptionsOpen else { return }
+                router.closeMenu()
+                openFreshAddGame()
+            }
+            .onExitCommand {
+                if router.isScreenshotViewerOpen {
+                    // The viewer's key monitor closes it.
+                } else if showsSettingsNotice {
+                    finishSettingsNotice(choice: 0)
+                } else if showsInstallFailure {
+                    viewModel.gameWithInstallFailure = nil
+                } else if viewModel.gameToClose != nil {
+                    viewModel.dismissCloseGame()
+                } else if viewModel.gameToRemove != nil {
+                    viewModel.dismissRemoveGame()
+                } else if showsUpdateOffer {
+                    updater.later()
+                } else if showsSteamDownloadOverlay {
+                    NotificationCenter.default.post(name: .nxSteamDownloadGamepadAction, object: GamepadAction.cancel)
+                } else if viewModel.isGameOptionsOpen {
+                    // Game options steps back (dialog, then Edit details) or closes.
+                    NotificationCenter.default.post(name: .nxGameOptionsGamepadAction, object: GamepadAction.cancel)
+                } else if router.isMenuPresented {
+                    menuInput(.cancel)
+                } else if router.isSearchPresented {
+                    // FindGameView's key monitor closes it.
+                } else if isHomeRoute {
+                    router.isMenuPresented = true
+                } else if case .settings = router.route {
+                    // SettingsView handles its own Esc.
+                } else if case .addGame = router.route {
+                    // AddGameView handles its own Esc.
+                } else if case .windowsGames = router.route {
+                    // WindowsGamesConsoleView handles its own Esc.
+                } else if case .console = router.route {
+                    // ConsoleView handles its own Esc.
+                } else {
+                    router.back()
+                }
+            }
+            .onChange(of: viewModel.alertMessage) {
+                presentLegacyNotice()
+            }
+            .onChange(of: viewModel.setupCompleted) { _, done in
+                // The Steam switch of `found` applies however the first launch ends (Open library, Porting, Skip).
+                if done, let choice = viewModel.firstRunSetup.steamChoice,
+                   choice != sources.configuration.isEnabled {
+                    sources.configure(enabled: choice, root: sources.discoveryRoot)
+                }
+                // A first setup finished today: this player starts on Arcane and never needs the welcome.
+                if done, !showsWelcome, !settings.settings.welcomeArcaneShown {
+                    settings.settings = ArcaneWelcome.markShown(settings.settings)
+                }
+            }
+            .task(id: welcomeTrigger) { await presentWelcomeIfDue() }
+            .onChange(of: viewModel.settingsNotice?.id) { _, id in
+                if id == nil { presentLegacyNotice() }
+            }
     }
 
     /// The current screen; under Add game or the console, the screen they were opened from.
@@ -336,7 +336,6 @@ struct AppShellView: View {
             Color.clear
         }
     }
-
 }
 
 /// Selene's panel and back cues for the shell's overlays and routes.

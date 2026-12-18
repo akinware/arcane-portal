@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Spotlight, the home screen (spec §5.2, Selene Main.xaml HOME): one row of
 /// square tiles under the filter tabs, the selected game's logo, pills and
@@ -255,120 +255,119 @@ struct SpotlightView: View {
                     .allowsHitTesting(false)
             },
             stage: { stage(model, state: state) })
-        .overlay(viewerOverlay)
-        .animation(.easeOut(duration: 0.2), value: viewer != nil)
-        .overlay(achievementsOverlay(model))
-        .animation(SeleneTheme.screen, value: achievementsScreen != nil)
-        .overlay(model.selectedGame.map { ModsBandOverlay(host: modsHost, find: modsHost.find, game: $0) })
-        .overlay(storeOverlay(model))
+            .overlay(viewerOverlay)
+            .animation(.easeOut(duration: 0.2), value: viewer != nil)
+            .overlay(achievementsOverlay(model))
+            .animation(SeleneTheme.screen, value: achievementsScreen != nil)
+            .overlay(model.selectedGame.map { ModsBandOverlay(host: modsHost, find: modsHost.find, game: $0) })
+            .overlay(storeOverlay(model))
     }
 
     /// Appearing, the entrance, the pills and the Achievements screen, and leaving.
     private func lifecycle(on content: some View) -> some View {
         content
-        .onAppear(perform: appear)
-        .onAppear(perform: entranceAppear)
-        .onChange(of: isCovered) { _, covered in if !covered { uncoverEntrance() } }
-        .onChange(of: reduceMotion) { _, reduced in if reduced { landEntrance() } }
-        // A resize mid-flight lands it; before the flight the starts follow the window (the launch can still size it).
-        .onChange(of: canvas) { if entrance == .playing { landEntrance() } }
-        .onAppear { storeHost.loadCover(titleIDs: Set(storeGames.compactMap { viewModel.modStore(for: $0)?.titleID })) }
-        .onAppear { mutate { $0.setPillLimit(selectedPillCount) } }
-        .onChange(of: selectedPillCount) { _, count in mutate { $0.setPillLimit(count) } }
-        // A re-read can remove the tile (the files went away): the focus leaves it for the screenshots.
-        .onChange(of: selectedAchievements == nil) { _, gone in
-            guard gone else { return }
-            achievementsScreen = nil
-            guard viewModel.spotlight.focus == .achievements else { return }
-            mutate { $0.focus = screenshotCount > 0 ? .strip : .pills }
-        }
-        // A re-read while the screen is open: the selection stays inside the list.
-        .onChange(of: selectedAchievements) { _, summary in
-            guard let summary, let screen = achievementsScreen else { return }
-            screen.setIDs(summary.rows(screen.state.filter, order: screen.state.order).map(\.id))
-        }
-        // Another game, or the row: the screen belongs to the game it opened on.
-        .onChange(of: viewModel.spotlight.selectedKey) { achievementsScreen = nil }
-        .onDisappear {
-            landEntrance()
-            removeKeyMonitor()
-            router.isScreenshotViewerOpen = false
-            achievementsScreen = nil
-            modsHost.stop()
-            storeHost.close()
-            pillTask?.cancel()
-            mutate { $0.cancelLift() }
-        }
+            .onAppear(perform: appear)
+            .onAppear(perform: entranceAppear)
+            .onChange(of: isCovered) { _, covered in if !covered { uncoverEntrance() } }
+            .onChange(of: reduceMotion) { _, reduced in if reduced { landEntrance() } }
+            // A resize mid-flight lands it; before the flight the starts follow the window (the launch can still size it).
+            .onChange(of: canvas) { if entrance == .playing { landEntrance() } }
+            .onAppear { storeHost.loadCover(titleIDs: Set(storeGames.compactMap { viewModel.modStore(for: $0)?.titleID })) }
+            .onAppear { mutate { $0.setPillLimit(selectedPillCount) } }
+            .onChange(of: selectedPillCount) { _, count in mutate { $0.setPillLimit(count) } }
+            // A re-read can remove the tile (the files went away): the focus leaves it for the screenshots.
+            .onChange(of: selectedAchievements == nil) { _, gone in
+                guard gone else { return }
+                achievementsScreen = nil
+                guard viewModel.spotlight.focus == .achievements else { return }
+                mutate { $0.focus = screenshotCount > 0 ? .strip : .pills }
+            }
+            // A re-read while the screen is open: the selection stays inside the list.
+            .onChange(of: selectedAchievements) { _, summary in
+                guard let summary, let screen = achievementsScreen else { return }
+                screen.setIDs(summary.rows(screen.state.filter, order: screen.state.order).map(\.id))
+            }
+            // Another game, or the row: the screen belongs to the game it opened on.
+            .onChange(of: viewModel.spotlight.selectedKey) { achievementsScreen = nil }
+            .onDisappear {
+                landEntrance()
+                removeKeyMonitor()
+                router.isScreenshotViewerOpen = false
+                achievementsScreen = nil
+                modsHost.stop()
+                storeHost.close()
+                pillTask?.cancel()
+                mutate { $0.cancelLift() }
+            }
     }
 
     /// The library, the filter, the selection and the page.
     private func libraryChanges(on content: some View) -> some View {
         content
-        .onChange(of: viewModel.catalogGames) { gamesChanged() }
-        .onChange(of: viewModel.catalogSourceConfigurations) { gamesChanged() }
-        .onChange(of: filter) { _, newFilter in
-            reconcile()
-            filterChanged(to: newFilter)
-        }
-        .onChange(of: settings.settings.visibleSpotlightCards) { reconcile() }
-        .onChange(of: settings.settings.spotlightOrder) { reconcile() }
-        .onChange(of: viewModel.spotlight.selectedKey) {
-            aboutExpanded = false
-            selectionChanged()
-        }
-        .onChange(of: viewModel.spotlight.focus) { _, focus in
-            syncPage()
-            startModsOnline(focus)
-        }
-        // Game options (its Mods panel) closing, or Arcane coming back from Finder, re-reads the mods.
-        .onChange(of: !viewModel.isGameOptionsOpen) { _, closed in if closed { reloadMods() } }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reloadMods() }
-        .onChange(of: blocks) { syncPage() }
-        // Inside the store the page glides section to section on a shorter curve.
-        .onChange(of: storeHost.focus) { syncPage(glide: Self.storeGlide) }
-        .onChange(of: storeHost.sections.map(\.kind)) { syncPage(glide: Self.storeGlide) }
-        // The viewer and the Achievements screen both keep the shell's own buttons away.
-        .onChange(of: viewer != nil || achievementsScreen != nil) { router.isScreenshotViewerOpen = $1 }
-        .onChange(of: router.pendingSpotlightMove) { consumePendingMove() }
+            .onChange(of: viewModel.catalogGames) { gamesChanged() }
+            .onChange(of: viewModel.catalogSourceConfigurations) { gamesChanged() }
+            .onChange(of: filter) { _, newFilter in
+                reconcile()
+                filterChanged(to: newFilter)
+            }
+            .onChange(of: settings.settings.visibleSpotlightCards) { reconcile() }
+            .onChange(of: settings.settings.spotlightOrder) { reconcile() }
+            .onChange(of: viewModel.spotlight.selectedKey) {
+                aboutExpanded = false
+                selectionChanged()
+            }
+            .onChange(of: viewModel.spotlight.focus) { _, focus in
+                syncPage()
+                startModsOnline(focus)
+            }
+            // Game options (its Mods panel) closing, or Arcane coming back from Finder, re-reads the mods.
+            .onChange(of: !viewModel.isGameOptionsOpen) { _, closed in if closed { reloadMods() } }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reloadMods() }
+            .onChange(of: blocks) { syncPage() }
+            // Inside the store the page glides section to section on a shorter curve.
+            .onChange(of: storeHost.focus) { syncPage(glide: Self.storeGlide) }
+            .onChange(of: storeHost.sections.map(\.kind)) { syncPage(glide: Self.storeGlide) }
+            // The viewer and the Achievements screen both keep the shell's own buttons away.
+            .onChange(of: viewer != nil || achievementsScreen != nil) { router.isScreenshotViewerOpen = $1 }
+            .onChange(of: router.pendingSpotlightMove) { consumePendingMove() }
     }
 
     /// Find a game and the controller.
     private func events(on content: some View) -> some View {
         content
-        .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
-            guard let id = note.object as? UUID else { return }
-            // Find a game lands on Spotlight; a tab without the game gives way to All games.
-            let key = SpotlightItem.game(id).key
-            if !items.contains(where: { $0.key == key }) { setFilter(.all) }
-            mutate {
-                $0.selectedKey = key
-                $0.focus = .row
+            .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
+                guard let id = note.object as? UUID else { return }
+                // Find a game lands on Spotlight; a tab without the game gives way to All games.
+                let key = SpotlightItem.game(id).key
+                if !items.contains(where: { $0.key == key }) { setFilter(.all) }
+                mutate {
+                    $0.selectedKey = key
+                    $0.focus = .row
+                }
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxSpotlightGamepadAction)) { note in
-            // The welcome's fade: the controller reaches Spotlight only once it has gone.
-            guard viewModel.alertMessage == nil, viewModel.settingsNotice == nil, !isOverlaid else { return }
-            if let action = note.object as? GamepadAction { handle(action) }
-        }
+            .onReceive(NotificationCenter.default.publisher(for: .nxSpotlightGamepadAction)) { note in
+                // The welcome's fade: the controller reaches Spotlight only once it has gone.
+                guard viewModel.alertMessage == nil, viewModel.settingsNotice == nil, !isOverlaid else { return }
+                if let action = note.object as? GamepadAction { handle(action) }
+            }
     }
 
     /// Play history and the art of the selected game.
     private func tasks(_ model: Snapshot, on content: some View) -> some View {
         content
-        .onChange(of: playSessions.sessions.count) { reconcile() }
-        .onChange(of: hub.unifiedGames.count) { gamesChanged() }
-        // Hiding or showing a Windows game changes the row without changing the list.
-        .onChange(of: hub.hubHidden) { gamesChanged() }
-        .task(id: art.heroTaskKey(model.selectedGame, metadata: model.selectedGame.flatMap { store.storeMetadata[$0.id] })) { await loadHero(model.selectedGame) }
-        .task(id: art.steamHeroTaskKey(model.selectedCatalogGame)) {
-            await art.loadSteamHero(game: model.selectedCatalogGame, current: { selectedCatalogGame?.id }, artwork: artwork, settle: 420_000_000)
-            if model.selectedCatalogGame?.integration == .steam, !Task.isCancelled { modsBackdrop = false }
-        }
-        .task(id: art.hubHeroTaskKey(model.selectedHubGame)) {
-            await art.loadHubHero(game: model.selectedHubGame, current: { selectedHubGame?.id })
-            if model.selectedHubGame != nil, !Task.isCancelled { modsBackdrop = false }
-        }
-        .task(id: art.logoTaskKey(model.selectedGame, metadata: model.selectedGame.flatMap { store.storeMetadata[$0.id] })) { await loadLogo(model.selectedGame) }
+            .onChange(of: playSessions.sessions.count) { reconcile() }
+            .onChange(of: hub.unifiedGames.count) { gamesChanged() }
+            // Hiding or showing a Windows game changes the row without changing the list.
+            .onChange(of: hub.hubHidden) { gamesChanged() }
+            .task(id: art.heroTaskKey(model.selectedGame, metadata: model.selectedGame.flatMap { store.storeMetadata[$0.id] })) { await loadHero(model.selectedGame) }
+            .task(id: art.steamHeroTaskKey(model.selectedCatalogGame)) {
+                await art.loadSteamHero(game: model.selectedCatalogGame, current: { selectedCatalogGame?.id }, artwork: artwork, settle: 420_000_000)
+                if model.selectedCatalogGame?.integration == .steam, !Task.isCancelled { modsBackdrop = false }
+            }
+            .task(id: art.hubHeroTaskKey(model.selectedHubGame)) {
+                await art.loadHubHero(game: model.selectedHubGame, current: { selectedHubGame?.id })
+                if model.selectedHubGame != nil, !Task.isCancelled { modsBackdrop = false }
+            }
+            .task(id: art.logoTaskKey(model.selectedGame, metadata: model.selectedGame.flatMap { store.storeMetadata[$0.id] })) { await loadLogo(model.selectedGame) }
     }
-
 }

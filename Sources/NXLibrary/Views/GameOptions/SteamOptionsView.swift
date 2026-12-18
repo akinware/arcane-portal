@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// A Steam game's Options, in Game options' look and input: the same dimmed screen,
 /// centred column, glass rows and hints. Rows and copy come from `SteamOptionsPresentation`;

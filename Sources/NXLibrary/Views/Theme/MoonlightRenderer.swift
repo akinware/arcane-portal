@@ -1,9 +1,9 @@
-import SwiftUI
-import Metal
-import QuartzCore
 import CoreVideo
+import Metal
 import NXLibraryCore
 import os
+import QuartzCore
+import SwiftUI
 
 /// The shaders' uniforms, seven float4s (see `MoonlightShaders`).
 struct MoonlightUniforms {
@@ -156,7 +156,7 @@ final class MoonlightEngine: @unchecked Sendable {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         pass.colorAttachments[0].storeAction = .store
         encode(pass, buffer, Self.uniforms(width: width, height: height, time: time,
-                                          breath: breath, colors: colors))
+                                           breath: breath, colors: colors))
         if texture.storageMode == .managed, let blit = buffer.makeBlitCommandEncoder() {
             blit.synchronize(resource: texture)
             blit.endEncoding()
@@ -170,7 +170,7 @@ final class MoonlightEngine: @unchecked Sendable {
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue
-                                                | CGImageAlphaInfo.premultipliedFirst.rawValue),
+                           | CGImageAlphaInfo.premultipliedFirst.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

@@ -1,7 +1,7 @@
-import SwiftUI
+import ArcanePorting
 import Combine
 import NXLibraryCore
-import ArcanePorting
+import SwiftUI
 
 /// One game page's Mods band (Spotlight's page and Details share it, so they behave the same): the installed mods,
 /// the GameBanana part, and the mod detail and Find the game panels over the page. The installed mods are read when
@@ -230,7 +230,7 @@ final class DetailScroll: ObservableObject {
     func step(down: Bool, focus: Int, count: Int) -> TextScroll.Step {
         guard rows.count == count else {
             let next = focus + (down ? 1 : -1)
-            return (0..<count).contains(next) ? .focus(next) : .none
+            return (0 ..< count).contains(next) ? .focus(next) : .none
         }
         var next = state
         let step = next.step(down: down, focus: focus, rows: rows)

@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Selene's pill: glass at rest, solid focus colour with glow when focused.
 struct SelenePillButton: View {
@@ -66,7 +66,7 @@ struct WaveDots: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             HStack(alignment: .bottom, spacing: canvas.u(4)) {
-                ForEach(0..<3, id: \.self) { index in
+                ForEach(0 ..< 3, id: \.self) { index in
                     let wave = reduceMotion ? 0 : max(0, sin((time / 1.1) * 2 * .pi - Double(index) * 0.9))
                     Circle()
                         .frame(width: canvas.u(5), height: canvas.u(5))

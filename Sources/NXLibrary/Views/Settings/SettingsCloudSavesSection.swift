@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Porting → Cloud saves: one save-sync choice for every ported game, applied at its next launch.
 struct SettingsCloudSavesSection: View {
@@ -30,7 +30,6 @@ struct SettingsCloudSavesSection: View {
             SeleneButtonRow("Cloud saves folder",
                             subtitle: pickedFolderSubtitle,
                             buttonTitle: "Choose…") { viewModel.chooseCloudSavesFolder() }
-
         }
         .onAppear(perform: publishActions)
     }

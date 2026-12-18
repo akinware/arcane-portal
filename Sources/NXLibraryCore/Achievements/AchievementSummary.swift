@@ -67,7 +67,7 @@ public struct AchievementSummary: Equatable, Sendable {
     /// achievements); the others count the achievements whose rarity is known.
     public var tierCounts: [AchievementTier: TierCount] {
         var counts: [AchievementTier: TierCount] = [
-            .arcane: TierCount(unlocked: isComplete ? 1 : 0, total: total > 0 ? 1 : 0),
+            .arcane: TierCount(unlocked: isComplete ? 1 : 0, total: total > 0 ? 1 : 0)
         ]
         for tier in [AchievementTier.gold, .silver, .bronze] {
             counts[tier] = TierCount(unlocked: unlockedRows.filter { $0.tier == tier }.count,

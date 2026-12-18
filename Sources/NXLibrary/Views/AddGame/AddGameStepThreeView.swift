@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 struct AddGameStepThreeView: View {
     @ObservedObject var viewModel: AppViewModel
@@ -28,15 +28,15 @@ struct AddGameStepThreeView: View {
 
     var body: some View {
         content
-        .onAppear(perform: publishActions)
-        .onChange(of: viewModel.isBuilding) { publishActions() }
-        .onChange(of: porting.isCancellingBuild) { publishActions() }
-        .onChange(of: porting.buildSuccessPath) { publishActions() }
-        .onChange(of: porting.buildError) { publishActions() }
-        .onChange(of: porting.portingFailureReason) { publishActions() }
-        .onChange(of: didCopyDiagnostics) { publishActions() }
-        .onChange(of: porting.buildState) { publishActions() }
-        .onChange(of: porting.buildHeldGameID) { publishActions() }
+            .onAppear(perform: publishActions)
+            .onChange(of: viewModel.isBuilding) { publishActions() }
+            .onChange(of: porting.isCancellingBuild) { publishActions() }
+            .onChange(of: porting.buildSuccessPath) { publishActions() }
+            .onChange(of: porting.buildError) { publishActions() }
+            .onChange(of: porting.portingFailureReason) { publishActions() }
+            .onChange(of: didCopyDiagnostics) { publishActions() }
+            .onChange(of: porting.buildState) { publishActions() }
+            .onChange(of: porting.buildHeldGameID) { publishActions() }
     }
 
     @ViewBuilder
@@ -196,7 +196,7 @@ struct AddGameStepThreeView: View {
             }
 
             Text(heldGameName.map(PendingInstall.message(gameName:))
-                 ?? L10n.text("The app was installed atomically. Your library now points at the new build."))
+                ?? L10n.text("The app was installed atomically. Your library now points at the new build."))
                 .seleneFont(14)
                 .foregroundColor(SeleneTheme.ink90)
 
@@ -229,7 +229,7 @@ struct AddGameStepThreeView: View {
                         .foregroundColor(SeleneTheme.ink90)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(viewModel.canRetryReadyInstall ? L10n.text("Your build has been kept. Retry installs it without porting again.")
-                         : reason?.next ?? L10n.text("The previous app was left untouched. The log has the failing command and output."))
+                        : reason?.next ?? L10n.text("The previous app was left untouched. The log has the failing command and output."))
                         .seleneFont(17)
                         .foregroundColor(SeleneTheme.ink60)
                         .fixedSize(horizontal: false, vertical: true)
@@ -355,8 +355,8 @@ struct AddGameStepThreeView: View {
             if needsSave {
                 actions.insert(StepAction(id: "saveLibrary", title: L10n.text("Retry saving library"),
                                           systemImage: "arrow.clockwise", kind: .primary, isEnabled: !viewModel.isBuilding) {
-                    viewModel.retrySavingBuildResults()
-                }, at: 0)
+                        viewModel.retrySavingBuildResults()
+                    }, at: 0)
             }
             return actions
         }
@@ -373,15 +373,15 @@ struct AddGameStepThreeView: View {
                            systemImage: "doc.text.magnifyingglass",
                            kind: .secondary, isEnabled: true) {
                     porting.openBuildLog()
-                },
+                }
             ]
             if porting.buildError != nil {
                 specs.append(StepAction(id: "diagnostics", title: didCopyDiagnostics ? L10n.text("Copied") : L10n.text("Copy diagnostics"),
                                         systemImage: nil, kind: .secondary, isEnabled: true) {
-                    viewModel.copyDiagnostics()
-                    didCopyDiagnostics = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { didCopyDiagnostics = false }
-                })
+                        viewModel.copyDiagnostics()
+                        didCopyDiagnostics = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { didCopyDiagnostics = false }
+                    })
             }
             specs += [
                 StepAction(id: "retry", title: viewModel.canRetryReadyInstall ? L10n.text("Retry installation") : L10n.text("Try again"),

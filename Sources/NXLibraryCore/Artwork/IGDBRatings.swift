@@ -54,7 +54,7 @@ public enum IGDBRatings {
             guard id > 0, let url, let safe = safeGameURL(url) else { return nil }
             func make(_ score: Double?, _ count: Int?, audience: CriticRating.Audience) -> CriticRating? {
                 let minimum = audience == .critics ? IGDBRatings.minimumCriticReviews : 1
-                guard let score, score.isFinite, (0...100).contains(score), let count, count >= minimum else { return nil }
+                guard let score, score.isFinite, (0 ... 100).contains(score), let count, count >= minimum else { return nil }
                 return CriticRating(score: score, source: .igdb, igdbID: id, igdbURL: safe, reviewCount: count, audience: audience)
             }
             return make(aggregated_rating, aggregated_rating_count, audience: .critics)

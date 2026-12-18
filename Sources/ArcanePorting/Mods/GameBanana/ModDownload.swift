@@ -72,7 +72,7 @@ public final class ModDownload: NSObject, URLSessionDownloadDelegate, @unchecked
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         let trustedEnd = downloadTask.response?.url.map(GameBananaAPI.trusted) == true
-        guard (200..<300).contains(status), trustedEnd else { return finish(.failure(.download)) }
+        guard (200 ..< 300).contains(status), trustedEnd else { return finish(.failure(.download)) }
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)

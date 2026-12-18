@@ -96,7 +96,7 @@ public struct GameDetailPresentation: Equatable {
 
     /// "#2 of 5" among the visible games with play time, whatever their source.
     package static func rank(id: UUID, name: String, total: TimeInterval, others: [(id: UUID, name: String)],
-                     playtimes: [UUID: TimeInterval]) -> String? {
+                             playtimes: [UUID: TimeInterval]) -> String? {
         guard total > 0 else { return nil }
         var entries: [(id: UUID, name: String, time: TimeInterval)] = [(id, name, total)]
         for other in others where other.id != id {

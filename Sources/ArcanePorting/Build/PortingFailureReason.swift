@@ -202,7 +202,7 @@ public enum PortingFailureClassifier {
         ("disk.low", .diskFull, "less than [0-9]+ GB free on the volume of", "GB free on the volume of"),
         ("disk.app", .diskFull, #"the app needs [0-9.]+ GB on the volume of"#, "the app needs "),
         ("disk.full", .diskFull, "No space left on device", nil),
-        ("icloud.detritus", .cloudFolder, "resource fork, Finder information, or similar detritus not allowed", nil),
+        ("icloud.detritus", .cloudFolder, "resource fork, Finder information, or similar detritus not allowed", nil)
     ]
 
     /// Inputs first (a drive that is gone makes every later message a consequence), then the table,
@@ -247,7 +247,7 @@ public enum PortingFailureClassifier {
             if log.contains("the split shader tables differ from game profile") { return PortingFailureReason.profileMismatchDetail }
             guard let r = log.range(of: #"the game has no [A-Za-z-]+ \([^)]+\)"#, options: .regularExpression),
                   let open = log[r].firstIndex(of: "(") else { return nil }
-            let name = log[log.index(after: open)..<log.index(before: r.upperBound)]
+            let name = log[log.index(after: open) ..< log.index(before: r.upperBound)]
             return PortingFailureReason.missingLanguagePrefix + name
         case .keysTooOld:
             let prefix = "which came with firmware "
@@ -257,7 +257,7 @@ public enum PortingFailureClassifier {
                   let messageRange = Range(last.range, in: log) else { return nil }
             let message = String(log[messageRange])
             guard let range = message.range(of: #"which came with firmware [0-9]+(?:\.[0-9]+){1,2}"#,
-                                        options: .regularExpression) else { return nil }
+                                            options: .regularExpression) else { return nil }
             return String(message[range].dropFirst(prefix.count))
         case .diskFull:
             if let r = log.range(of: "less than [0-9]+ GB free", options: .regularExpression) {
@@ -273,7 +273,7 @@ public enum PortingFailureClassifier {
         case .noTitleID:
             guard let r = log.range(of: #"no (NSP with a readable title ID|game package with a readable content meta) in [^"\n]+"#,
                                     options: .regularExpression),
-                  let folder = log[r].range(of: " in ") else { return nil }
+                let folder = log[r].range(of: " in ") else { return nil }
             return String(log[r][folder.upperBound...]).trimmingCharacters(in: .whitespaces)
         default:
             return nil

@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 /// A catalog written with a source this version does not know (a newer Arcane, or one without the Porting module)
 /// opens, shows the games it knows and writes the others back untouched.
@@ -10,7 +10,7 @@ final class CatalogPreservationTests: XCTestCase {
         "personalization": ["namespace": "crossover", "key": "crossover-7"],
         "data": ["id": "77777777-7777-7777-7777-777777777777", "name": "Bottle Game",
                  "sizeBytes": NSNumber(value: Int64.max), "rating": NSDecimalNumber(string: "3.25"),
-                 "tags": ["a", ["b": NSNull()]], "installed": true],
+                 "tags": ["a", ["b": NSNull()]], "installed": true]
     ]
     private let unknownSource: [String: Any] = ["integration": "crossover", "isEnabled": true, "bottles": ["Steam"]]
 

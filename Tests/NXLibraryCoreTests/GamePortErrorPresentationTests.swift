@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class GamePortErrorPresentationTests: XCTestCase {
     private struct RawError: LocalizedError {

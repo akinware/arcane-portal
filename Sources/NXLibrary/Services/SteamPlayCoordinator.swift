@@ -564,7 +564,7 @@ final class SteamPlayCoordinator: ObservableObject {
         // Any wait Play started here is late past its patience, whether or not Steam is kept in the background or
         // the launch screen is still up: the head then says to check Steam.
         for (id, wait) in patience
-        where SteamBackgroundLaunch.mayNeedPlayer(phase: phase(ofID: id), now: now, patience: wait) {
+            where SteamBackgroundLaunch.mayNeedPlayer(phase: phase(ofID: id), now: now, patience: wait) {
             late.insert(id)
         }
         if !late.isSubset(of: waiting) { late.formIntersection(waiting) }

@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class NewestEngineTests: XCTestCase {
     private let pin = "4a0551e4b9abc75ea736006e4dbd30fcac0d03a4"
@@ -293,7 +293,7 @@ final class NewestEngineTests: XCTestCase {
     func testTheSentenceIsTheOneAgreed() {
         XCTAssertEqual(NewestEngineCopy.note,
                        "Newest nxnative, not yet tested by Arcane Portal. It usually works, but something may not. "
-                       + "Its new features reach Arcane Portal in a future version.")
+                           + "Its new features reach Arcane Portal in a future version.")
         XCTAssertEqual(NewestEngineCopy.ahead(1), "1 commit ahead")
         XCTAssertEqual(NewestEngineCopy.offer(commit: main, aheadBy: 138),
                        "Build with nxnative main (9c1d2e7, 138 commits ahead) before Arcane Portal has tested it.")

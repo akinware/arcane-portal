@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 /// Writes Steam's binary KeyValues for tests: a `[(key, value)]` array is a subtree, a String is type 1, an Int32
 /// type 2, a Float type 3, a UInt64 type 7.
@@ -38,14 +38,14 @@ enum BinaryKV {
 final class SteamBinaryKeyValuesTests: XCTestCase {
     func testReadsEveryType() throws {
         let data = BinaryKV.data([("root", [
-            ("text", "a"), ("int", Int32(-7)), ("float", Float(1.5)), ("big", UInt64(1) << 40),
+            ("text", "a"), ("int", Int32(-7)), ("float", Float(1.5)), ("big", UInt64(1) << 40)
         ] as [(String, Any)])])
         let entries = try SteamBinaryKeyValues.parse(data)
         XCTAssertEqual(entries, [KeyValuesEntry(key: "root", value: .object([
             KeyValuesEntry(key: "text", value: .string("a")),
             KeyValuesEntry(key: "int", value: .string("-7")),
             KeyValuesEntry(key: "float", value: .string("1.5")),
-            KeyValuesEntry(key: "big", value: .string("1099511627776")),
+            KeyValuesEntry(key: "big", value: .string("1099511627776"))
         ]))])
     }
 
@@ -68,7 +68,7 @@ final class SteamBinaryKeyValuesTests: XCTestCase {
 
     func testDepthLimit() {
         var nested: [(String, Any)] = [("leaf", "x")]
-        for _ in 0..<33 { nested = [("n", nested)] }
+        for _ in 0 ..< 33 { nested = [("n", nested)] }
         XCTAssertThrowsError(try SteamBinaryKeyValues.parse(BinaryKV.data(nested), maximumDepth: 32)) {
             XCTAssertEqual($0 as? KeyValuesError, .limitExceeded)
         }

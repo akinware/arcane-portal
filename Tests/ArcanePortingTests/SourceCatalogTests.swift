@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class SourceCatalogTests: XCTestCase {
     private var dir: URL!
@@ -52,7 +52,7 @@ final class SourceCatalogTests: XCTestCase {
     func testTicketFallback() throws {
         var tik = Data(repeating: 0, count: 0x2A8)
         let tid = UInt64(0x0100000000010000).bigEndian
-        withUnsafeBytes(of: tid) { tik.replaceSubrange(0x2A0..<0x2A8, with: $0) }
+        withUnsafeBytes(of: tid) { tik.replaceSubrange(0x2A0 ..< 0x2A8, with: $0) }
         let nsp = dir.appendingPathComponent("ticket-only.nsp")
         try PFS0Fixture.write(to: nsp, files: [("ticket.tik", tik)])
         let games = try SourceCatalog().scan(files: [nsp])
@@ -65,7 +65,7 @@ final class SourceCatalogTests: XCTestCase {
         <Version>\(version)</Version><OriginalId>0x0100000000010000</OriginalId></ContentMeta>
         """
         try PFS0Fixture.write(to: url, files: [
-            ("meta.cnmt.xml", Data(xml.utf8)),
+            ("meta.cnmt.xml", Data(xml.utf8))
         ])
     }
 
@@ -78,7 +78,7 @@ final class SourceCatalogTests: XCTestCase {
         """
         try PFS0Fixture.write(to: url, files: [
             ("meta.cnmt.nca", Data(repeating: 0xAB, count: 64)),
-            ("meta.cnmt.xml", Data(xml.utf8)),
+            ("meta.cnmt.xml", Data(xml.utf8))
         ])
         let source = try SourceCatalog().inspect(url)
         XCTAssertEqual(source.kind, .base)
@@ -90,7 +90,6 @@ final class SourceCatalogTests: XCTestCase {
         let url = URL(fileURLWithPath: "/tmp/Neon Inferno (axekin.com) [01008DD0249BC000][v0].nsp")
         XCTAssertEqual(SourceCatalog.cleanName(url), "Neon Inferno")
     }
-
 }
 
 enum PFS0Fixture {

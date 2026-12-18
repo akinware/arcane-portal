@@ -1,16 +1,16 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class KeyCheckTests: XCTestCase {
     /// A random header key, generated per run: no real key material in the repository.
-    private let headerKey: [UInt8] = (0..<32).map { _ in UInt8.random(in: 0...255) }
+    private let headerKey: [UInt8] = (0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }
 
     /// A plain NCA header: magic at 0x200, generation bytes at 0x206/0x220, key area index at 0x207,
     /// rights ID at 0x230.
     private func plainHeader(generation: UInt8, area: UInt8 = 0, rightsID: Bool = false) -> [UInt8] {
         var h = [UInt8](repeating: 0, count: KeyCheck.headerBytes)
-        h.replaceSubrange(0x200..<0x204, with: Array("NCA3".utf8))
+        h.replaceSubrange(0x200 ..< 0x204, with: Array("NCA3".utf8))
         h[0x206] = generation > 2 ? 2 : generation
         h[0x207] = area
         h[0x220] = generation
@@ -34,7 +34,7 @@ final class KeyCheckTests: XCTestCase {
     }
 
     func testXTSRoundTrip() {
-        let data = (0..<0x400).map { _ in UInt8.random(in: 0...255) }
+        let data = (0 ..< 0x400).map { _ in UInt8.random(in: 0 ... 255) }
         let sealed = KeyCheck.xts(data, key: headerKey, encrypt: true)
         XCTAssertNotNil(sealed)
         XCTAssertNotEqual(sealed, data)
@@ -70,30 +70,30 @@ final class KeyCheckTests: XCTestCase {
     func testTooOldNamesNewestMissing() {
         let files = [
             nsp("base.nsp", part: .base, [encrypted(plainHeader(generation: 0x05))]),
-            nsp("update.nsp", part: .update, [encrypted(plainHeader(generation: 0x0C))]),
+            nsp("update.nsp", part: .update, [encrypted(plainHeader(generation: 0x0C))])
         ]
-        let names = (0...0x0A).map { String(format: "key_area_key_application_%02x", $0) }
+        let names = (0 ... 0x0A).map { String(format: "key_area_key_application_%02x", $0) }
         XCTAssertEqual(KeyCheck.check(keys: keys(names), files: files),
                        .tooOld(part: .update, generation: 12, missing: "key_area_key_application_0b"))
     }
 
     func testWrongHeaderKey() {
-        let other = (0..<32).map { _ in UInt8.random(in: 0...255) }
+        let other = (0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }
         let files = [nsp("base.nsp", part: .base, [encrypted(plainHeader(generation: 0x05), key: other)])]
         XCTAssertEqual(KeyCheck.check(keys: keys(["master_key_04"]), files: files), .wrongHeaderKey(file: "base.nsp"))
     }
 
     func testDamagedNCAAmongGoodOnesIsNotTheKeys() {
-        let other = (0..<32).map { _ in UInt8.random(in: 0...255) }
+        let other = (0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }
         let files = [nsp("base.nsp", part: .base, [
             encrypted(plainHeader(generation: 0x05), key: other),
-            encrypted(plainHeader(generation: 0x05)),
+            encrypted(plainHeader(generation: 0x05))
         ])]
         XCTAssertEqual(KeyCheck.check(keys: keys(["master_key_04"]), files: files), .fits)
     }
 
     func testUnopenableNCZIsCannotCheck() {
-        let other = (0..<32).map { _ in UInt8.random(in: 0...255) }
+        let other = (0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }
         let files = [nsp("base.nsz", part: .base, [encrypted(plainHeader(generation: 0x05), key: other)], ncz: true)]
         XCTAssertEqual(KeyCheck.check(keys: keys(["master_key_04"]), files: files), .cannotCheck(file: "base.nsz"))
     }
@@ -181,6 +181,6 @@ final class KeyCheckTests: XCTestCase {
         XCTAssertFalse(tooOld.readiness!.about.contains("key_area"), "never a key name in the UI copy")
     }
 
-    private func le32(_ v: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
-    private func le64(_ v: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+    private func le32(_ v: UInt32) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+    private func le64(_ v: UInt64) -> [UInt8] { (0 ..< 8).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
 }

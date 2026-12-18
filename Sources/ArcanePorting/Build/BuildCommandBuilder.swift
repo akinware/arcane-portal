@@ -28,7 +28,7 @@ public enum BuildCommandBuilder {
             "--platform", "mac-app",
             "--progress", "json",
             "-o", output.path,
-            "--keep-extracted",
+            "--keep-extracted"
         ]
         if let keys { args += ["-k", keys.path] }
         if let titleId { args += ["--title-id", titleId] }

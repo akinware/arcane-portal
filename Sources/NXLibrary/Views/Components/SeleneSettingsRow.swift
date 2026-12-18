@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// An info button: a click shows `text` beside it. Pass `isShowing` for a screen that also opens it from the
 /// keyboard or a controller.
@@ -29,7 +29,7 @@ struct SeleneInfoTip: View {
         .buttonStyle(.plain)
         .popover(isPresented: isShowing, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text(text, context: localization))
+                Text(L10n.text(text, context: localization))
                     .seleneFont(15)
                     .foregroundColor(SeleneTheme.ink.opacity(0.96))
                     .lineSpacing(2.5)
@@ -57,7 +57,7 @@ struct SeleneRow<Trailing: View>: View {
     @Environment(\.seleneFocusedRowID) private var focusedRowID
 
     init(_ title: String, id: String? = nil, subtitle: String? = nil, info: String? = nil, verbatimTitle: Bool = false,
-                @ViewBuilder trailing: @escaping () -> Trailing) {
+         @ViewBuilder trailing: @escaping () -> Trailing) {
         self.rowID = id ?? title
         self.title = title
         self.subtitle = subtitle
@@ -128,7 +128,7 @@ struct SeleneValueRow: View {
     let action: (() -> Void)?
 
     init(_ title: String, id: String? = nil, subtitle: String? = nil, info: String? = nil, verbatimTitle: Bool = false, value: String,
-                actionTitle: String? = nil, action: (() -> Void)? = nil) {
+         actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.rowID = id ?? title
         self.title = title
         self.subtitle = subtitle
@@ -164,7 +164,7 @@ struct SeleneButtonRow: View {
     let action: () -> Void
 
     init(_ title: String, id: String? = nil, subtitle: String? = nil, info: String? = nil, verbatimTitle: Bool = false,
-                buttonTitle: String, action: @escaping () -> Void) {
+         buttonTitle: String, action: @escaping () -> Void) {
         self.rowID = id ?? title
         self.title = title
         self.subtitle = subtitle
@@ -268,7 +268,7 @@ struct SeleneCycleRow: View {
     let cycle: (Int) -> Void
 
     init(_ title: String, subtitle: String? = nil, info: String? = nil, value: String,
-                cycle: @escaping (Int) -> Void) {
+         cycle: @escaping (Int) -> Void) {
         self.title = title
         self.subtitle = subtitle
         self.info = info

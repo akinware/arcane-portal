@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 struct SeleneSwitch: View {
     @Environment(\.seleneCanvas) private var canvas

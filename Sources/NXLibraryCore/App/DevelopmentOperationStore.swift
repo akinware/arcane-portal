@@ -14,8 +14,7 @@ public final class DevelopmentOperationStore {
         self.file = file
         self.isDevelopment = isDevelopment
         guard isDevelopment, FileManager.default.fileExists(atPath: file.path) else { return }
-        do { requested = try JSONDecoder().decode([String: Set<UUID>].self, from: Data(contentsOf: file)) }
-        catch { loadError = error }
+        do { requested = try JSONDecoder().decode([String: Set<UUID>].self, from: Data(contentsOf: file)) } catch { loadError = error }
     }
     public func permits(_ kind: Kind, gameID: UUID) -> Bool {
         !isDevelopment || (loadError == nil && requested[kind.rawValue]?.contains(gameID) == true)

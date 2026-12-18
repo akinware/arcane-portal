@@ -1,7 +1,7 @@
-import SwiftUI
+import ArcanePorting
 import GamePortKit
 import NXLibraryCore
-import ArcanePorting
+import SwiftUI
 
 /// What a selected card shows under the row: headline (28 SemiBold), body
 /// (19, ink82), its numbers, and the "A" action. Activity adds this week's
@@ -146,7 +146,7 @@ struct SpotlightCardInfoView: View {
         let peak = max(activity.perDay.max() ?? 0, 1)
         let days = Self.dayLetters
         return HStack(alignment: .bottom, spacing: canvas.u(10)) {
-            ForEach(0..<7, id: \.self) { day in
+            ForEach(0 ..< 7, id: \.self) { day in
                 let value = day < activity.perDay.count ? activity.perDay[day] : 0
                 VStack(spacing: canvas.u(6)) {
                     RoundedRectangle(cornerRadius: canvas.u(4), style: .continuous)

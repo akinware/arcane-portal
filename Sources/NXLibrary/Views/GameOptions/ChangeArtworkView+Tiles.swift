@@ -1,8 +1,8 @@
-import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// A tile of the grid: its preview, its caption and whether it is the current art.
 extension ChangeArtworkView {
@@ -52,8 +52,7 @@ extension ChangeArtworkView {
     private func preview(_ tile: Tile, size: CGSize) -> some View {
         switch tile {
         case .automatic:
-            if slot == .icon, let automaticIconPreview { image(automaticIconPreview) }
-            else { glyphFace(.restore) }
+            if slot == .icon, let automaticIconPreview { image(automaticIconPreview) } else { glyphFace(.restore) }
         case .iconLocation:
             glyphFace(.settings)
         case .file:
@@ -81,7 +80,7 @@ extension ChangeArtworkView {
         slot == .logo || (slot == .background && image.size.width > image.size.height * 2.2)
     }
 
-        private func glyphFace(_ icon: MaterialIcon) -> some View {
+    private func glyphFace(_ icon: MaterialIcon) -> some View {
         MaterialIconView(icon, size: 44)
             .foregroundColor(SeleneTheme.ink60)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

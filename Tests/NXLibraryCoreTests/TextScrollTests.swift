@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 /// A mod panel's column scrolled inside the panel: Read more opens the whole description, and the wheel, the
 /// trackpad and the controller move the column within its ends.
@@ -17,12 +17,12 @@ final class TextScrollTests: XCTestCase {
     func testRevealMovesTheWindowJustEnoughToShowARow() {
         var scroll = TextScroll()
         scroll.setLayout(content: 2000, visible: 500)
-        XCTAssertFalse(scroll.reveal(100...200), "a row in view does not move it")
-        XCTAssertTrue(scroll.reveal(700...800))
+        XCTAssertFalse(scroll.reveal(100 ... 200), "a row in view does not move it")
+        XCTAssertTrue(scroll.reveal(700 ... 800))
         XCTAssertEqual(scroll.offset, 300)
-        XCTAssertTrue(scroll.reveal(250...350))
+        XCTAssertTrue(scroll.reveal(250 ... 350))
         XCTAssertEqual(scroll.offset, 250)
-        XCTAssertTrue(scroll.reveal(1000...1700))
+        XCTAssertTrue(scroll.reveal(1000 ... 1700))
         XCTAssertEqual(scroll.offset, 1000)
     }
 
@@ -33,7 +33,7 @@ final class TextScrollTests: XCTestCase {
         var scroll = TextScroll()
         scroll.setLayout(content: 2000, visible: 500)
         // Show less at the end of a long description, then two files.
-        let rows: [ClosedRange<CGFloat>] = [1200...1240, 1300...1380, 1390...1470]
+        let rows: [ClosedRange<CGFloat>] = [1200 ... 1240, 1300 ... 1380, 1390 ... 1470]
         XCTAssertEqual(scroll.step(down: true, focus: 0, rows: rows), .scrolled)
         XCTAssertEqual(scroll.offset, 350)
         XCTAssertEqual(scroll.step(down: true, focus: 0, rows: rows), .scrolled)
@@ -58,7 +58,7 @@ final class TextScrollTests: XCTestCase {
     func testAStepAmongRowsInViewOnlyMovesTheFocus() {
         var scroll = TextScroll()
         scroll.setLayout(content: 600, visible: 600)
-        let rows: [ClosedRange<CGFloat>] = [300...340, 350...430, 440...520]
+        let rows: [ClosedRange<CGFloat>] = [300 ... 340, 350 ... 430, 440 ... 520]
         XCTAssertEqual(scroll.step(down: true, focus: 0, rows: rows), .focus(1))
         XCTAssertEqual(scroll.step(down: false, focus: 1, rows: rows), .focus(0))
         XCTAssertEqual(scroll.step(down: true, focus: 2, rows: rows), .none)

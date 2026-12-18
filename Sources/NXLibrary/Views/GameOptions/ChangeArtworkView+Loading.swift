@@ -1,8 +1,8 @@
-import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// Loading: the slot's candidates and their previews, a source's browse results, the pick and the automatic icon.
 extension ChangeArtworkView {
@@ -140,12 +140,9 @@ extension ChangeArtworkView {
         guard slot == .icon else { return }
         automaticIconChecked = false
         let url: URL?
-        if let macApp { url = await appIcon.automaticIconURL(for: macApp) }
-        else if let steam = subject.steam { url = SteamArtworkRequest(game: steam, role: .square).automaticLocalURL }
-        else { url = nil }
+        if let macApp { url = await appIcon.automaticIconURL(for: macApp) } else if let steam = subject.steam { url = SteamArtworkRequest(game: steam, role: .square).automaticLocalURL } else { url = nil }
         let preview: NSImage?
-        if let url { preview = await GameArtLoader.decode(at: url, maxPixelSize: 600) }
-        else { preview = nil }
+        if let url { preview = await GameArtLoader.decode(at: url, maxPixelSize: 600) } else { preview = nil }
         guard !Task.isCancelled else { return }
         automaticIconPreview = preview
         automaticIconChecked = true

@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 import NXLibraryCore
 
 public enum ModInstallError: Error, Equatable {
@@ -149,8 +149,7 @@ public struct ModInstaller {
 
         let fm = FileManager.default
         let staging = store.modsFolder.appendingPathComponent(".installing-\(UUID().uuidString)")
-        do { try fm.createDirectory(at: staging, withIntermediateDirectories: true) }
-        catch { throw ModInstallError.writeFailed(error.localizedDescription) }
+        do { try fm.createDirectory(at: staging, withIntermediateDirectories: true) } catch { throw ModInstallError.writeFailed(error.localizedDescription) }
         defer { try? fm.removeItem(at: staging) }
 
         _ = try tar(["-xf", archive.path, "--no-same-permissions", "--no-same-owner", "-C", staging.path])
@@ -183,8 +182,7 @@ public struct ModInstaller {
 
     private func tar(_ arguments: [String]) throws -> String {
         let result: CommandResult
-        do { result = try runner.run(bsdtar, arguments, environment: nil, currentDirectory: nil) }
-        catch { throw ModInstallError.unreadable }
+        do { result = try runner.run(bsdtar, arguments, environment: nil, currentDirectory: nil) } catch { throw ModInstallError.unreadable }
         guard result.status == 0 else { throw ModInstallError.unreadable }
         return result.stdout
     }
@@ -209,7 +207,7 @@ public struct ModInstaller {
 
         // Standard bsdtar -tvf layout puts size at index 4 (after mode, nlink, owner, group).
         // Check index 4 first, then allow multi-token owner/group (>= 5) or combined owner/group (3).
-        let candidateIndices = [4] + Array(5..<max(5, tokens.count - 4)) + [3]
+        let candidateIndices = [4] + Array(5 ..< max(5, tokens.count - 4)) + [3]
         for sizeIdx in candidateIndices {
             guard sizeIdx + 4 < tokens.count,
                   let size = Int64(tokens[sizeIdx]), size >= 0,
@@ -233,17 +231,17 @@ public struct ModInstaller {
 
     private static func isDayOfMonth(_ token: Substring) -> Bool {
         guard isAllASCIIDigits(token), let day = Int(token) else { return false }
-        return (1...31).contains(day)
+        return (1 ... 31).contains(day)
     }
 
     private static func isTimeOrYear(_ token: Substring) -> Bool {
         let bytes = Array(token.utf8)
         if bytes.count == 5, bytes[2] == UInt8(ascii: ":") {
-            let hh = bytes[0...1].allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
-            let mm = bytes[3...4].allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
+            let hh = bytes[0 ... 1].allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
+            let mm = bytes[3 ... 4].allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
             if hh && mm,
-               let hour = Int(token.prefix(2)), (0...23).contains(hour),
-               let minute = Int(token.suffix(2)), (0...59).contains(minute) {
+               let hour = Int(token.prefix(2)), (0 ... 23).contains(hour),
+               let minute = Int(token.suffix(2)), (0 ... 59).contains(minute) {
                 return true
             }
         }
@@ -271,8 +269,7 @@ public struct ModInstaller {
             entries += 1
             guard entries <= maxEntries else { throw ModInstallError.unsafe }
             let attrs: [FileAttributeKey: Any]
-            do { attrs = try fm.attributesOfItem(atPath: url.path) }
-            catch { throw ModInstallError.unsafe }
+            do { attrs = try fm.attributesOfItem(atPath: url.path) } catch { throw ModInstallError.unsafe }
             switch attrs[.type] as? FileAttributeType {
             case .typeDirectory:
                 continue

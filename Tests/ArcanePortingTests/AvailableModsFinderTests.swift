@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class AvailableModsFinderTests: XCTestCase {
     private var dir: URL!
@@ -114,15 +114,15 @@ final class AvailableModsFinderTests: XCTestCase {
 
     func testStopsAtWant() async throws {
         page([1, 2, 3, 4, 5], complete: false)
-        for id in 1...5 { profile(id, files: [(id * 10, ["romfs/a"])]) }
+        for id in 1 ... 5 { profile(id, files: [(id * 10, ["romfs/a"])]) }
         let mods = try await collect(finder(want: 2))
         XCTAssertEqual(mods.map(\.id), [1, 2])
         XCTAssertEqual(http.count("_nPage=2&"), 0)
     }
 
     func testStopsAtMaxScanned() async throws {
-        page(Array(1...20), complete: false)
-        for id in 1...20 { profile(id, files: [(id * 10, ["exefs/main.npdm"])]) }
+        page(Array(1 ... 20), complete: false)
+        for id in 1 ... 20 { profile(id, files: [(id * 10, ["exefs/main.npdm"])]) }
         let mods = try await collect(finder(maxScanned: 20, perPage: 20))
         XCTAssertEqual(mods, [])
         XCTAssertEqual(http.count("_nPage=2&"), 0)

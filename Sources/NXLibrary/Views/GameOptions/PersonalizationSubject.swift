@@ -1,6 +1,6 @@
+import ArcanePorting
 import Foundation
 import NXLibraryCore
-import ArcanePorting
 
 /// The game Change artwork and Change metadata personalize, whatever its source. nxnative
 /// games keep their picks in `ArtworkPicks`/`MetadataPicks` and their Mac app icon flow;
@@ -50,13 +50,11 @@ struct PersonalizationSubject {
     }
 
     func saveArtwork(_ data: Data, slot: ArtworkSlot) throws {
-        if isComputerGame { try steamArt.save(fields: [:], images: [slot: data], automatic: [], titleID: key) }
-        else { _ = try ArtworkPicks.shared.save(data, titleID: key, slot: slot) }
+        if isComputerGame { try steamArt.save(fields: [:], images: [slot: data], automatic: [], titleID: key) } else { _ = try ArtworkPicks.shared.save(data, titleID: key, slot: slot) }
     }
 
     func removeArtwork(_ slot: ArtworkSlot) throws {
-        if isComputerGame { try steamArt.save(fields: [:], images: [:], automatic: [slot], titleID: key) }
-        else { ArtworkPicks.shared.remove(titleID: key, slot: slot) }
+        if isComputerGame { try steamArt.save(fields: [:], images: [:], automatic: [slot], titleID: key) } else { ArtworkPicks.shared.remove(titleID: key, slot: slot) }
     }
 
     // MARK: Metadata picks
@@ -67,8 +65,7 @@ struct PersonalizationSubject {
 
     /// Keeps the player's value, or (nil) goes back to the store's.
     func pickMetadata(_ value: String?, field: MetadataField, viewModel: AppViewModel) throws {
-        if isComputerGame { try steamFields.save(fields: [field: value ?? ""], images: [:], automatic: [], titleID: key) }
-        else if let ported { viewModel.store.pickMetadata(value, field: field, for: ported) }
+        if isComputerGame { try steamFields.save(fields: [field: value ?? ""], images: [:], automatic: [], titleID: key) } else if let ported { viewModel.store.pickMetadata(value, field: field, for: ported) }
     }
 }
 

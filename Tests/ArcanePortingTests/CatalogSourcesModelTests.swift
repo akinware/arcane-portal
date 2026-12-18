@@ -1,7 +1,7 @@
-import XCTest
+@testable import ArcanePorting
 import Combine
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 @MainActor
 final class CatalogSourcesModelTests: XCTestCase {
@@ -169,8 +169,8 @@ final class CatalogSourcesModelTests: XCTestCase {
         let root = try f.library()
         let library = f.root.appendingPathComponent("Later")
         let scan = SteamLibrarySnapshot(libraries: [.init(root: root, isReadable: true, isComplete: true),
-                                                  .init(root: library, isReadable: true, isComplete: true)],
-                                       games: [], issues: [])
+                                                    .init(root: library, isReadable: true, isComplete: true)],
+                                        games: [], issues: [])
         let model = CatalogSourcesModel(repository: repository, initialConfiguration: initial,
                                         scanner: { _, _ in scan }, onCommit: { _ in })
         let watcher = SteamManifestWatcher()
@@ -191,7 +191,7 @@ final class CatalogSourcesModelTests: XCTestCase {
     }
 
     private func settled(_ model: CatalogSourcesModel) async {
-        for _ in 0..<200 where model.status == .scanning || model.status == .idle { try? await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0 ..< 200 where model.status == .scanning || model.status == .idle { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
     private func watching(delay: TimeInterval = 0, quiet: TimeInterval = 0.05, extraLibraries: [URL] = []) async throws -> (CatalogSourcesModel, SourceCallCounter, URL) {
         let (f, repository, initial) = try prepared()
@@ -220,7 +220,7 @@ final class CatalogSourcesModelTests: XCTestCase {
         // A quiet time far above the burst's gaps: a busy CI runner oversleeps a 10 ms sleep several times over.
         let (model, calls, _) = try await watching(quiet: 0.5)
         XCTAssertEqual(calls.value, 1)
-        for _ in 0..<5 { model.steamFilesChanged(); try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0 ..< 5 { model.steamFilesChanged(); try await Task.sleep(nanoseconds: 10_000_000) }
         try await Task.sleep(nanoseconds: 1_100_000_000)
         await settled(model)
         XCTAssertEqual(calls.value, 2)
@@ -232,7 +232,7 @@ final class CatalogSourcesModelTests: XCTestCase {
         model.refresh()
         try await Task.sleep(nanoseconds: 30_000_000)
         XCTAssertEqual(model.status, .scanning)
-        for _ in 0..<3 { model.steamFilesChanged() }
+        for _ in 0 ..< 3 { model.steamFilesChanged() }
         try await Task.sleep(nanoseconds: 1_200_000_000)
         await settled(model)
         XCTAssertEqual(calls.value, 3)

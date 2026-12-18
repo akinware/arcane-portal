@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class DetailsFocusTests: XCTestCase {
     private let all = DetailsFocus.Bands(screenshots: 3, actions: 5, more: 2)
@@ -54,7 +54,7 @@ final class DetailsFocusTests: XCTestCase {
     func testActionGridMovesAcrossColumnsAndRows() {
         var focus = DetailsFocus()
         focus.zone = DetailsFocus.actionsZone
-        for _ in 0..<2 { XCTAssertTrue(focus.right(in: all)) }
+        for _ in 0 ..< 2 { XCTAssertTrue(focus.right(in: all)) }
         XCTAssertEqual(focus.action, 2)
         XCTAssertFalse(focus.right(in: all))
         // Above the short last row's gap, Down lands on its last action.
@@ -71,7 +71,7 @@ final class DetailsFocusTests: XCTestCase {
         let links = DetailsFocus.Bands(screenshots: 2, actions: 3, more: 1)
         var focus = DetailsFocus()
         focus.zone = DetailsFocus.actionsZone
-        for _ in 0..<2 { XCTAssertTrue(focus.right(in: links)) }
+        for _ in 0 ..< 2 { XCTAssertTrue(focus.right(in: links)) }
         XCTAssertEqual(focus.action, 2)
         XCTAssertFalse(focus.right(in: links))
         XCTAssertEqual(focus.action, 2)

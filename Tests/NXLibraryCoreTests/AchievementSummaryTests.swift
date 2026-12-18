@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class AchievementSummaryTests: XCTestCase {
     private func a(_ api: String, at: TimeInterval? = nil, hidden: Bool = false) -> SteamAchievement {
@@ -8,7 +8,7 @@ final class AchievementSummaryTests: XCTestCase {
     }
 
     func testCountsAndPercentage() {
-        let list = (0..<50).map { a("A\($0)", at: $0 < 17 ? TimeInterval($0 + 1) : nil) }
+        let list = (0 ..< 50).map { a("A\($0)", at: $0 < 17 ? TimeInterval($0 + 1) : nil) }
         let summary = AchievementSummary(achievements: list, percents: [:])
         XCTAssertEqual(summary.total, 50)
         XCTAssertEqual(summary.unlocked, 17)
@@ -112,7 +112,7 @@ final class AchievementSummaryTests: XCTestCase {
     }
 
     func testRecentUnlockedIconsNewestFirstCapped() {
-        let list = (0..<15).map { a("U\($0)", at: TimeInterval($0 + 1)) } + [a("L")]
+        let list = (0 ..< 15).map { a("U\($0)", at: TimeInterval($0 + 1)) } + [a("L")]
         let summary = AchievementSummary(achievements: list, percents: [:])
         XCTAssertEqual(summary.recentUnlockedIcons(limit: 12).count, 12)
         XCTAssertEqual(summary.recentUnlockedIcons(limit: 3), ["U14.jpg", "U13.jpg", "U12.jpg"])

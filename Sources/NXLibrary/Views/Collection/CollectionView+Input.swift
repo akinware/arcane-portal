@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Collection's controller, keyboard and pointer input.
 extension CollectionView {
@@ -69,15 +69,12 @@ extension CollectionView {
         } else if let hubGame = hubGames.first(where: { $0.id == id }) {
             SoundEffectService.shared.play(.click)
             guard hub.busy == nil, !hub.launchState.isLaunching else { return }
-            if hub.playRoute(for: hubGame) == .storesSetup { router.openWindowsGames() }
-            else { hub.activateUnifiedGame(hubGame) }
+            if hub.playRoute(for: hubGame) == .storesSetup { router.openWindowsGames() } else { hub.activateUnifiedGame(hubGame) }
         }
     }
 
     func activateCatalog(_ record: CatalogGame) {
-        if let native = record.nxnativeGame { play(native) }
-        else if record.integration == .steam { SoundEffectService.shared.play(.click); SteamPlayCoordinator.shared.press(record) }
-        else { SoundEffectService.shared.play(.click); router.showDetail(record.id) }
+        if let native = record.nxnativeGame { play(native) } else if record.integration == .steam { SoundEffectService.shared.play(.click); SteamPlayCoordinator.shared.press(record) } else { SoundEffectService.shared.play(.click); router.showDetail(record.id) }
     }
 
     /// A on a cover: plays, or opens Details when the game is not built (Spotlight's rule).
@@ -121,11 +118,11 @@ extension CollectionView {
             case 123: action = .navigateLeft
             case 124: action = .navigateRight
             case 36, 49: action = .confirm
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            case 12: action = .tabPrevious      // Q
-            case 14: action = .tabNext          // E
-            default: return event               // Esc falls through to the shell, which opens the Menu.
+            case 7: action = .secondaryAction // X
+            case 16: action = .contextAction // Y
+            case 12: action = .tabPrevious // Q
+            case 14: action = .tabNext // E
+            default: return event // Esc falls through to the shell, which opens the Menu.
             }
             handle(action)
             return nil

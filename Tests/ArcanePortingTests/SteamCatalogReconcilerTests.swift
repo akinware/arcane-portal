@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class SteamCatalogReconcilerTests: XCTestCase {
     private let root = URL(fileURLWithPath: "/tmp/catalog-steam")
@@ -66,7 +66,7 @@ final class SteamCatalogReconcilerTests: XCTestCase {
         document.games[1].setFavorite(true); document.games[1].setHidden(true)
         let before = document.games[1]
         let renamed = SteamGameObservation(appID: 10, name: "New name", installationURL: game.installationURL,
-                                          libraryURL: game.libraryURL, reportedSizeBytes: 200, buildID: "43", nativeApps: game.nativeApps, state: .nativeReady)
+                                           libraryURL: game.libraryURL, reportedSizeBytes: 200, buildID: "43", nativeApps: game.nativeApps, state: .nativeReady)
         let result = try apply(snapshot([renamed]), to: document)
         let after = result.games[1]
         XCTAssertEqual(after.id, before.id)
@@ -168,7 +168,7 @@ final class SteamCatalogReconcilerTests: XCTestCase {
         var game = try XCTUnwrap(document.games[1].steamGame)
         let original = game.installations[0]
         game.installations.append(.init(libraryURL: original.libraryURL, contentURL: original.contentURL,
-                                       applications: original.applications, availability: .available))
+                                        applications: original.applications, availability: .available))
         try document.games[1].updateSteam(game)
         XCTAssertThrowsError(try document.validate())
     }
@@ -176,10 +176,10 @@ final class SteamCatalogReconcilerTests: XCTestCase {
     func testMissingDiskCannotResolveDuplicateAmbiguityAndReconnectRemainsBlocked() throws {
         let a = try observation(), b = try observation(library: external)
         let both = snapshot([a, b], libraries: [.init(root: root, isReadable: true, isComplete: true),
-                                               .init(root: external, isReadable: true, isComplete: true)])
+                                                .init(root: external, isReadable: true, isComplete: true)])
         let duplicate = try apply(both, to: catalog())
         let absentDisk = snapshot([a], complete: false, libraries: [.init(root: root, isReadable: true, isComplete: true),
-                                                                 .init(root: external, isReadable: false, isComplete: false)])
+                                                                    .init(root: external, isReadable: false, isComplete: false)])
         let partial = try apply(absentDisk, to: duplicate)
         let shown = CatalogGamePresentation(game: partial.games[1], sourceEnabled: true)
         XCTAssertTrue(shown.requiresReview)
@@ -192,7 +192,7 @@ final class SteamCatalogReconcilerTests: XCTestCase {
         XCTAssertNil(CatalogGamePresentation(game: reconnected.games[1], sourceEnabled: true).launchTarget)
         // Only complete evidence of one remaining installation resolves it.
         let resolved = try apply(snapshot([a], libraries: [.init(root: root, isReadable: true, isComplete: true),
-                                                         .init(root: external, isReadable: true, isComplete: true)]), to: reconnected)
+                                                           .init(root: external, isReadable: true, isComplete: true)]), to: reconnected)
         XCTAssertFalse(CatalogGamePresentation(game: resolved.games[1], sourceEnabled: true).requiresReview)
         XCTAssertEqual(CatalogGamePresentation(game: resolved.games[1], sourceEnabled: true).launchTarget, .steam(appID: 10))
         XCTAssertEqual(resolved.games[1].id, duplicate.games[1].id)

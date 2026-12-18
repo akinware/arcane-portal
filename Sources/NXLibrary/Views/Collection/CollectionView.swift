@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Collection (spec §5.3, Selene Main.xaml SeleneLibrary, `library.png`): the
 /// whole library as one row of portrait covers over the selected game's art.
@@ -32,7 +32,7 @@ struct CollectionView: View {
     @State var keyMonitor: Any?
 
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
-                playSessions: PlaySessionStore, artwork: ArtworkStore) {
+         playSessions: PlaySessionStore, artwork: ArtworkStore) {
         self.viewModel = viewModel
         self.store = viewModel.store
         self.router = router
@@ -99,37 +99,37 @@ struct CollectionView: View {
                                     showsArt: !settings.settings.keepWallpaperOnGames)
             },
             stage: { stage(games: games, hubGames: hubGames, game: game) })
-        .onAppear(perform: appear)
-        // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
-        .onAppear { viewModel.homeSeen = true }
-        .onDisappear(perform: removeKeyMonitor)
-        .onChange(of: viewModel.catalogGames) {
-            store.preloadCachedStoreMetadata()
-            reconcile()
-        }
-        .onChange(of: viewModel.catalogSourceConfigurations) { reconcile() }
-        .onChange(of: filter) { reconcile() }
-        .onChange(of: hub.unifiedGames.count) { reconcile() }
-        .onChange(of: hub.hubHidden) { reconcile() }
-        .onChange(of: viewModel.librarySelection.selectedGameID) { selectionChanged() }
-        .onReceive(NotificationCenter.default.publisher(for: .nxCollectionGamepadAction)) { note in
-            guard viewModel.alertMessage == nil, viewModel.settingsNotice == nil else { return }
-            if let action = note.object as? GamepadAction { handle(action) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
-            guard let id = note.object as? UUID else { return }
-            // Find a game lands on Collection; a tab without the game gives way to All games.
-            if !rowIDs.contains(id) { setFilter(.all) }
-            select(id)
-        }
-        .onChange(of: playSessions.sessions.count) { reconcile() }
-        .onChange(of: viewModel.isScanningLibrary) { reconcile() }
-        .task(id: art.heroTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadHero(game) }
-        .task(id: art.steamHeroTaskKey(selectedCatalogGame)) { await art.loadSteamHero(game: selectedCatalogGame, current: { selectedCatalogGame?.id }, artwork: artwork) }
-        .task(id: art.logoTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadLogo(game) }
-        .task(id: art.hubHeroTaskKey(selectedHubGame)) {
-            await art.loadHubHero(game: selectedHubGame, current: { selectedHubGame?.id })
-        }
+            .onAppear(perform: appear)
+            // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
+            .onAppear { viewModel.homeSeen = true }
+            .onDisappear(perform: removeKeyMonitor)
+            .onChange(of: viewModel.catalogGames) {
+                store.preloadCachedStoreMetadata()
+                reconcile()
+            }
+            .onChange(of: viewModel.catalogSourceConfigurations) { reconcile() }
+            .onChange(of: filter) { reconcile() }
+            .onChange(of: hub.unifiedGames.count) { reconcile() }
+            .onChange(of: hub.hubHidden) { reconcile() }
+            .onChange(of: viewModel.librarySelection.selectedGameID) { selectionChanged() }
+            .onReceive(NotificationCenter.default.publisher(for: .nxCollectionGamepadAction)) { note in
+                guard viewModel.alertMessage == nil, viewModel.settingsNotice == nil else { return }
+                if let action = note.object as? GamepadAction { handle(action) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
+                guard let id = note.object as? UUID else { return }
+                // Find a game lands on Collection; a tab without the game gives way to All games.
+                if !rowIDs.contains(id) { setFilter(.all) }
+                select(id)
+            }
+            .onChange(of: playSessions.sessions.count) { reconcile() }
+            .onChange(of: viewModel.isScanningLibrary) { reconcile() }
+            .task(id: art.heroTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadHero(game) }
+            .task(id: art.steamHeroTaskKey(selectedCatalogGame)) { await art.loadSteamHero(game: selectedCatalogGame, current: { selectedCatalogGame?.id }, artwork: artwork) }
+            .task(id: art.logoTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadLogo(game) }
+            .task(id: art.hubHeroTaskKey(selectedHubGame)) {
+                await art.loadHubHero(game: selectedHubGame, current: { selectedHubGame?.id })
+            }
     }
 
     private func stage(games: [CatalogGame], hubGames: [UnifiedHubGame], game: PortedGame?) -> some View {

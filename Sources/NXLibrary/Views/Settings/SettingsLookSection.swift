@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 struct SettingsLookSection: View {
     @ObservedObject var viewModel: AppViewModel
@@ -113,7 +113,6 @@ struct SettingsLookSection: View {
             SeleneCycleRow("App icon",
                            subtitle: "Dock & app",
                            value: viewModel.iconAppearanceMode.label) { stepIcon($0) }
-
         }
         .onAppear(perform: publishActions)
     }

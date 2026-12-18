@@ -56,7 +56,7 @@ public enum SpotlightRow {
         let enabled = Set(enabledCards)
         let defaults: [SpotlightItem] =
             SpotlightCard.allCases.filter(enabled.contains).map { .card($0) }
-            + gameIDs.map { .game($0) }
+                + gameIDs.map { .game($0) }
 
         var rank: [String: Int] = [:]
         for (i, key) in order.enumerated() where rank[key] == nil { rank[key] = i }
@@ -158,10 +158,10 @@ public enum Surprise {
     /// Hidden games are never picked. If excluding `excluding` would empty a
     /// pool that held only that game, returns nil.
     package static func pickRecord<Game: LibraryQueryRecord>(from games: [Game],
-                                                     pool: SurprisePool,
-                                                     history: PlayHistory,
-                                                     excluding: UUID?,
-                                                     random: inout some RandomNumberGenerator) -> UUID? {
+                                                             pool: SurprisePool,
+                                                             history: PlayHistory,
+                                                             excluding: UUID?,
+                                                             random: inout some RandomNumberGenerator) -> UUID? {
         let visible = games.filter { !$0.isHidden }
         let pooled: [Game]
         switch pool {

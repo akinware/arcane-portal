@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class DevelopmentProfileTests: XCTestCase {
     private func fixture() throws -> (URL, AppDataProfile) {
@@ -18,9 +18,9 @@ final class DevelopmentProfileTests: XCTestCase {
         XCTAssertNoThrow(try AppData.validateBuildIdentity(["CFBundleIdentifier": "io.github.akinware.arcaneportal", "NXLibraryRelease": true]))
         XCTAssertNoThrow(try AppData.validateBuildIdentity(["CFBundleIdentifier": "io.github.akinware.arcaneportal.development", "NXLibraryDevelopmentProfile": true]))
         for invalid: [String: Any] in [[:], ["CFBundleIdentifier": "io.github.akinware.arcaneportal.development"],
-                                     ["CFBundleIdentifier": "io.github.akinware.arcaneportal", "NXLibraryDevelopmentProfile": true],
-                                     ["CFBundleIdentifier": "io.github.akinware.arcaneportal.development", "NXLibraryRelease": true],
-                                     ["CFBundleIdentifier": "io.github.akinware.arcaneportal", "NXLibraryRelease": true, "NXLibraryDevelopmentProfile": true]] {
+                                       ["CFBundleIdentifier": "io.github.akinware.arcaneportal", "NXLibraryDevelopmentProfile": true],
+                                       ["CFBundleIdentifier": "io.github.akinware.arcaneportal.development", "NXLibraryRelease": true],
+                                       ["CFBundleIdentifier": "io.github.akinware.arcaneportal", "NXLibraryRelease": true, "NXLibraryDevelopmentProfile": true]] {
             XCTAssertThrowsError(try AppData.validateBuildIdentity(invalid))
         }
     }

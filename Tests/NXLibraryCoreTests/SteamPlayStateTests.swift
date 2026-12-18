@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamPlayStateTests: XCTestCase {
     private let app = CatalogNativeApplication(NativeMacApplication(
@@ -52,7 +52,7 @@ final class SteamPlayStateTests: XCTestCase {
         XCTAssertEqual(state.requestPlay(target: .steam(appID: 570), clientAvailable: true, now: t0), .wait)
         state.cancel()
         _ = state.requestPlay(target: .steam(appID: 570), clientAvailable: true, now: t0)
-        state.handoffFinished(accepted: false, generation: 1)   // the cancelled request's answer
+        state.handoffFinished(accepted: false, generation: 1) // the cancelled request's answer
         XCTAssertEqual(state.phase, .starting(since: t0))
         state.handoffFinished(accepted: false, generation: state.generation)
         XCTAssertEqual(state.phase, .failed(.handoffRejected))

@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Porting → Keys: the private copy of prod.keys that new portings need.
 struct SettingsKeysSection: View {
@@ -24,7 +24,7 @@ struct SettingsKeysSection: View {
                         .foregroundColor(SeleneTheme.ink)
                     Spacer()
                     Text(setup.isProdKeysValid && !setup.prodKeysPath.isEmpty
-                         ? setup.prodKeysPath : L10n.text("Choose your file once"))
+                        ? setup.prodKeysPath : L10n.text("Choose your file once"))
                         .seleneFont(13, .regular, design: .monospaced)
                         .foregroundColor(SeleneTheme.ink60)
                         .lineLimit(1)

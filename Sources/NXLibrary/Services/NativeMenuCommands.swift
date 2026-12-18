@@ -34,8 +34,7 @@ final class NativeMenuCommands: ObservableObject {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
                     guard let self, let menu = note.object as? NSMenu else { return }
-                    if name == NSMenu.didBeginTrackingNotification { self.menus.insert(ObjectIdentifier(menu)) }
-                    else { self.menus.remove(ObjectIdentifier(menu)) }
+                    if name == NSMenu.didBeginTrackingNotification { self.menus.insert(ObjectIdentifier(menu)) } else { self.menus.remove(ObjectIdentifier(menu)) }
                     if self.menus.isEmpty, let action = self.pending {
                         self.pending = nil
                         self.enqueue(action)
@@ -47,8 +46,7 @@ final class NativeMenuCommands: ObservableObject {
 
     func post(_ name: Notification.Name) {
         let action = { NotificationCenter.default.post(name: name, object: nil) }
-        if !menus.isEmpty { pending = action }
-        else { enqueue(action) }
+        if !menus.isEmpty { pending = action } else { enqueue(action) }
     }
 
     private func enqueue(_ action: @escaping () -> Void) {

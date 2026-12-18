@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 public final class AppSettingsStore: ObservableObject {
     @Published public var settings: AppSettings {

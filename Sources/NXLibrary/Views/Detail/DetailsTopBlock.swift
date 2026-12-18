@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// The Details top block (Selene GameDetails `SeleneDetailsTop`): the logo (or
 /// the name), the developer line, the Play or Build, Options and Favorite pills,

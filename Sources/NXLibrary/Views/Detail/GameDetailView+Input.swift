@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Details' controller, keyboard, scroll-wheel and pointer input. The guards
 /// match Spotlight's and Collection's: no key or wheel event goes to the page
@@ -300,9 +300,9 @@ extension GameDetailView {
             case 125: action = .navigateDown
             case 126: action = .navigateUp
             case 36, 49: action = .confirm
-            case 53: action = .cancel           // Esc: back to where Details was opened from
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
+            case 53: action = .cancel // Esc: back to where Details was opened from
+            case 7: action = .secondaryAction // X
+            case 16: action = .contextAction // Y
             default: return event
             }
             handle(action)

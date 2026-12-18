@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class CatalogLibraryQueryTests: XCTestCase {
     private func games() -> [CatalogGame] {
@@ -46,5 +46,4 @@ final class CatalogLibraryQueryTests: XCTestCase {
         XCTAssertEqual(LibraryQuery(filter: .notPlayed).applyCatalog(to: records, history: history).map(\.integration), [.nxnative])
         XCTAssertTrue(LibraryQuery(filter: .recentlyPlayed).applyCatalog(to: records, history: NoPlayHistory()).isEmpty)
     }
-
 }

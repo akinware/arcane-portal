@@ -30,8 +30,8 @@ public enum MoreLikeThis {
     }
 
     package static func rank<Game: Identifiable>(for game: Game, in games: [Game],
-                                          name: (Game) -> String, hidden: (Game) -> Bool,
-                                          limit: Int, traits: (Game) -> Traits?) -> [UUID] where Game.ID == UUID {
+                                                 name: (Game) -> String, hidden: (Game) -> Bool,
+                                                 limit: Int, traits: (Game) -> Traits?) -> [UUID] where Game.ID == UUID {
         guard limit > 0, let mine = traits(game) else { return [] }
         let makers = Set((mine.developers + mine.publishers).map(normalized).filter { !$0.isEmpty })
         let genres = Set(mine.genres.map(normalized).filter { !$0.isEmpty && $0 != "other" })

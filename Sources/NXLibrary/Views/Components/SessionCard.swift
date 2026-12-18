@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Holds the session card: the latest ended session waits until Arcane is in front, shows 1.8 s later for 8 s,
 /// then leaves. A newer session replaces one still waiting or showing.
@@ -135,7 +135,7 @@ struct SessionCardView: View {
         return L10n.format("Session ended, %@: %@ this session, %@ total", [
             String(describing: summary.gameName),
             String(describing: summary.thisSession.replacingOccurrences(of: "<1m", with: underMinute)),
-            String(describing: summary.total.replacingOccurrences(of: "<1m", with: underMinute)),
+            String(describing: summary.total.replacingOccurrences(of: "<1m", with: underMinute))
         ])
     }
 

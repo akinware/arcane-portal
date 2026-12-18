@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 @MainActor
 final class GameBananaBandModelTests: XCTestCase {
@@ -51,9 +51,9 @@ final class GameBananaBandModelTests: XCTestCase {
             let records = ids.map { #"{"_idRow": \#($0), "_sName": "Mod \#($0)", "_aSubmitter": {"_sName": "A"}}"# }
             http.serve("_nPage=\(number)&", #"{"_aMetadata": {"_bIsComplete": \#(complete)}, "_aRecords": [\#(records.joined(separator: ","))]}"#)
         }
-        page(1...6, number: 1, complete: false)
-        page(7...12, number: 2, complete: true)
-        for id in 1...12 {
+        page(1 ... 6, number: 1, complete: false)
+        page(7 ... 12, number: 2, complete: true)
+        for id in 1 ... 12 {
             http.serve("Mod/\(id)/ProfilePage", #"""
             {"_idRow": \#(id), "_sName": "Mod \#(id)", "_sProfileUrl": "https://gamebanana.com/mods/\#(id)", "_aSubmitter": {"_sName": "A"},
              "_aPreviewMedia": {"_aImages": [{"_sBaseUrl": "https://images.gamebanana.com/img/ss/mods", "_sFile": "\#(id).jpg", "_sFile220": "220-\#(id).jpg"}]},
@@ -66,7 +66,7 @@ final class GameBananaBandModelTests: XCTestCase {
     }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        for _ in 0..<200 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0 ..< 200 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(condition(), "timed out", file: file, line: line)
     }
 
@@ -175,7 +175,7 @@ final class GameBananaBandModelTests: XCTestCase {
         await waitUntil { model.phase == .ready }
         watch.cancel()
         XCTAssertEqual(counts.filter { $0 > 0 }, [5, 12])
-        XCTAssertEqual(model.available.map(\.id), Array(1...12))
+        XCTAssertEqual(model.available.map(\.id), Array(1 ... 12))
     }
 
     /// Each group shows with its art already decoded, so no tile fills in after the others.

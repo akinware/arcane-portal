@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Selene's Game options: the current screen dimmed, then a centred column (1040u)
 /// with the game's name and glass rows. Edit details opens its own list and a
@@ -223,8 +223,8 @@ struct GameOptionsView: View {
             if let target = confirm {
                 confirmOverlay(target)
                     .transition(reduceMotion
-                                ? .opacity
-                                : .opacity.combined(with: .scale(scale: 0.96)))
+                        ? .opacity
+                        : .opacity.combined(with: .scale(scale: 0.96)))
                     .zIndex(1)
             }
         }
@@ -248,7 +248,6 @@ struct GameOptionsView: View {
             viewModel.runtimeSettings.saveRuntimeConfig(newValue, for: game)
         }
     }
-
 }
 
 /// Scroll bookkeeping for Game options. A reference type, so writing it on every

@@ -1,7 +1,7 @@
 import AppKit
 import NXLibraryCore
-import QuartzCore
 import os
+import QuartzCore
 import SwiftUI
 
 /// The launch screen's own window, as Selene's launch cover: borderless and see-through (the screen fades in over

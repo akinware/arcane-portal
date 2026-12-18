@@ -1,6 +1,6 @@
-import XCTest
 import AppKit
 @testable import NXLibraryCore
+import XCTest
 
 /// A Steam game with no app has no icon of its own: LaunchBox's Square for its PC entry, else nothing.
 final class SteamAutomaticIconTests: XCTestCase {
@@ -35,7 +35,7 @@ final class SteamAutomaticIconTests: XCTestCase {
         let client = Client()
         // A console entry first, as LaunchBox lists it: never taken for a Steam game.
         client.routes[Self.search] = Data((LaunchBoxArtTests.card("438331-crimson-desert", "Crimson Desert Enhanced", "Sony Playstation 5")
-            + LaunchBoxArtTests.card("436343-crimson-desert-enhanced", "Crimson Desert Enhanced", "Windows")).utf8)
+                + LaunchBoxArtTests.card("436343-crimson-desert-enhanced", "Crimson Desert Enhanced", "Windows")).utf8)
         var images: [LaunchBoxArtTests.Image] = [("Box - Front", "World", "front.jpg", "front-full.jpg", 600, 900),
                                                  ("Fanart - Background", "World", "fan.jpg", "fan-full.jpg", 1920, 1080)]
         if square { images.append(("Square", "World", "square.png", "square-full.png", 512, 512)) }

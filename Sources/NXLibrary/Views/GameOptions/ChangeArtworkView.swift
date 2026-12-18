@@ -1,9 +1,9 @@
-import SwiftUI
 import AppKit
-import ImageIO
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import ImageIO
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// Game options → Edit details → Change artwork, after Playnite's artwork picker.
 /// Tabs for Cover, Background, Icon and Logo; each shows Automatic, the player's
@@ -230,7 +230,7 @@ struct ChangeArtworkView: View {
         guard browsing != nil else { return move + [HintItem(.a, L10n.text("Choose"))] }
         let page = browseResult?.page.map { url in HintItem(.x, L10n.text("Open page"), action: { NSWorkspace.shared.open(url) }) }
         let accept = focus < 0 ? HintItem(.a, L10n.text("Search"), action: { fieldFocused = true })
-                               : HintItem(.a, L10n.text("Choose"), action: chooseFocused)
+            : HintItem(.a, L10n.text("Choose"), action: chooseFocused)
         return (page.map { [$0] } ?? []) + move + (downloading ? [] : [accept])
     }
 
@@ -334,7 +334,7 @@ struct ChangeArtworkView: View {
 
     private var grid: some View {
         let tiles = self.tiles
-        let rows = stride(from: 0, to: tiles.count, by: columns).map { Array($0..<min($0 + columns, tiles.count)) }
+        let rows = stride(from: 0, to: tiles.count, by: columns).map { Array($0 ..< min($0 + columns, tiles.count)) }
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: canvas.u(22)) {
@@ -369,5 +369,4 @@ struct ChangeArtworkView: View {
 
     /// Space kept round the grid for the focus ring and its glow.
     private static let ringRoom: CGFloat = 30
-
 }

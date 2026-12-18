@@ -43,7 +43,7 @@ public struct NXNativeGameSettings {
     /// The keys NX Library wrote into every game's env.txt up to 0.1.2.
     public static let managedKeys: Set<String> = [
         "DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE",
-        "DM_LANG", "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_FULLSCREEN",
+        "DM_LANG", "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_FULLSCREEN"
     ]
 
     public let settings: [LauncherSetting]
@@ -174,7 +174,7 @@ public struct NXNativeGameSettings {
             "DM_LANG": c.language == "auto" || c.language.isEmpty ? (setting("DM_LANG")?.defaultValue ?? "") : c.language,
             "DM_RUMBLE": c.rumble ? "1" : "0",
             "DM_RUMBLE_GAIN": LauncherSetting.rangeString(Double(c.rumbleGain)),
-            "DM_FULLSCREEN": c.fullscreen ? "1" : "0",
+            "DM_FULLSCREEN": c.fullscreen ? "1" : "0"
         ]
     }
 

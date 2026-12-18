@@ -24,7 +24,7 @@ public enum LaunchBoxArt {
         "Clear Logo": .logo,
         "Fanart - Background": .background,
         gameplay: .background,
-        "Square": .icon,
+        "Square": .icon
     ]
 
     public static func searchURL(for name: String) -> URL? {
@@ -113,9 +113,9 @@ public enum LaunchBoxArt {
     /// Nuxt writes its payload as one flat JSON array in which an object's values are the indices of other entries.
     static func payloadImages(in html: String) -> [PayloadImage] {
         guard let start = html.range(of: "id=\"__NUXT_DATA__\""),
-              let open = html.range(of: ">", range: start.upperBound..<html.endIndex),
-              let close = html.range(of: "</script>", range: open.upperBound..<html.endIndex),
-              let array = try? JSONSerialization.jsonObject(with: Data(html[open.upperBound..<close.lowerBound].utf8)) as? [Any]
+              let open = html.range(of: ">", range: start.upperBound ..< html.endIndex),
+              let close = html.range(of: "</script>", range: open.upperBound ..< html.endIndex),
+              let array = try? JSONSerialization.jsonObject(with: Data(html[open.upperBound ..< close.lowerBound].utf8)) as? [Any]
         else { return [] }
         func value(_ object: [String: Any], _ key: String) -> Any? {
             guard let index = object[key] as? Int, array.indices.contains(index) else { return nil }
@@ -155,7 +155,7 @@ public enum LaunchBoxArt {
             guard let url = searchURL(for: name), let data = await OnlineArtworkRequest.data(url, client: client),
                   let html = String(data: data, encoding: .utf8),
                   let result = computer ? pick(results(in: html), names: names, computer: true, loose: loose)
-                                        : pick(results(in: html), names: names, switch2: switch2, loose: loose),
+                  : pick(results(in: html), names: names, switch2: switch2, loose: loose),
                   let page = URL(string: result.path, relativeTo: site)?.absoluteURL else { continue }
             guard let body = await OnlineArtworkRequest.data(page, client: client),
                   let text = String(data: body, encoding: .utf8) else { return nil }

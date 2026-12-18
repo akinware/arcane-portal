@@ -48,8 +48,7 @@ public actor IGDBRatingService {
         let cacheKey = IGDBCredentials.digest(credentials.clientID + String(decoding: encoded, as: UTF8.self))
         let waiter = UUID()
         var flight: Flight
-        if let existing = pending[key] { flight = existing; flight.waiters.insert(waiter) }
-        else {
+        if let existing = pending[key] { flight = existing; flight.waiters.insert(waiter) } else {
             guard pending.count < 4 else { return empty }
             let prior = workTail
             let task = Task {
@@ -71,8 +70,7 @@ public actor IGDBRatingService {
     private func release(_ key: String, id: UUID, waiter: UUID) {
         guard var flight = pending[key], flight.id == id else { return }
         flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[key] = nil }
-        else { pending[key] = flight }
+        if flight.waiters.isEmpty { flight.task.cancel(); pending[key] = nil } else { pending[key] = flight }
     }
     private func resolve(_ query: CriticRatingQuery, credentials: IGDBCredentials, key: String, now: Date) async -> CriticRatingResult {
         let file = directory.appendingPathComponent(key + ".json")
@@ -89,7 +87,7 @@ public actor IGDBRatingService {
             CriticRatingResult(rating: cache?.rating, fetchedAt: cache?.fetchedAt, isStale: stale && cache != nil)
         }
         let ttl: TimeInterval = cached?.rating == nil ? 86400 : 7 * 86400
-        if let cached, (0..<ttl).contains(now.timeIntervalSince(cached.fetchedAt)) { return result(cached, stale: false) }
+        if let cached, (0 ..< ttl).contains(now.timeIntervalSince(cached.fetchedAt)) { return result(cached, stale: false) }
         if let pause = backoff[credentials.fingerprint], pause > Date() { return result(cached, stale: true) }
         do {
             var rating: CriticRating?

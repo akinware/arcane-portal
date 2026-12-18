@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 import NXLibraryCore
 
 /// Optional provider settings, separate from the catalog coordinator. Never publishes credentials.

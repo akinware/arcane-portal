@@ -1,7 +1,7 @@
-import XCTest
+@testable import ArcanePorting
 import Darwin
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 final class CatalogStoreTests: XCTestCase {
     private func fixture() throws -> SteamTestFixture { try .temporary(in: self) }
@@ -220,7 +220,7 @@ final class CatalogStoreTests: XCTestCase {
         var draft = initial
         draft.games[0].setFavorite(false)
         let failing = CatalogStore(directory: root, publication: .init(syncDirectory: { _ in throw POSIXError(.EIO) },
-                                                                      publish: CatalogPublication.atomic.publish))
+                                                                       publish: CatalogPublication.atomic.publish))
         XCTAssertThrowsError(try failing.save(draft, expectedRevision: initial.revision)) {
             XCTAssertEqual($0 as? CatalogStoreError, .commitUncertain)
         }
@@ -234,7 +234,6 @@ final class CatalogStoreTests: XCTestCase {
             XCTAssertEqual($0 as? CatalogStoreError, .staleRevision)
         }
     }
-
 
     /// A store made without the Porting module's import never reads or touches nxnative's `library.json`.
     func testStoreWithoutLegacyImportIgnoresLibraryJSON() throws {

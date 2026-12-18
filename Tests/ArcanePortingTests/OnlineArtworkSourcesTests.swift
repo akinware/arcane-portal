@@ -1,7 +1,7 @@
-import XCTest
 import AppKit
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class OnlineArtworkSourcesTests: XCTestCase {
     private final class RoutedClient: ArtworkHTTPClient {
@@ -64,7 +64,7 @@ final class OnlineArtworkSourcesTests: XCTestCase {
         client.routes[first.absoluteString] = Data(#"{"total":0,"items":[]}"#.utf8)
         client.routes[second.absoluteString] = lumenSearch
         let id = await SteamStoreArt.findAppID(names: ["Lumen Tale", "LumenTale: Memories of Trey",
-                                                      "LumenTale: Memories of Trey"], client: client)
+                                                       "LumenTale: Memories of Trey"], client: client)
         XCTAssertEqual(id, 2261430)
         XCTAssertEqual(client.asked, [first, second], "the same name is not searched twice")
     }

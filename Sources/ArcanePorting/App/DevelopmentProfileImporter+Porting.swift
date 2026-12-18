@@ -16,7 +16,7 @@ extension DevelopmentProfileImporter {
             _ = try decoder.decode(LibraryFile.self, from: data)
         },
         "catalog.json": checkCatalog,
-        "catalog.json.bak": checkCatalog,
+        "catalog.json.bak": checkCatalog
     ]
 
     private static let checkCatalog: Check = { data, copy in

@@ -1,7 +1,7 @@
 import AppKit
+import ArcanePorting
 import Foundation
 import NXLibraryCore
-import ArcanePorting
 
 /// What the Nintendo store says about each Switch game (name, description, screenshots, store page), in the app
 /// language: loaded when a game is selected or opened, kept on disk, brought to a new language in the background one
@@ -215,8 +215,7 @@ final class StoreMetadataModel: ObservableObject {
     /// Keeps the player's value for a field, or (nil) goes back to the store's.
     func pickMetadata(_ value: String?, field: MetadataField, for game: PortedGame) {
         let key = app.personalizationKey(for: game)
-        if let value { MetadataPicks.shared.set(value, titleID: key, field: field) }
-        else { MetadataPicks.shared.remove(titleID: key, field: field) }
+        if let value { MetadataPicks.shared.set(value, titleID: key, field: field) } else { MetadataPicks.shared.remove(titleID: key, field: field) }
         if let original = storeMetadataOriginals[game.id] { setStoreMetadata(original, for: game) }
     }
 

@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// Input: the key monitor, the wheel, the gamepad, navigation, back and activating a row.
 extension GameOptionsView {
@@ -34,7 +34,7 @@ extension GameOptionsView {
             case 124: horizontal(by: 1)
             case 36, 76, 49: activateFocused()
             case 53: back()
-            case 16: toggleInfo()   // Y
+            case 16: toggleInfo() // Y
             default: return event
             }
             return nil

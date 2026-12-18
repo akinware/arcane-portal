@@ -1,7 +1,7 @@
-import Foundation
 import AppKit
-import ImageIO
 import Combine
+import Foundation
+import ImageIO
 import os
 
 public enum ArtworkKind: String, Codable {
@@ -146,7 +146,7 @@ public final class ArtworkStore: ObservableObject {
 
         do {
             let (data, http) = try await client.data(for: request)
-            guard (200..<300).contains(http.statusCode), !data.isEmpty else {
+            guard (200 ..< 300).contains(http.statusCode), !data.isEmpty else {
                 if kind == .hero, fetchURL.absoluteString != "https://api.nlib.cc/nx/\(titleID)/banner",
                    titleID.count == 16, titleID.hasPrefix("0100") {
                     return await fetch(titleID: titleID,
@@ -193,7 +193,7 @@ public final class ArtworkStore: ObservableObject {
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         do {
             let (data, http) = try await client.data(for: request)
-            guard (200..<300).contains(http.statusCode), !data.isEmpty else { return nil }
+            guard (200 ..< 300).contains(http.statusCode), !data.isEmpty else { return nil }
             let jpeg = await Task.detached(priority: .utility) {
                 Self.downsample(data, maxPixelSize: 1600)
             }.value
@@ -223,8 +223,8 @@ public final class ArtworkStore: ObservableObject {
     public func trimCache(maxBytes: Int64 = 300 * 1024 * 1024) {
         guard maxBytes > 0,
               let enumerator = fileManager.enumerator(
-                at: cacheDirectory,
-                includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
+                  at: cacheDirectory,
+                  includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
               ) else { return }
         var files: [(URL, Int64, Date)] = []
         for case let url as URL in enumerator {

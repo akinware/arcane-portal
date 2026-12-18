@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Porting → New games: the defaults copied into each new ported game, rumble included.
 struct SettingsGamesSection: View {
@@ -64,7 +64,7 @@ struct SettingsGamesSection: View {
                 let renderScalePercent = "\(Int((settings.settings.gameDefaults.renderScale * 100).rounded()))%"
                 HStack(spacing: 10) {
                     Slider(value: $settings.settings.gameDefaults.renderScale,
-                           in: 0.5...1.0, step: 0.05)
+                           in: 0.5 ... 1.0, step: 0.05)
                         .frame(width: 170)
                         .accessibilityLabel(L10n.text("Render scale", context: localization))
                         .accessibilityValue(renderScalePercent)
@@ -82,7 +82,7 @@ struct SettingsGamesSection: View {
             SeleneRow("Rumble strength",
                       subtitle: "Vibration strength",
                       info: "Default haptic feedback multiplier (0: muted, 1: subtle, 2: standard, 3: intense) passed to game builds supporting macOS controller haptics.") {
-                Stepper(value: $settings.settings.gameDefaults.rumbleGain, in: 0...3) {
+                Stepper(value: $settings.settings.gameDefaults.rumbleGain, in: 0 ... 3) {
                     Text("\(settings.settings.gameDefaults.rumbleGain)")
                         .seleneFont(15, .semibold, design: .monospaced)
                         .foregroundColor(SeleneTheme.glyph)

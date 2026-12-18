@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class IGDBRatingTests: XCTestCase {
     private let credentials = IGDBCredentials(clientID: "fixtureClient123456", clientSecret: "fixtureSecret123456")!
@@ -52,7 +52,7 @@ final class IGDBRatingTests: XCTestCase {
         XCTAssertEqual(rating.score, 83.5)
         XCTAssertEqual(rating.reviewCount, 12)
         XCTAssertEqual(rating.sourceURL.absoluteString, "https://www.igdb.com/games/fixture")
-        XCTAssertEqual(rating.starFills.reduce(0,+), 4.175, accuracy: 0.0001)
+        XCTAssertEqual(rating.starFills.reduce(0, +), 4.175, accuracy: 0.0001)
         XCTAssertNil(rating.entityID)
         XCTAssertFalse(rating.isCommunity)
         let userOnly = Data("[{\"id\":10,\"name\":\"Fixture\",\"rating\":99,\"rating_count\":100,\"platforms\":[130]}]".utf8)
@@ -129,7 +129,7 @@ final class IGDBRatingTests: XCTestCase {
                 XCTAssertTrue(body.contains(",rating,rating_count,"))
             }
             return (request.url!.host == "id.twitch.tv" ? token : community,
-             HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         })
         let found = await service.load(query, credentials: credentials)
         XCTAssertEqual(found.rating?.isCommunity, true)
@@ -163,7 +163,7 @@ final class IGDBRatingTests: XCTestCase {
         XCTAssertEqual(query.name, "Official Fixture")
         XCTAssertNil(query.steamAppID)
         XCTAssertEqual(try JSONDecoder().decode(CriticRatingQuery.self,
-                       from: Data(#"{"name":"Fixture","platform":"switch"}"#.utf8)).platform, .switch)
+                                                from: Data(#"{"name":"Fixture","platform":"switch"}"#.utf8)).platform, .switch)
         XCTAssertEqual(try JSONDecoder().decode(CriticRatingQuery.self, from: JSONEncoder().encode(query)), query)
     }
 
@@ -235,7 +235,7 @@ final class IGDBRatingTests: XCTestCase {
         XCTAssertEqual(all[1].value(forHTTPHeaderField: "Authorization"), "Bearer fixtureToken")
         XCTAssertFalse(String(decoding: all[1].httpBody!, as: UTF8.self).contains("fixtureSecret"))
         let offline = IGDBRatingService(directory: root, transport: { _ in throw URLError(.notConnectedToInternet) })
-        let retained = await offline.load(query, credentials: credentials, now: Date().addingTimeInterval(8*86400))
+        let retained = await offline.load(query, credentials: credentials, now: Date().addingTimeInterval(8 * 86400))
         XCTAssertEqual(retained.rating, first.rating)
         XCTAssertTrue(retained.isStale)
     }
@@ -244,8 +244,7 @@ final class IGDBRatingTests: XCTestCase {
             (Data("{\"message\":\"secret response must never be shown\"}".utf8),
              HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!)
         })
-        do { try await service.check(credentials); XCTFail("Rejected credentials must fail") }
-        catch { XCTAssertEqual(error as? IGDBError, .rejected) }
+        do { try await service.check(credentials); XCTFail("Rejected credentials must fail") } catch { XCTAssertEqual(error as? IGDBError, .rejected) }
     }
     func testSettingsSearchFindsIGDBInGeneralAPIServices() {
         XCTAssertEqual(SettingsCatalog.search("IGDB").first { $0.id == "igdb" }?.group, .apiServices)
@@ -270,7 +269,7 @@ final class IGDBRatingTests: XCTestCase {
         })
         async let a = service.load(query, credentials: credentials)
         async let b = service.load(query, credentials: credentials)
-        let values = await (a,b)
+        let values = await (a, b)
         XCTAssertEqual(values.0.rating?.score, 83.5)
         XCTAssertEqual(values.0.rating, values.1.rating)
         let tokens = await calls.tokens, games = await calls.games
@@ -283,8 +282,7 @@ final class IGDBRatingTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let service = IGDBRatingService(directory: root, transport: { _ in
             started.fulfill()
-            do { try await Task.sleep(nanoseconds: 10_000_000_000); throw IGDBError.unreachable }
-            catch { stopped.fulfill(); throw error }
+            do { try await Task.sleep(nanoseconds: 10_000_000_000); throw IGDBError.unreachable } catch { stopped.fulfill(); throw error }
         })
         let task = Task { await service.load(query, credentials: credentials) }
         await fulfillment(of: [started], timeout: 2)

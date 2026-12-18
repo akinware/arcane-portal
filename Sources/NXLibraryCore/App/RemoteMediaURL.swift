@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Shared HTTPS and host-allowlist validation for remote media URLs and redirect hops.
 /// Requires `https`, forbids embedded credentials and non-default ports, and rejects
@@ -108,15 +108,15 @@ public enum RemoteMediaURL {
     private static func isNonPublicIPv6(_ bytes: [UInt8]) -> Bool {
         guard bytes.count == 16 else { return true }
         // Unspecified (::) and loopback (::1)
-        if bytes[0..<15].allSatisfy({ $0 == 0 }) && (bytes[15] == 0 || bytes[15] == 1) { return true }
+        if bytes[0 ..< 15].allSatisfy({ $0 == 0 }) && (bytes[15] == 0 || bytes[15] == 1) { return true }
         // IPv4-mapped (::ffff:0:0/96)
-        if bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xFF && bytes[11] == 0xFF {
+        if bytes[0 ..< 10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xFF && bytes[11] == 0xFF {
             let ip4 = (UInt32(bytes[12]) << 24) | (UInt32(bytes[13]) << 16)
                 | (UInt32(bytes[14]) << 8) | UInt32(bytes[15])
             return isNonPublicIPv4(ip4)
         }
         // IPv4-compatible (::/96, deprecated)
-        if bytes[0..<12].allSatisfy({ $0 == 0 }) { return true }
+        if bytes[0 ..< 12].allSatisfy({ $0 == 0 }) { return true }
         // Unique Local Addresses (fc00::/7)
         if (bytes[0] & 0xFE) == 0xFC { return true }
         // Link-local (fe80::/10) and deprecated site-local (fec0::/10)

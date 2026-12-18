@@ -59,7 +59,7 @@ public enum TileMotion {
     /// back as the loop repeats instead of sweeping back across the tile.
     public static func loop<Value>(period: Double, steps: Int,
                                    _ value: (Double) -> Value) -> (values: [Value], keyTimes: [Double]) {
-        let keyTimes = (0...steps).map { Double($0) / Double(steps) }
+        let keyTimes = (0 ... steps).map { Double($0) / Double(steps) }
         let times = keyTimes.dropLast().map { $0 * period } + [period.nextDown]
         return (times.map(value), keyTimes)
     }

@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Spotlight's single row of square tiles (Main.xaml SeleneGameRow + SeleneTileStyle).
 ///
@@ -81,8 +81,8 @@ struct SpotlightRowView: View {
                     .lineLimit(1)
                     .frame(width: canvas.u(420), alignment: .leading)
                     .offset(x: canvas.u(SpotlightRowGeometry.place(of: selected, selected: selected)
-                                        + 1 + Self.host * Self.grow + 16),
-                            y: canvas.u(3 + 7 * Self.grow + 160 + 14))
+                                + 1 + Self.host * Self.grow + 16),
+                    y: canvas.u(3 + 7 * Self.grow + 160 + 14))
                     .opacity(titleVisible ? 1 : 0)
                     .allowsHitTesting(false)
                     .zIndex(11)
@@ -149,7 +149,7 @@ struct SpotlightRowView: View {
         let tiles = window.map { index -> ClosedRange<CGFloat> in
             let i = CGFloat(index)
             let x = SpotlightRowGeometry.place(of: i, at: position) + 1 + shift
-            return x...(x + Self.host * SpotlightRowGeometry.scale(of: i, at: position))
+            return x ... (x + Self.host * SpotlightRowGeometry.scale(of: i, at: position))
         }
         return SpotlightEntrance.flights(tiles: tiles, rowWidth: canvas.size.width / unit)
     }

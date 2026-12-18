@@ -13,12 +13,7 @@ public indirect enum CatalogJSON: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
-        if c.decodeNil() { self = .null }
-        else if let value = try? c.decode(Bool.self) { self = .bool(value) }
-        else if let value = try? c.decode(Decimal.self) { self = .number(value) }
-        else if let value = try? c.decode(String.self) { self = .string(value) }
-        else if let value = try? c.decode([CatalogJSON].self) { self = .array(value) }
-        else { self = .object(try c.decode([String: CatalogJSON].self)) }
+        if c.decodeNil() { self = .null } else if let value = try? c.decode(Bool.self) { self = .bool(value) } else if let value = try? c.decode(Decimal.self) { self = .number(value) } else if let value = try? c.decode(String.self) { self = .string(value) } else if let value = try? c.decode([CatalogJSON].self) { self = .array(value) } else { self = .object(try c.decode([String: CatalogJSON].self)) }
     }
 
     public func encode(to encoder: Encoder) throws {

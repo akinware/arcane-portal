@@ -1,9 +1,9 @@
-import Foundation
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// Launching a Switch game: the launch screen, its checks and watching the launch.
 extension AppViewModel {

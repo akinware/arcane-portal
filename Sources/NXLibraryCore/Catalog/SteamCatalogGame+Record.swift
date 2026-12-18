@@ -22,8 +22,8 @@ extension SteamCatalogGame: CatalogSourceRecord {
                   installation.contentURL.standardizedFileURL != common,
                   installation.applications.allSatisfy({
                       $0.url.pathExtension.lowercased() == "app" && !$0.architectures.isEmpty &&
-                      NativeMacApplication.isWithin($0.url.standardizedFileURL, root: installation.contentURL.standardizedFileURL) &&
-                      NativeMacApplication.isWithin($0.executableURL.standardizedFileURL, root: $0.url.standardizedFileURL)
+                          NativeMacApplication.isWithin($0.url.standardizedFileURL, root: installation.contentURL.standardizedFileURL) &&
+                          NativeMacApplication.isWithin($0.executableURL.standardizedFileURL, root: $0.url.standardizedFileURL)
                   }) else { throw CatalogModelError.invalidRecord }
             if installation.availability == .available, installation.primaryApplication == nil {
                 throw CatalogModelError.invalidRecord

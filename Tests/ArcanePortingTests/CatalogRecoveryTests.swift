@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class CatalogRecoveryTests: XCTestCase {
     private func prepared() throws -> (URL, CatalogStore, CatalogDocument, Data) {

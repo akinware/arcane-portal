@@ -46,8 +46,8 @@ public struct ExtractedSourceCatalog {
     /// updates/<version>/ folders, by version.
     private static func updateFolders(_ folder: URL) -> [(version: Int, url: URL)] {
         let entries = (try? FileManager.default.contentsOfDirectory(at: folder.appendingPathComponent("updates"),
-                                                                   includingPropertiesForKeys: [.isDirectoryKey],
-                                                                   options: .skipsHiddenFiles)) ?? []
+                                                                    includingPropertiesForKeys: [.isDirectoryKey],
+                                                                    options: .skipsHiddenFiles)) ?? []
         return entries.compactMap { url in
             guard isDirectory(url), url.lastPathComponent.allSatisfy(\.isNumber), let version = Int(url.lastPathComponent),
                   version > 0 else { return nil }
@@ -112,12 +112,12 @@ public struct ExtractedSourceCatalog {
         let offset = Int(number(data, at: 0x70, count: 4))
         let length = number(data, at: 0x74, count: 4)
         guard length >= 0x18, offset <= data.count - 0x18,
-              data.subdata(in: offset..<offset + 4) == Data("ACI0".utf8) else { throw EngineSourceError.invalidDump("invalid ACI0 section") }
+              data.subdata(in: offset ..< offset + 4) == Data("ACI0".utf8) else { throw EngineSourceError.invalidDump("invalid ACI0 section") }
         return number(data, at: offset + 0x10, count: 8)
     }
 
     private func number(_ data: Data, at offset: Int, count: Int) -> UInt64 {
-        (0..<count).reduce(0) { $0 | UInt64(data[offset + $1]) << (8 * $1) }
+        (0 ..< count).reduce(0) { $0 | UInt64(data[offset + $1]) << (8 * $1) }
     }
 
     private func source(_ folder: URL, kind: SourceKind, title: UInt64, version: Int) throws -> DetectedSource {

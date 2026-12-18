@@ -1,16 +1,11 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// The launch screen of a game Play started here, nxnative or Steam.
 struct LaunchOverlayState: Equatable {
     let game: PlayedGame
     var isReady = false
-
-    init(game: PlayedGame, isReady: Bool = false) {
-        self.game = game
-        self.isReady = isReady
-    }
 }
 
 /// Selene's launch screen: art drifting closer and the logo coming in once (`LaunchMotion`) while the game starts,

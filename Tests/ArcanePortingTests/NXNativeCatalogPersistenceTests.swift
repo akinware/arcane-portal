@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class NXNativeCatalogPersistenceTests: XCTestCase {
     private var dir: URL!
@@ -116,13 +116,13 @@ final class NXNativeCatalogPersistenceTests: XCTestCase {
         game.isFavorite = true
         game.settings.metalHUD = true
         game.pendingInstall = PendingInstall(tempApp: dir.appendingPathComponent("waiting/Game.app"), finalApp: app,
-            record: BuildRecord(startedAt: Date(timeIntervalSince1970: 1), engineCommit: "2716f78"),
-            toolchain: ToolchainInfo(engineCommit: "2716f78"))
+                                             record: BuildRecord(startedAt: Date(timeIntervalSince1970: 1), engineCommit: "2716f78"),
+                                             toolchain: ToolchainInfo(engineCommit: "2716f78"))
         game.portingFailure = .failed
         game.portingFailureReason = PortingFailureReason(kind: .diskFull, detail: "Synthetic failure")
         try store.updateNXNativeGames { $0 = [game] }
 
-        for _ in 0..<3 {
+        for _ in 0 ..< 3 {
             let scanned = importer.scan(directories: [apps]).map { importer.makeGame(from: $0) }
             let merged = try store.mergeNXNative(scanned: scanned)
             let saved = try XCTUnwrap(store.load().nxnativeGames.first)

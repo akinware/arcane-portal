@@ -1,6 +1,6 @@
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
 
 /// Drives the Setup check: probes off the main thread, runs each card's action
 /// with live progress, and fixes what it can by itself each time the screen
@@ -231,7 +231,7 @@ final class SetupCheckModel: ObservableObject {
 
     private var environment: [String: String] {
         viewModel.setup.engineToolchain.environment(base: ProcessInfo.processInfo.environment,
-                                              developerDir: viewModel.setup.resolvedDeveloperDir())
+                                                    developerDir: viewModel.setup.resolvedDeveloperDir())
     }
 
     private func stream(_ executable: String, _ arguments: [String], env: [String: String],

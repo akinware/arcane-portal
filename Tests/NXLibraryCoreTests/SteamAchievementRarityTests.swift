@@ -1,7 +1,7 @@
-import XCTest
 import ImageIO
-import UniformTypeIdentifiers
 @testable import NXLibraryCore
+import UniformTypeIdentifiers
+import XCTest
 
 final class SteamAchievementRarityTests: XCTestCase {
     private var root: URL!
@@ -53,7 +53,7 @@ final class SteamAchievementRarityTests: XCTestCase {
         })
         let first = await service.achievementIcon(appID: 7, file: "bad.jpg")
         XCTAssertNil(first)
-        let busy = (0..<6).map { index in Task { await service.achievementIcon(appID: 7, file: "busy\(index).jpg") } }
+        let busy = (0 ..< 6).map { index in Task { await service.achievementIcon(appID: 7, file: "busy\(index).jpg") } }
         try await Task.sleep(nanoseconds: 50_000_000)
         let started = Date()
         let again = await service.achievementIcon(appID: 7, file: "bad.jpg")
@@ -132,7 +132,7 @@ final class SteamAchievementRarityTests: XCTestCase {
             return png
         })
         let icons = await withTaskGroup(of: URL?.self) { group in
-            for index in 0..<15 { group.addTask { await service.achievementIcon(appID: 7, file: "icon\(index).jpg") } }
+            for index in 0 ..< 15 { group.addTask { await service.achievementIcon(appID: 7, file: "icon\(index).jpg") } }
             return await group.reduce(into: [URL?]()) { $0.append($1) }
         }
         XCTAssertEqual(icons.compactMap { $0 }.count, 15)
@@ -147,7 +147,7 @@ final class SteamAchievementRarityTests: XCTestCase {
             try await Task.sleep(nanoseconds: 300_000_000)
             return png
         })
-        let busy = (0..<6).map { index in Task { await service.achievementIcon(appID: 7, file: "busy\(index).jpg") } }
+        let busy = (0 ..< 6).map { index in Task { await service.achievementIcon(appID: 7, file: "busy\(index).jpg") } }
         try await Task.sleep(nanoseconds: 50_000_000)
         let waiting = Task { await service.achievementIcon(appID: 7, file: "late.jpg") }
         try await Task.sleep(nanoseconds: 50_000_000)

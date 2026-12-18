@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 struct SettingsSpotlightSection: View {
     @ObservedObject var settings: AppSettingsStore

@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class GameRuntimeConfigTests: XCTestCase {
     func testExistingReviewLoadsTheGameAndSavesTheEditedValues() throws {
@@ -30,7 +30,7 @@ final class GameRuntimeConfigTests: XCTestCase {
 
     func testBuildLanguageBelongsToTheGamesConfiguration() throws {
         let game = try JSONDecoder().decode(GameRuntimeConfig.self,
-            from: JSONEncoder().encode(GameRuntimeConfig(language: "it")))
+                                            from: JSONEncoder().encode(GameRuntimeConfig(language: "it")))
         XCTAssertEqual(game.languageForBuild, "it")
         XCTAssertNil(GameRuntimeConfig(language: "auto").languageForBuild)
         XCTAssertNil(GameRuntimeConfig(language: "").languageForBuild)

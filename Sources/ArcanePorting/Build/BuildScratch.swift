@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 import NXLibraryCore
 
 /// Where a build's working files go: the workspace (links to the sources, the extracted game and the shader cache)

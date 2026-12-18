@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 import NXLibraryCore
 
 public enum StorageCleanupError: LocalizedError {
@@ -118,7 +118,7 @@ public final class StorageManager {
         let url = URL(fileURLWithPath: path).standardizedFileURL
         guard url.lastPathComponent.lowercased() == "\(title.lowercased())_build",
               url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
-                == URL(fileURLWithPath: workspace).resolvingSymlinksInPath().standardizedFileURL.path,
+              == URL(fileURLWithPath: workspace).resolvingSymlinksInPath().standardizedFileURL.path,
               (try? fm.destinationOfSymbolicLink(atPath: url.path)) == nil else {
             throw StorageCleanupError.unsafeCache
         }

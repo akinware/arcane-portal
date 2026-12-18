@@ -1,8 +1,8 @@
-import Foundation
 import CoreGraphics
+import Foundation
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// Writes the player's icon into a game app Arcane built, and puts the game's own icon back.
 ///
@@ -195,8 +195,8 @@ public struct AppIconWriter {
         func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[(y * width + x) * 4 + 3] }
         // Rows in memory run from the top: the box is in CGImage cropping coordinates.
         var minX = width, minY = height, maxX = -1, maxY = -1
-        for y in 0..<height {
-            for x in 0..<width where alpha(x, y) > 127 {
+        for y in 0 ..< height {
+            for x in 0 ..< width where alpha(x, y) > 127 {
                 minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
             }
         }
@@ -204,8 +204,8 @@ public struct AppIconWriter {
         // The edge colour: the average of the opaque pixels in a thin ring inside the box.
         let ring = max(1, min(maxX - minX, maxY - minY) / 25)
         var sum = (r: 0, g: 0, b: 0, n: 0)
-        for y in minY...maxY {
-            for x in minX...maxX {
+        for y in minY ... maxY {
+            for x in minX ... maxX {
                 guard x - minX < ring || maxX - x < ring || y - minY < ring || maxY - y < ring else { continue }
                 let i = (y * width + x) * 4
                 guard pixels[i + 3] == 255 else { continue }

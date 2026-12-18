@@ -36,9 +36,9 @@ public struct CheatFile: Equatable, Sendable {
 
     /// hle_cheats.c FILE_MAX: a larger file is not a cheat file.
     public static let maxBytes = 4 << 20
-    static let maxCheats = 256        // CHEAT_MAX
-    static let maxWords = 0x2000      // INS_MAX
-    static let nameLimit = 127        // NAME_MAX - 1
+    static let maxCheats = 256 // CHEAT_MAX
+    static let maxWords = 0x2000 // INS_MAX
+    static let nameLimit = 127 // NAME_MAX - 1
 
     public static func parse(_ text: String) -> CheatFile { parse(Data(text.utf8)) }
 
@@ -135,13 +135,14 @@ public struct CheatFile: Equatable, Sendable {
         func plain(_ e: CheatEntry) -> Bool { e.kind != .master && e.kind != .label && !e.neverDecrease }
         for i in entries.indices where !entries[i].metaPairName.isEmpty && pair[i] < 0 && plain(entries[i]) && entries[i].broken == nil {
             if let j = entries.indices.first(where: { $0 != i && pair[$0] < 0 && plain(entries[$0]) && entries[$0].broken == nil
-                && entries[$0].rawName == entries[i].metaPairName }) {
+                    && entries[$0].rawName == entries[i].metaPairName
+            }) {
                 pair[i] = j; pair[j] = i
             }
         }
         for i in entries.indices where pair[i] < 0 && plain(entries[i]) {
             guard let a = Self.onOffSplit(entries[i].rawName) else { continue }
-            for j in (i + 1)..<entries.count where pair[j] < 0 && plain(entries[j]) {
+            for j in (i + 1) ..< entries.count where pair[j] < 0 && plain(entries[j]) {
                 guard let b = Self.onOffSplit(entries[j].rawName), a.off != b.off,
                       a.base.caseInsensitiveCompare(b.base) == .orderedSame else { continue }
                 pair[i] = j; pair[j] = i; off[i] = a.off; off[j] = b.off
@@ -157,7 +158,7 @@ public struct CheatFile: Equatable, Sendable {
     /// hle_cheats.c onoff_split: the base name and whether the name is the off half; nil when it has neither form.
     static func onOffSplit(_ name: String) -> (base: String, off: Bool)? {
         var b = Array(name.utf8)
-        while let last = b.last, last == 0x20 || (0x09...0x0D).contains(last) { b.removeLast() }
+        while let last = b.last, last == 0x20 || (0x09 ... 0x0D).contains(last) { b.removeLast() }
         if let last = b.last, last == UInt8(ascii: ")") || last == UInt8(ascii: "]") { b.removeLast() }
         func ends(_ s: String) -> Bool {
             let t = Array(s.utf8)
@@ -183,13 +184,13 @@ private struct Parser {
     }
 
     private static func isHex(_ c: UInt8) -> Bool {
-        (0x30...0x39).contains(c) || (0x41...0x46).contains(c) || (0x61...0x66).contains(c)
+        (0x30 ... 0x39).contains(c) || (0x41 ... 0x46).contains(c) || (0x61 ... 0x66).contains(c)
     }
 
     private static func hexValue(_ c: UInt8) -> UInt32 {
         switch c {
-        case 0x30...0x39: return UInt32(c - 0x30)
-        case 0x41...0x46: return UInt32(c - 0x41 + 10)
+        case 0x30 ... 0x39: return UInt32(c - 0x30)
+        case 0x41 ... 0x46: return UInt32(c - 0x41 + 10)
         default: return UInt32(c - 0x61 + 10)
         }
     }
@@ -202,7 +203,7 @@ private struct Parser {
         for i in raw.indices {
             let c = raw[i]
             if (c == UInt8(ascii: "[") || c == UInt8(ascii: "{")) && i >= 8,
-               raw[(i - 8)..<i].allSatisfy(Self.isHex),
+               raw[(i - 8) ..< i].allSatisfy(Self.isHex),
                i == 8 || [0x20, 0x09, 0x0A, 0x0D].contains(raw[i - 9]) {
                 out.append(0x0B)
             }
@@ -211,7 +212,7 @@ private struct Parser {
         var result: [(ArraySlice<UInt8>, Int)] = []
         var start = 0, line = 1
         for i in out.indices where out[i] == 0x0A || out[i] == 0x0B {
-            result.append((out[start..<i], line))
+            result.append((out[start ..< i], line))
             if out[i] == 0x0A { line += 1 }
             start = i + 1
         }
@@ -236,7 +237,7 @@ private struct Parser {
                 if length > CheatFile.nameLimit {
                     while keep > 0 && rest[rest.startIndex + 1 + keep] & 0xC0 == 0x80 { keep -= 1 }
                 }
-                let nameBytes = rest[(rest.startIndex + 1)..<(rest.startIndex + 1 + keep)]
+                let nameBytes = rest[(rest.startIndex + 1) ..< (rest.startIndex + 1 + keep)]
                 let name = String(decoding: nameBytes, as: UTF8.self)
                 var marker: (kind: Int, name: String)?
                 if name.hasSuffix("--"), name.utf8.count >= 4 {
@@ -267,7 +268,7 @@ private struct Parser {
                 var k = token.startIndex
                 while k < token.endIndex {
                     guard got.count < CheatFile.maxWords else { break tokens }
-                    got.append(token[k..<(k + 8)].reduce(UInt32(0)) { $0 << 4 | Self.hexValue($1) })
+                    got.append(token[k ..< (k + 8)].reduce(UInt32(0)) { $0 << 4 | Self.hexValue($1) })
                     k += 8
                 }
             }
@@ -324,7 +325,7 @@ enum CheatDecoder {
         case 0, 1:
             let t = w >> 24 & 0xF
             guard widthOK(t) else { return refuse("width") }
-            if op == 1, !(1...6).contains(w >> 16 & 0xF) { return refuse("condition") }
+            if op == 1, !(1 ... 6).contains(w >> 16 & 0xF) { return refuse("condition") }
             guard n >= 2 else { return refuse("truncated") }
             if t == 8 { guard n >= 4 else { return refuse("truncated") }; len = 4 } else { len = 3 }
         case 2:
@@ -365,7 +366,7 @@ enum CheatDecoder {
         case 0xC0:
             let t = w >> 20 & 0xF
             guard widthOK(t) else { return refuse("width") }
-            guard (1...6).contains(w >> 16 & 0xF) else { return refuse("condition") }
+            guard (1 ... 6).contains(w >> 16 & 0xF) else { return refuse("condition") }
             switch w >> 8 & 0xF {
             case 0, 2: guard n >= 2 else { return refuse("truncated") }; len = 2
             case 1, 3, 5: len = 1

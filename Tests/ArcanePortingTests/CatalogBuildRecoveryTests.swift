@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class CatalogBuildRecoveryTests: XCTestCase {
     private func generation(_ name: String, basedOn original: PortedGame) -> PortedGame {

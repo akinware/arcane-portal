@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Which pill of a confirmation dialog has focus.
 enum SeleneConfirmButton: Equatable {
@@ -134,7 +134,7 @@ struct SeleneDialogNotes: View {
     /// Bold and code inside a line, as GitHub shows them.
     private func inline(_ text: String) -> Text {
         Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-             ?? AttributedString(text))
+            ?? AttributedString(text))
     }
 }
 

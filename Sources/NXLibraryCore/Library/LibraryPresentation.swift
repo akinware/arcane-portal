@@ -16,7 +16,7 @@ public struct LibraryPresentation: Equatable {
 
     /// The values as the screens show them; each source's entry fills them from its own facts.
     package init(title: String, eyebrow: String, genres: [String], publisher: String?, releaseYear: String?, playtime: String,
-         lastPlayed: String, platform: String, console: String, sourcesDetached: Bool, summary: String) {
+                 lastPlayed: String, platform: String, console: String, sourcesDetached: Bool, summary: String) {
         self.title = title; self.eyebrow = eyebrow; self.genres = genres; self.publisher = publisher
         self.releaseYear = releaseYear; self.playtime = playtime; self.lastPlayed = lastPlayed
         self.platform = platform; self.console = console; self.sourcesDetached = sourcesDetached; self.summary = summary
@@ -24,7 +24,7 @@ public struct LibraryPresentation: Equatable {
 
     /// A Steam game (the base's own source).
     package init(steamRecord game: CatalogGame, metadata steamMetadata: SteamMetadata?,
-         overrides: [MetadataField: String], totalPlaytime: TimeInterval, lastPlayed: Date?, now: Date) {
+                 overrides: [MetadataField: String], totalPlaytime: TimeInterval, lastPlayed: Date?, now: Date) {
         // Reject facts accidentally delivered for another external identity.
         let facts = steamMetadata.flatMap { $0.appID == game.steamGame?.appID ? $0 : nil }
         title = game.name

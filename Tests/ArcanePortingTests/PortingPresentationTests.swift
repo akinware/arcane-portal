@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class PortingPresentationTests: XCTestCase {
     private func progress(_ events: [BuildEvent]) -> PortingProgress {

@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class EngineUpgradeSourcesTests: XCTestCase {
     func testMultipleTitlesNeedAnExplicitChoiceButRescansKeepTheChosenTitle() {
@@ -55,10 +55,10 @@ final class EngineUpgradeSourcesTests: XCTestCase {
         try FileManager.default.createDirectory(at: exefs, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("romfs"), withIntermediateDirectories: true)
         var bytes = Data(repeating: 0, count: 0x100)
-        bytes.replaceSubrange(0..<4, with: Data("META".utf8))
+        bytes.replaceSubrange(0 ..< 4, with: Data("META".utf8))
         bytes[0x70] = 0x80; bytes[0x74] = 0x20
-        bytes.replaceSubrange(0x80..<0x84, with: Data("ACI0".utf8))
-        for i in 0..<8 { bytes[0x90 + i] = UInt8(truncatingIfNeeded: title >> (8 * i)) }
+        bytes.replaceSubrange(0x80 ..< 0x84, with: Data("ACI0".utf8))
+        for i in 0 ..< 8 { bytes[0x90 + i] = UInt8(truncatingIfNeeded: title >> (8 * i)) }
         try bytes.write(to: exefs.appendingPathComponent("main.npdm"))
         try Data("synthetic code".utf8).write(to: exefs.appendingPathComponent("main"))
         try Data("synthetic data".utf8).write(to: folder.appendingPathComponent("romfs/data"))
@@ -263,10 +263,10 @@ final class EngineUpgradeSourcesTests: XCTestCase {
         let bad = root.appendingPathComponent("broken.nsp")
         var skipped: [URL] = []
         let games = try SourceCatalog().scan(files: [bad, valid], skippingUnreadable: true,
-            onUnreadable: { url, _ in skipped.append(url) }, contentsReader: { url in
-                if url == bad { throw EngineSourceError.invalidPackage }
-                return []
-            })
+                                             onUnreadable: { url, _ in skipped.append(url) }, contentsReader: { url in
+                                                 if url == bad { throw EngineSourceError.invalidPackage }
+                                                 return []
+                                             })
         XCTAssertEqual(games.count, 1)
         XCTAssertEqual(skipped, [bad])
         XCTAssertThrowsError(try SourceCatalog().scan(files: [bad], skippingUnreadable: true))
@@ -326,31 +326,31 @@ final class EngineUpgradeSourcesTests: XCTestCase {
         guard FileManager.default.isExecutableFile(atPath: python.path) else { throw XCTSkip("system Python unavailable") }
         let toolchain = EngineToolchain(python: python, extraPath: [], isBundled: false)
         let reader = EnginePackageReader(repo: root, toolchain: toolchain,
-            keys: root.appendingPathComponent("private-key-input"),
-            developerDir: URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer"))
+                                         keys: root.appendingPathComponent("private-key-input"),
+                                         developerDir: URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer"))
         return (reader, root)
     }
 
     /// nxnative 5c4dc18f: one `package_reader` run reads every package's content metas; a package it cannot read is named with why.
     func testMetadataBridgeReadsEveryPackageInOneRun() throws {
         let (reader, root) = try readerFixture(#"""
-import contextlib
-def configure_dotnet(environment): pass
-@contextlib.contextmanager
-def package_reader(repo, keys, environment):
-    assert keys.name == 'private-key-input'
-    class Reader:
-        @staticmethod
-        def contents(paths):
-            print('probe progress must not reach the parser')
-            out = {}
-            for p in paths:
-                if p.name == 'merged.nsp': out[p] = [('Application', 0x0100000000000000, 0), ('Patch', 0x0100000000000800, 65536)]
-                elif p.name == 'base.nsz': out[p] = [('Application', 0x0100000000010000, 65536)]
-                else: out[p] = 'no content meta'
-            return out
-    yield Reader
-"""#)
+        import contextlib
+        def configure_dotnet(environment): pass
+        @contextlib.contextmanager
+        def package_reader(repo, keys, environment):
+            assert keys.name == 'private-key-input'
+            class Reader:
+                @staticmethod
+                def contents(paths):
+                    print('probe progress must not reach the parser')
+                    out = {}
+                    for p in paths:
+                        if p.name == 'merged.nsp': out[p] = [('Application', 0x0100000000000000, 0), ('Patch', 0x0100000000000800, 65536)]
+                        elif p.name == 'base.nsz': out[p] = [('Application', 0x0100000000010000, 65536)]
+                        else: out[p] = 'no content meta'
+                    return out
+            yield Reader
+        """#)
         let merged = root.appendingPathComponent("merged.nsp")
         let base = root.appendingPathComponent("base [v0].nsz")
         let renamed = root.appendingPathComponent("base.nsz")
@@ -367,16 +367,16 @@ def package_reader(repo, keys, environment):
     /// Keys that cannot open the meta NCAs stop the whole run with the engine's line, which names the missing key (never a value).
     func testMetadataBridgeReportsTheEnginesKeysMessage() throws {
         let (reader, root) = try readerFixture(#"""
-import contextlib
-class BuildError(Exception): pass
-def configure_dotnet(environment): pass
-@contextlib.contextmanager
-def package_reader(repo, keys, environment):
-    class Reader:
-        @staticmethod
-        def contents(paths): raise BuildError('prod.keys has no key_area_key_application_12 (firmware 19.0.0)')
-    yield Reader
-"""#)
+        import contextlib
+        class BuildError(Exception): pass
+        def configure_dotnet(environment): pass
+        @contextlib.contextmanager
+        def package_reader(repo, keys, environment):
+            class Reader:
+                @staticmethod
+                def contents(paths): raise BuildError('prod.keys has no key_area_key_application_12 (firmware 19.0.0)')
+            yield Reader
+        """#)
         XCTAssertThrowsError(try reader.contents(of: [(root.appendingPathComponent("game.nsp"), false)])) { error in
             XCTAssertEqual(error as? EngineSourceError, .unreadablePackages("prod.keys has no key_area_key_application_12 (firmware 19.0.0)"))
         }
@@ -385,14 +385,14 @@ def package_reader(repo, keys, environment):
     /// nxnative 641636e2 commits nx_extract as a native executable and removes configure_dotnet: the probe still reads.
     func testMetadataBridgeRunsWithoutDotnetConfiguration() throws {
         let (reader, root) = try readerFixture(#"""
-import contextlib
-@contextlib.contextmanager
-def package_reader(repo, keys, environment):
-    class Reader:
-        @staticmethod
-        def contents(paths): return {p: [('Application', 0x0100000000010000, 0)] for p in paths}
-    yield Reader
-"""#)
+        import contextlib
+        @contextlib.contextmanager
+        def package_reader(repo, keys, environment):
+            class Reader:
+                @staticmethod
+                def contents(paths): return {p: [('Application', 0x0100000000010000, 0)] for p in paths}
+            yield Reader
+        """#)
         let game = root.appendingPathComponent("game.nsp")
         XCTAssertEqual(try reader.contents(of: [(game, false)])[game],
                        .contents([PackageContent(kind: .base, titleId: 0x0100000000010000, version: 0)]))
@@ -401,18 +401,18 @@ def package_reader(repo, keys, environment):
     /// Engines before nxnative 5c4dc18f read one package at a time and only merged or unidentified ones.
     func testMetadataBridgeRunsWithTheOlderReaderContract() throws {
         let (reader, root) = try readerFixture(#"""
-import contextlib
-def is_merged(path): return path.name == 'merged.nsp'
-def configure_dotnet(environment): pass
-@contextlib.contextmanager
-def package_title_reader(repo, keys, environment):
-    assert keys.name == 'private-key-input'
-    class Reader:
-        def contents(self, path):
-            return [('Application', 0x0100000000000000, 0), ('Patch', 0x0100000000000800, 65536)]
-    print('probe progress must not reach the parser')
-    yield Reader()
-"""#)
+        import contextlib
+        def is_merged(path): return path.name == 'merged.nsp'
+        def configure_dotnet(environment): pass
+        @contextlib.contextmanager
+        def package_title_reader(repo, keys, environment):
+            assert keys.name == 'private-key-input'
+            class Reader:
+                def contents(self, path):
+                    return [('Application', 0x0100000000000000, 0), ('Patch', 0x0100000000000800, 65536)]
+            print('probe progress must not reach the parser')
+            yield Reader()
+        """#)
         let merged = root.appendingPathComponent("merged.nsp")
         let plain = root.appendingPathComponent("plain.nsp")
         let readings = try reader.contents(of: [(merged, true), (plain, true)])

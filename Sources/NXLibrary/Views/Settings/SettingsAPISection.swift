@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// General, optional connections; moving them here leaves stored credentials and provider behaviour intact.
 struct SettingsAPISection: View {
@@ -20,8 +20,8 @@ struct SettingsAPISection: View {
 
             SettingsSubheading(L10n.text("Ratings"))
             SeleneRow("IGDB", subtitle: igdb.message ?? (igdb.isConfigured
-                      ? "IGDB connected · Wikidata is the fallback"
-                      : "Optional critic scores with your own credentials")) {
+                    ? "IGDB connected · Wikidata is the fallback"
+                    : "Optional critic scores with your own credentials")) {
                 HStack(spacing: canvas.u(18)) {
                     Button(L10n.text(igdb.isConfigured ? "Edit credentials" : "Connect")) { igdb.isEditing = true }
                         .foregroundColor(SeleneTheme.glyph)
@@ -46,8 +46,7 @@ struct SettingsAPISection: View {
         .onChange(of: igdb.revision) { publishActions() }
     }
     private func steamGridDBAction() {
-        if viewModel.hasSteamGridDBKey { viewModel.removeSteamGridDBKey() }
-        else { viewModel.isEditingSteamGridDBKey = true }
+        if viewModel.hasSteamGridDBKey { viewModel.removeSteamGridDBKey() } else { viewModel.isEditingSteamGridDBKey = true }
     }
     private func publishActions() {
         onActions([

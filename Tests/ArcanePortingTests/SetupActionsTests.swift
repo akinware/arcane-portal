@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class SetupActionsTests: XCTestCase {
     private let pin = "af616f54652fa7f50a2e223ceed1d08a9bc83848"
@@ -17,7 +17,7 @@ final class SetupActionsTests: XCTestCase {
         let folder = URL(fileURLWithPath: "/Users/a b/nx native")
         XCTAssertEqual(SetupActions.gitCommands(for: .clone, folder: folder, pinned: pin), [
             ["clone", "--progress", SetupActions.engineRemote, "/Users/a b/nx native"],
-            ["-C", "/Users/a b/nx native", "checkout", "--detach", pin],
+            ["-C", "/Users/a b/nx native", "checkout", "--detach", pin]
         ])
         XCTAssertEqual(SetupActions.engineRemote, "https://github.com/seedds/nxnative")
     }
@@ -26,7 +26,7 @@ final class SetupActionsTests: XCTestCase {
         let folder = URL(fileURLWithPath: "/Users/me/nxnative")
         XCTAssertEqual(SetupActions.gitCommands(for: .checkout, folder: folder, pinned: pin), [
             ["-C", "/Users/me/nxnative", "fetch", "--progress", "origin"],
-            ["-C", "/Users/me/nxnative", "checkout", "--detach", pin],
+            ["-C", "/Users/me/nxnative", "checkout", "--detach", pin]
         ])
         XCTAssertEqual(SetupActions.gitCommands(for: .none, folder: folder, pinned: pin), [])
     }

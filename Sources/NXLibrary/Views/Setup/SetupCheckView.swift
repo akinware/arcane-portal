@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// "Let's get Arcane Portal ready" (Selene's SetupScreen): a card per thing Arcane
 /// needs, rising in one after another; the focused card's story in a fixed panel
@@ -80,7 +80,7 @@ struct SetupCheckView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { row, count in
                 HStack(spacing: canvas.u(Self.gap)) {
                     let start = rows.prefix(row).reduce(0, +)
-                    ForEach(start..<(start + count), id: \.self) { index in
+                    ForEach(start ..< (start + count), id: \.self) { index in
                         card(items[index], index: index)
                     }
                 }

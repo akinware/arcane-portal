@@ -1,7 +1,7 @@
 import AppKit
+import ArcanePorting
 import Combine
 import NXLibraryCore
-import ArcanePorting
 
 /// One panel's state; filesystem work runs on the library's serial save queue.
 final class SavePanelModel: ObservableObject {
@@ -74,9 +74,9 @@ final class SavePanelModel: ObservableObject {
     }
     private func transaction() -> SaveTransaction {
         SaveTransaction(store: store, isRunning: { RunningGameMonitor.runningApplication(for: self.game) != nil },
-            validateAccess: {
-                try self.viewModel.saveContext(for: self.game).requireWrites()
-            })
+                        validateAccess: {
+                            try self.viewModel.saveContext(for: self.game).requireWrites()
+                        })
     }
     func refresh(resultMessage: String? = nil) {
         guard lease == nil, !busy, issue == nil else { return }
@@ -87,8 +87,7 @@ final class SavePanelModel: ObservableObject {
             do {
                 let location = try self.viewModel.defaultSaveLocation(for: self.game)
                 if SaveTransaction.needsRecovery(location: location) {
-                    do { try self.transaction().recover(location: location) }
-                    catch let caught { error = caught }
+                    do { try self.transaction().recover(location: location) } catch let caught { error = caught }
                 }
                 context = try self.viewModel.saveContext(for: self.game)
                 latestBackup = try self.store.list(titleID: location.titleID).first?.created

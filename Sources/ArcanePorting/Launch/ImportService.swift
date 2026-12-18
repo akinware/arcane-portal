@@ -72,9 +72,9 @@ public final class ImportService {
             let items: [URL]
             do {
                 items = try fm.contentsOfDirectory(at: directory,
-                    includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey,
-                                                  .contentModificationDateKey],
-                    options: [.skipsHiddenFiles])
+                                                   includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey,
+                                                                                .contentModificationDateKey],
+                                                   options: [.skipsHiddenFiles])
             } catch {
                 warn("Cannot read \(directory.path). Check folder access or choose another Game apps folder. (\(error.localizedDescription))")
                 continue
@@ -83,8 +83,7 @@ public final class ImportService {
                 if item.pathExtension.lowercased() != "app" {
                     if let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]),
                        values.isDirectory == true, values.isSymbolicLink != true, values.isPackage != true {
-                        if depth < maximumDepth { enqueue(item, depth: depth + 1) }
-                        else { warn("Some subfolders are more than \(maximumDepth) levels deep. Choose their parent as Game apps to scan them.") }
+                        if depth < maximumDepth { enqueue(item, depth: depth + 1) } else { warn("Some subfolders are more than \(maximumDepth) levels deep. Choose their parent as Game apps to scan them.") }
                     }
                     continue
                 }
@@ -173,7 +172,7 @@ public final class ImportService {
         let plist = app.appendingPathComponent("Contents/Info.plist")
         guard let data = try? Data(contentsOf: plist),
               let object = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: Any] else { return nil }
+                  from: data, options: [], format: nil) as? [String: Any] else { return nil }
         return object
     }
 

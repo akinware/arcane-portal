@@ -1,9 +1,9 @@
-import Foundation
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings → Storage: measuring the library's space and asking to delete caches and logs (the deletion itself, which writes the shown state, stays in the type).
 extension AppViewModel {

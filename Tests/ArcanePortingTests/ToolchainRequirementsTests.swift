@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class ToolchainRequirementsTests: XCTestCase {
     func testCandidateRequirementsCertifyTheInstalledXcode27_2Compiler() {

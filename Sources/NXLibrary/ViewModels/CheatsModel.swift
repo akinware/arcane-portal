@@ -1,6 +1,6 @@
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
 
 /// What the Cheats row, panel, detail label and diagnostics know about one game's cheats.
 struct CheatContext {
@@ -73,7 +73,7 @@ final class CheatsModel {
         var store: CheatStore?
         if status == .ready, let buildID, let titleID {
             if let folder = CheatLocator.folder(titleID: titleID, appURL: game.url,
-                                                 home: FileManager.default.homeDirectoryForCurrentUser) {
+                                                home: FileManager.default.homeDirectoryForCurrentUser) {
                 store = CheatStore(folder: folder, titleID: titleID, buildID: buildID,
                                    canWrite: { RunningGameMonitor.runningApplication(for: game) == nil },
                                    trash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })

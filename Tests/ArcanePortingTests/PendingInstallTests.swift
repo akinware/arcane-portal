@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class PendingInstallTests: XCTestCase {
     func testRetryWaitsForTheChosenFolderToReturnAndKeepsItsOriginalDestination() throws {
@@ -36,8 +36,8 @@ final class PendingInstallTests: XCTestCase {
     private func makeApp(_ url: URL, version: String) throws {
         try FileManager.default.createDirectory(at: url.appendingPathComponent("Contents"), withIntermediateDirectories: true)
         let plist = try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version,
-                                                       "CFBundleIdentifier": "org.nxnative.0100000000000001",
-                                                       "DMTitleID": "0100000000000001", "CFBundleName": "Game"],
+                                                                          "CFBundleIdentifier": "org.nxnative.0100000000000001",
+                                                                          "DMTitleID": "0100000000000001", "CFBundleName": "Game"],
                                                        format: .xml, options: 0)
         try plist.write(to: url.appendingPathComponent("Contents/Info.plist"))
     }

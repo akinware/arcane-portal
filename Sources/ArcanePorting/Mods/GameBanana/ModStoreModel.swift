@@ -1,7 +1,7 @@
-import Foundation
 import Combine
-import os
+import Foundation
 import NXLibraryCore
+import os
 
 /// One of your games, as the store asks GameBanana about it: the names to match it by, last played first.
 public struct ModStoreGame: Equatable, Sendable {
@@ -127,7 +127,7 @@ public final class ModStoreModel: ObservableObject {
                     return await self.mods(for: game)
                 }
             }
-            for _ in 0..<concurrent { add() }
+            for _ in 0 ..< concurrent { add() }
             for await (titleID, result, wasOffline) in group {
                 offline = offline || wasOffline
                 guard !Task.isCancelled, let game = games.first(where: { $0.titleID == titleID }) else {

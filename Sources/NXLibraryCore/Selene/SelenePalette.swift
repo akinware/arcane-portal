@@ -57,7 +57,7 @@ public enum SelenePaletteCatalog {
     public static func pickerOrder(_ palettes: [SelenePalette]) -> [SelenePalette] {
         palettes.filter { $0.id == defaultID }
             + palettes.filter { $0.id != defaultID }
-                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     public static func load(from url: URL) throws -> [SelenePalette] {

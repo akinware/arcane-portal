@@ -1,12 +1,13 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// Starting a porting: the keys against the selection, adding the game, the build and its controls.
 extension PortingModel {
     // MARK: - Keys against the selection
+
     /// Keys that are too old or do not open the game disable Add and port.
     var keyCheckBlocks: Bool { keyCheck?.blocks == true }
 
@@ -38,6 +39,7 @@ extension PortingModel {
     }
 
     // MARK: - Build run
+
     var canStartBuild: Bool {
         !app.isBuilding
             && !app.isCleaningStorage
@@ -64,25 +66,25 @@ extension PortingModel {
     }
 
     #if DEBUG
-    /// Feeds sample events through the same reducer as a real build, for
-    /// SwiftUI previews and UI work without running nxnative.
-    func previewBuild() {
-        app.isBuilding = true
-        self.buildState = .running
-        self.buildWizardStep = 3
-        app.currentBuildGameID = app.libraryGames.first?.id
-        app.logs.removeAll()
-        self.buildStages.removeAll()
-        self.currentStageName = "Preparing build"
-        self.currentStepName = ""
-        self.progressFraction = 0
-        self.etaSeconds = nil
-        handleBuildEvent(.stage(k: 1, n: 8, name: "extract", step: "reading NSP"))
-        handleBuildEvent(.stageEnd(name: "extract", ok: true, elapsed: 1.2, summary: L10n.text("done")))
-        handleBuildEvent(.stage(k: 2, n: 8, name: "translate shaders", step: "metal"))
-        handleBuildEvent(.progress(fraction: 0.34, done: 120, total: 350, unit: "MB", eta: 42))
-        handleBuildEvent(.say("Sample event: this is the live build reducer."))
-    }
+        /// Feeds sample events through the same reducer as a real build, for
+        /// SwiftUI previews and UI work without running nxnative.
+        func previewBuild() {
+            app.isBuilding = true
+            self.buildState = .running
+            self.buildWizardStep = 3
+            app.currentBuildGameID = app.libraryGames.first?.id
+            app.logs.removeAll()
+            self.buildStages.removeAll()
+            self.currentStageName = "Preparing build"
+            self.currentStepName = ""
+            self.progressFraction = 0
+            self.etaSeconds = nil
+            handleBuildEvent(.stage(k: 1, n: 8, name: "extract", step: "reading NSP"))
+            handleBuildEvent(.stageEnd(name: "extract", ok: true, elapsed: 1.2, summary: L10n.text("done")))
+            handleBuildEvent(.stage(k: 2, n: 8, name: "translate shaders", step: "metal"))
+            handleBuildEvent(.progress(fraction: 0.34, done: 120, total: 350, unit: "MB", eta: 42))
+            handleBuildEvent(.say("Sample event: this is the live build reducer."))
+        }
     #endif
 
     func addSelectedGame(buildNow: Bool = false) {
@@ -142,7 +144,7 @@ extension PortingModel {
 
     @discardableResult
     func addGame(detected: DetectedGame, selected: [DetectedSource],
-                        folder: URL?, bundleId: String? = nil) throws -> PortedGame {
+                 folder: URL?, bundleId: String? = nil) throws -> PortedGame {
         let selectedGame = DetectedGame(
             baseTitleId: detected.baseTitleId,
             name: detected.name,
@@ -263,11 +265,11 @@ extension PortingModel {
         app.setup.isCheckingEnvironment = false
         let certified = report?.ok == true && !app.setup.allowUntestedToolchain && !app.setup.usesNewestEngine
         activeBuildToolchain = ToolchainInfo(engineCommit: app.setup.activeEngineCommit,
-            metalVersion: environmentStatus.metalVersion, xcodeVersion: environmentStatus.xcodeVersion,
-            verified: certified,
-            note: certified ? "Certified toolchain"
-                : app.setup.usesNewestEngine ? "Newest engine, not yet tested by Arcane Portal"
-                : "Untested toolchain (explicit override)")
+                                             metalVersion: environmentStatus.metalVersion, xcodeVersion: environmentStatus.xcodeVersion,
+                                             verified: certified,
+                                             note: certified ? "Certified toolchain"
+                                                 : app.setup.usesNewestEngine ? "Newest engine, not yet tested by Arcane Portal"
+                                                 : "Untested toolchain (explicit override)")
 
         let merged = try app.catalogRepository.mergeNXNative(scanned: [target], enableSource: true)
         app.applyCatalog(merged)
@@ -398,9 +400,9 @@ extension PortingModel {
         app.portingProgress = PortingProgress()
         app.frontGameID = target.id
         app.logs.append(LogEntry(level: .info,
-                             message: L10n.format("Build started for %@ (%@).", [String(describing: target.name), String(describing: titleId)])))
+                                 message: L10n.format("Build started for %@ (%@).", [String(describing: target.name), String(describing: titleId)])))
         app.logs.append(LogEntry(level: .info,
-                             message: L10n.format("Workspace: %@", [String(describing: workspace.directory.path)])))
+                                 message: L10n.format("Workspace: %@", [String(describing: workspace.directory.path)])))
         app.logs.append(LogEntry(
             level: .info,
             message: report?.ok == true

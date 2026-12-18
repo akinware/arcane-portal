@@ -1,6 +1,6 @@
 // swift-tools-version: 5.9
-import PackageDescription
 import Foundation
+import PackageDescription
 
 // GamePortKit (https://github.com/akinware/gameport) is used from a checkout next to this one when there is
 // one (`../gameport`, or `../kopru`, its working name), so both can be changed together; otherwise from GitHub.
@@ -18,10 +18,10 @@ let package = Package(
     products: [
         .library(name: "NXLibraryCore", targets: ["NXLibraryCore"]),
         .library(name: "ArcanePorting", targets: ["ArcanePorting"]),
-        .executable(name: "NXLibrary", targets: ["NXLibrary"]),
+        .executable(name: "NXLibrary", targets: ["NXLibrary"])
     ],
     dependencies: [
-        gamePortDependency,
+        gamePortDependency
     ],
     targets: [
         .target(name: "NXLibraryCore", path: "Sources/NXLibraryCore", resources: [.process("Resources")]),
@@ -31,7 +31,7 @@ let package = Package(
             dependencies: [
                 "NXLibraryCore",
                 "ArcanePorting",
-                .product(name: "GamePortKit", package: gamePortPackage),
+                .product(name: "GamePortKit", package: gamePortPackage)
             ],
             path: "Sources/NXLibrary"
         ),
@@ -44,6 +44,6 @@ let package = Package(
             name: "ArcanePortingTests",
             dependencies: ["NXLibraryCore", "ArcanePorting"],
             path: "Tests/ArcanePortingTests"
-        ),
+        )
     ]
 )

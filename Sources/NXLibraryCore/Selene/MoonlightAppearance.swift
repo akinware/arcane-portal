@@ -8,7 +8,7 @@ public enum MoonlightSurface: String, Sendable {
 public enum MoonlightChromatics {
     public static let period: Float = 180
     public static let intensity: Float = 0.5
-    public static let colors: [SIMD3<Float>] = [SIMD3(187,91,179), SIMD3(92,181,228), SIMD3(103,92,165)].map { $0 / 255 }
+    public static let colors: [SIMD3<Float>] = [SIMD3(187, 91, 179), SIMD3(92, 181, 228), SIMD3(103, 92, 165)].map { $0 / 255 }
 
     public static func sample(x: Float, y: Float, time: Float, offset: Float = 0) -> SIMD3<Float> {
         let phase = time / period * 2 * Float.pi

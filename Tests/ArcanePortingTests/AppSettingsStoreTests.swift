@@ -1,7 +1,7 @@
-import XCTest
+@testable import ArcanePorting
 import Combine
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 final class AppSettingsStoreTests: XCTestCase {
     func testFullscreenStartupSurvivesSavingAndOldSettingsStayWindowed() throws {

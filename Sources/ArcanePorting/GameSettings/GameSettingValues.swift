@@ -31,7 +31,7 @@ public enum GameSettingValues {
             guard let min = setting.min, let max = setting.max, max >= min else { return value }
             let step = (setting.step ?? 0.1) > 0 ? (setting.step ?? 0.1) : 0.1
             let count = Int(((max - min) / step).rounded())
-            let stops = (0...count).map { Swift.min(max, min + Double($0) * step) }
+            let stops = (0 ... count).map { Swift.min(max, min + Double($0) * step) }
             let x = LauncherSetting.number(value) ?? setting.defaultValue.flatMap(LauncherSetting.number) ?? min
             let next = delta > 0
                 ? (stops.first { $0 > x + 1e-9 } ?? stops[0])

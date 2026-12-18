@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// Left column of Settings: app mark, name and version, then the sections under their group headings.
 struct SettingsSidebar: View {

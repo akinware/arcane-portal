@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class DatabaseMetadataTests: XCTestCase {
     private let query = CriticRatingQuery(name: "Fixture™", platform: .switch2)
@@ -123,8 +123,7 @@ final class DatabaseMetadataTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let service = DatabaseMetadataService(database: .launchBox, directory: root, transport: { _ in
             started.fulfill()
-            do { try await Task.sleep(nanoseconds: 10_000_000_000); throw URLError(.timedOut) }
-            catch { stopped.fulfill(); throw error }
+            do { try await Task.sleep(nanoseconds: 10_000_000_000); throw URLError(.timedOut) } catch { stopped.fulfill(); throw error }
         })
         let query = query
         let task = Task { await service.load(query) }

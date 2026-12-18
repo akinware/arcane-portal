@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class SettingsCatalogTests: XCTestCase {
     private static let english = AppLocale(language: .english, region: nil, preferredLanguages: ["en"])
@@ -76,7 +76,7 @@ final class SettingsCatalogTests: XCTestCase {
             [.sources, .libraryGames, .storage],
             [.gamePort],
             [.engine, .keys, .library, .games, .cloudSaves, .portingStorage],
-            [.about, .console],
+            [.about, .console]
         ])
         XCTAssertEqual(groups.map(\.isPlatform), [false, false, false, true, true, false])
         XCTAssertEqual(SettingsSection.allCases, groups.flatMap(\.sections), "allCases follows the sidebar")
@@ -121,21 +121,21 @@ final class SettingsCatalogTests: XCTestCase {
     /// The rows in screen order, as before the Porting rows moved to their module.
     func testRowsKeepTheirScreenOrder() {
         XCTAssertEqual(SettingsCatalog.all.map(\.id), [
-        "appLanguage", "appRegion", "startOn", "restoreLastGame", "startInFullscreen", "checkAppUpdatesAtLaunch",
-        "introAnimation", "showButtonHints", "buttonNames", "viewButtonSwitches", "spotlightCards", "startingTab",
-        "spotlightOrder", "interfaceSounds", "soundVolume", "quietLaunch", "importSeleneSounds", "colorThemeID",
-        "wallpaperID", "settingsWallpaperID", "backgroundSizing", "wallpaperBrightness", "animatedBackground",
-        "keepWallpaperOnGames", "backgroundShade", "readableText", "showClock", "reduceMotion", "iconAppearance",
-        "controllerStatus", "buttonLayout", "controllerDeadzone", "igdb", "steamGridDB", "steamSource",
-        "steamRefresh", "steamFolder", "steamInBackground", "launchStyle", "launchMotion", "launchShade",
-        "surprisePool", "showsSessionCard", "showsUninstalledSteamGames", "hiddenGames", "storageUsage", "logs", "metadataCache", "artworkCache",
-        "saveBackups", "gamePort", "checkEngineAtLaunch", "engineFolder", "engineStatus", "toolchainOverride", "upstream",
-        "newestEngine", "compare", "setup", "keys", "refreshLibraryAtLaunch", "boxCovers", "gameFolder",
-        "libraryFolder", "libraryRefresh", "notifyPortingEnds", "gameDefaults.fullscreen",
-        "gameDefaults.enable60FPS", "gameDefaults.isDockedMode", "gameDefaults.enableMetalFXUpscale",
-        "gameDefaults.enableMetalHUD", "gameDefaults.language", "gameDefaults.renderScale", "gameDefaults.rumble",
-        "gameDefaults.rumbleGain", "cloudSaves", "cloudSavesPickedFolder", "buildCaches", "diagnostics",
-        "appUpdates", "projectDocs", "console"
+            "appLanguage", "appRegion", "startOn", "restoreLastGame", "startInFullscreen", "checkAppUpdatesAtLaunch",
+            "introAnimation", "showButtonHints", "buttonNames", "viewButtonSwitches", "spotlightCards", "startingTab",
+            "spotlightOrder", "interfaceSounds", "soundVolume", "quietLaunch", "importSeleneSounds", "colorThemeID",
+            "wallpaperID", "settingsWallpaperID", "backgroundSizing", "wallpaperBrightness", "animatedBackground",
+            "keepWallpaperOnGames", "backgroundShade", "readableText", "showClock", "reduceMotion", "iconAppearance",
+            "controllerStatus", "buttonLayout", "controllerDeadzone", "igdb", "steamGridDB", "steamSource",
+            "steamRefresh", "steamFolder", "steamInBackground", "launchStyle", "launchMotion", "launchShade",
+            "surprisePool", "showsSessionCard", "showsUninstalledSteamGames", "hiddenGames", "storageUsage", "logs", "metadataCache", "artworkCache",
+            "saveBackups", "gamePort", "checkEngineAtLaunch", "engineFolder", "engineStatus", "toolchainOverride", "upstream",
+            "newestEngine", "compare", "setup", "keys", "refreshLibraryAtLaunch", "boxCovers", "gameFolder",
+            "libraryFolder", "libraryRefresh", "notifyPortingEnds", "gameDefaults.fullscreen",
+            "gameDefaults.enable60FPS", "gameDefaults.isDockedMode", "gameDefaults.enableMetalFXUpscale",
+            "gameDefaults.enableMetalHUD", "gameDefaults.language", "gameDefaults.renderScale", "gameDefaults.rumble",
+            "gameDefaults.rumbleGain", "cloudSaves", "cloudSavesPickedFolder", "buildCaches", "diagnostics",
+            "appUpdates", "projectDocs", "console"
         ])
     }
 

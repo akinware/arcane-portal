@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Collection's single row of portrait covers (Main.xaml PART_ListGameItems,
 /// 400 high). Selene units on the stage: Switch box covers 172 × 278, 14 apart, radius 12.
@@ -124,15 +124,15 @@ struct CollectionCoverRow: View {
         ZStack {
             Group {
                 if let native = game.nxnativeGame {
-            SwitchBoxArtCover(game: native, width: w, height: h, officialName: officialName(native),
-                              boxArt: boxArt, artwork: artwork, indexVersion: boxArtIndexVersion)
-                .portingLook(tileLook(native), cornerRadius: canvas.u(12))
-                .frame(width: w, height: h)
-                .clipShape(face)
-                // One picture that grows and slides whole: a drawn cover's title, a lock or build progress would
-                // otherwise snap to the pixel grid on their own at every step and shake against the cover.
-                .drawingGroup()
-                .shadow(color: .black.opacity(0.55), radius: canvas.u(9))
+                    SwitchBoxArtCover(game: native, width: w, height: h, officialName: officialName(native),
+                                      boxArt: boxArt, artwork: artwork, indexVersion: boxArtIndexVersion)
+                        .portingLook(tileLook(native), cornerRadius: canvas.u(12))
+                        .frame(width: w, height: h)
+                        .clipShape(face)
+                        // One picture that grows and slides whole: a drawn cover's title, a lock or build progress would
+                        // otherwise snap to the pixel grid on their own at every step and shake against the cover.
+                        .drawingGroup()
+                        .shadow(color: .black.opacity(0.55), radius: canvas.u(9))
                 } else {
                     CatalogNativeArtwork(game: game, look: PortingTileLook.make(catalog: game))
                         .frame(width: w, height: h)

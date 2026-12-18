@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class LaunchBoxArtTests: XCTestCase {
     final class Client: ArtworkHTTPClient, @unchecked Sendable {
@@ -10,7 +10,7 @@ final class LaunchBoxArtTests: XCTestCase {
             let url = request.url!.absoluteString
             let body = lock.withLock { asked.append(url); return routes[url] }
             return (Data((body ?? "").utf8), HTTPURLResponse(url: request.url!, statusCode: body == nil ? 404 : 200,
-                                                              httpVersion: nil, headerFields: nil)!)
+                                                             httpVersion: nil, headerFields: nil)!)
         }
     }
 
@@ -57,7 +57,7 @@ final class LaunchBoxArtTests: XCTestCase {
                               ("Box - Front - Reconstructed", "North America", "r2_recon.png", "r2_recon-full.png", 1446, 2342),
                               ("Box - Spine", "North America", "r2_spine.jpg", "r2_spine-full.jpg", 117, 1883),
                               ("Clear Logo", "World", "logo.png", "logo-full.png", 1500, 570)]
-        let shots: [Image] = (1...8).map { ("Screenshot - Gameplay", "World", "shot\($0).png", "shot\($0)-full.png", 2880, 1620) }
+        let shots: [Image] = (1 ... 8).map { ("Screenshot - Gameplay", "World", "shot\($0).png", "shot\($0)-full.png", 2880, 1620) }
         // As on LaunchBox, the fanart comes after the screenshots; the picker lists it first.
         return page(fixed + shots + [("Fanart - Background", "World", "fanart.jpg", "fanart-full.jpg", 1920, 1080), ("Square", "World", "r2_square.jpg", "r2_square-full.jpg", 950, 950)])
     }
@@ -88,8 +88,8 @@ final class LaunchBoxArtTests: XCTestCase {
 
     func testAMacGameTakesItsComputerEntryNeverAConsoleOne() {
         let results = LaunchBoxArt.results(in: Self.card("3-ps", "The Witcher 3: Wild Hunt", "Sony Playstation 4")
-                                           + Self.card("2-sw", "The Witcher 3: Wild Hunt", "Nintendo Switch")
-                                           + Self.card("1-win", "The Witcher 3: Wild Hunt", "Windows"))
+            + Self.card("2-sw", "The Witcher 3: Wild Hunt", "Nintendo Switch")
+            + Self.card("1-win", "The Witcher 3: Wild Hunt", "Windows"))
         XCTAssertEqual(LaunchBoxArt.pick(results, names: ["The Witcher 3: Wild Hunt"], computer: true)?.path, "/games/details/1-win")
         let both = LaunchBoxArt.results(in: Self.card("1-win", "Fixture", "Windows") + Self.card("4-mac", "Fixture", "Apple Mac OS"))
         XCTAssertEqual(LaunchBoxArt.pick(both, names: ["Fixture"], computer: true)?.path, "/games/details/4-mac", "the Mac entry first")
@@ -101,7 +101,7 @@ final class LaunchBoxArtTests: XCTestCase {
 
     func testATypedNameTakesTheFirstSwitchResult() {
         let results = LaunchBoxArt.results(in: Self.card("2-y", "Mario Kart 64", "Nintendo 64")
-                                           + Self.card("1-x", "Super Mario Odyssey", "Nintendo Switch"))
+            + Self.card("1-x", "Super Mario Odyssey", "Nintendo Switch"))
         XCTAssertNil(LaunchBoxArt.pick(results, names: ["mario odyssey"], switch2: false))
         XCTAssertEqual(LaunchBoxArt.pick(results, names: ["mario odyssey"], switch2: false, loose: true)?.path, "/games/details/1-x")
     }

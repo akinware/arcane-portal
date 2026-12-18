@@ -81,7 +81,7 @@ public actor BoxArtService {
         request.timeoutInterval = 60
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         guard let (data, http) = try? await client.data(for: request, maxBytes: maxDownloadBytes),
-              (200..<300).contains(http.statusCode),
+              (200 ..< 300).contains(http.statusCode),
               let xml = try? unzip(data), let parsed = try? GameTDB.parse(xml), !parsed.isEmpty else { return false }
         try? index.save(parsed, at: now())
         entries = parsed

@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 extension Notification.Name {
     static let nxControlsGamepadAction = Notification.Name("NXControlsGamepadAction")
@@ -67,8 +67,8 @@ struct ControlsView: View {
                         SeleneSegmented(selection: $inGame, options: [(false, "Library"), (true, "In game")])
                             .padding(.bottom, canvas.u(18))
                         SeleneOptionRow(icon: .gamepad, title: L10n.text("Controller"),
-                            about: controller.isGamepadConnected ? controller.activeControllerName : L10n.text("Not connected"),
-                            focused: focus == 0) {
+                                        about: controller.isGamepadConnected ? controller.activeControllerName : L10n.text("Not connected"),
+                                        focused: focus == 0) {
                             Button(L10n.text("Detect")) { controller.refreshControllers() }
                                 .buttonStyle(.plain)
                                 .seleneFont(15, .semibold)
@@ -77,7 +77,7 @@ struct ControlsView: View {
                         .id(0)
                         ForEach(rows.indices, id: \.self) { index in
                             SeleneOptionRow(icon: nil, title: rows[index].0,
-                                about: rows[index].1, focused: focus == index + 1) { EmptyView() }
+                                            about: rows[index].1, focused: focus == index + 1) { EmptyView() }
                                 .id(index + 1)
                         }
                     }
@@ -94,7 +94,7 @@ struct ControlsView: View {
                 .onChange(of: inGame) { focus = 0; proxy.scrollTo(0, anchor: .top) }
             }
             SeleneHintsBar(left: [HintItem(.b, L10n.text("Back"), action: onClose)],
-                right: [HintItem(.lb, L10n.text("Library")) { inGame = false }, HintItem(.rb, L10n.text("In game")) { inGame = true }])
+                           right: [HintItem(.lb, L10n.text("Library")) { inGame = false }, HintItem(.rb, L10n.text("In game")) { inGame = true }])
         }
         .background(SeleneBackdrop())
         .environment(\.seleneMinimumFont, 12)

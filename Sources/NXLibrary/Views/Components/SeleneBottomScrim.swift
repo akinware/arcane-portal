@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// A soft black fade along the bottom of the window, so the button hints sit on
 /// their own ground instead of on top of the art (and the page reads as going on).
@@ -20,7 +20,7 @@ struct SeleneBottomScrim: View {
                 .init(color: .black.opacity(0.24), location: 0.45),
                 .init(color: .black.opacity(0.50), location: 1)
             ], startPoint: .top, endPoint: .bottom)
-            .frame(height: canvas.u(260))
+                .frame(height: canvas.u(260))
         }
         .frame(width: canvas.size.width, height: canvas.size.height)
         .allowsHitTesting(false)

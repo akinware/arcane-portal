@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 /// The player's own Twitch application credentials; never bundled, logged or put in settings.
 public struct IGDBCredentials: Equatable, Codable, Sendable {
@@ -8,7 +8,7 @@ public struct IGDBCredentials: Equatable, Codable, Sendable {
     public init?(clientID: String, clientSecret: String) {
         func normalized(_ text: String) -> String? {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (8...128).contains(value.count) && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } ? value : nil
+            return (8 ... 128).contains(value.count) && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } ? value : nil
         }
         guard let id = normalized(clientID), let secret = normalized(clientSecret) else { return nil }
         self.clientID = id; self.clientSecret = secret

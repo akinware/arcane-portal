@@ -1,10 +1,10 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamManifestWatcherTests: XCTestCase {
     func testOnlyManifestsAndTheLibraryIndexAreRelevant() {
         let root = "/Users/p/Library/Application Support/Steam", second = "/Volumes/Games/SteamLibrary"
-        let libraries = [root, second]  // as `watch` keeps them: resolved paths
+        let libraries = [root, second] // as `watch` keeps them: resolved paths
         func relevant(_ path: String) -> Bool { SteamManifestWatcher.isRelevant(path, libraries: libraries, root: root) }
         XCTAssertTrue(relevant(root + "/steamapps/appmanifest_3321460.acf"))
         XCTAssertTrue(relevant(second + "/steamapps/appmanifest_10.acf"))

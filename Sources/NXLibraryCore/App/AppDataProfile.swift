@@ -32,7 +32,7 @@ public enum AppData {
         let release = info["NXLibraryRelease"] as? Bool == true
         let identifier = info["CFBundleIdentifier"] as? String
         guard (development && !release && identifier == "io.github.akinware.arcaneportal.development")
-                || (release && !development && identifier == "io.github.akinware.arcaneportal") else {
+            || (release && !development && identifier == "io.github.akinware.arcaneportal") else {
             throw DevelopmentProfileError.invalidConfiguration
         }
     }

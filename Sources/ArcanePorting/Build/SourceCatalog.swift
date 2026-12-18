@@ -221,7 +221,7 @@ public final class SourceCatalog {
 
     private static func firstCapture(_ pattern: String, in text: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, range: range),
               match.numberOfRanges > 1,
               let captured = Range(match.range(at: 1), in: text) else {
@@ -235,7 +235,7 @@ public final class SourceCatalog {
         let patterns = [
             #"\[[^\]]*\]"#,
             #"(?i)\([^)]*\.(com|net|org|fr|io|cc|me|tv|co|xyz|site)[^)]*\)"#,
-            #"(?i)\((usa|europe|eur|jpn|japan|world|eshop|nsp|xci|nsz|xcz|update|dlc)\)"#,
+            #"(?i)\((usa|europe|eur|jpn|japan|world|eshop|nsp|xci|nsz|xcz|update|dlc)\)"#
         ]
         for pattern in patterns {
             while let range = name.range(of: pattern, options: .regularExpression) {
@@ -309,10 +309,10 @@ public final class SourceCatalog {
 
     private static func xmlTag(_ tag: String, in text: String) -> String? {
         guard let start = text.range(of: "<\(tag)>"),
-              let end = text.range(of: "</\(tag)>", range: start.upperBound..<text.endIndex) else {
+              let end = text.range(of: "</\(tag)>", range: start.upperBound ..< text.endIndex) else {
             return nil
         }
-        return String(text[start.upperBound..<end.lowerBound])
+        return String(text[start.upperBound ..< end.lowerBound])
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -358,16 +358,16 @@ private struct PFS0Archive {
         guard let table = try handle.read(upToCount: Int(tableSize)), table.count == Int(tableSize) else {
             throw SourceCatalogError.unreadable(url)
         }
-        let strings = table.subdata(in: Int(entriesSize)..<Int(tableSize))
+        let strings = table.subdata(in: Int(entriesSize) ..< Int(tableSize))
         var entries: [PFS0Entry] = []
         entries.reserveCapacity(Int(count))
-        for index in 0..<Int(count) {
+        for index in 0 ..< Int(count) {
             let base = index * 0x18
             let offset = table.readUInt64LE(base)
             let size = table.readUInt64LE(base + 8)
             let stringOffset = Int(table.readUInt32LE(base + 0x10))
             guard stringOffset < strings.count else { continue }
-            let tail = strings.subdata(in: stringOffset..<strings.count)
+            let tail = strings.subdata(in: stringOffset ..< strings.count)
             let nameBytes = tail.prefix { $0 != 0 }
             let name = String(data: nameBytes, encoding: .utf8) ?? ""
             entries.append(PFS0Entry(name: name, offset: offset, size: size))

@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Spotlight's controller, keyboard and pointer input.
 extension SpotlightView {
@@ -117,8 +117,7 @@ extension SpotlightView {
         case 0:
             guard hub.busy == nil, !hub.launchState.isLaunching else { return }
             SoundEffectService.shared.play(.click)
-            if hub.playRoute(for: game) == .storesSetup { router.openWindowsGames() }
-            else { hub.activateUnifiedGame(game) }
+            if hub.playRoute(for: game) == .storesSetup { router.openWindowsGames() } else { hub.activateUnifiedGame(game) }
         case 1: SoundEffectService.shared.play(.click); viewModel.openWindowsOptions(game, from: .spotlight)
         case 2: SoundEffectService.shared.play(.click); hub.toggleFavorite(game)
         default: break
@@ -141,9 +140,7 @@ extension SpotlightView {
         case .row:
             if let item = selectedItem { activate(item) }
         case .pills:
-            if let game = selectedGame { pressPill(state.pillIndex, game: game) }
-            else if let game = selectedCatalogGame { pressCatalogPill(state.pillIndex, game: game) }
-            else if let game = selectedHubGame { pressHubPill(state.pillIndex, game: game) }
+            if let game = selectedGame { pressPill(state.pillIndex, game: game) } else if let game = selectedCatalogGame { pressCatalogPill(state.pillIndex, game: game) } else if let game = selectedHubGame { pressHubPill(state.pillIndex, game: game) }
         case .strip:
             openViewer(at: state.stripIndex)
         case .about:
@@ -327,8 +324,7 @@ extension SpotlightView {
             }
             if let hubGame = hub.unifiedGamesByID[id] {
                 SoundEffectService.shared.play(.click)
-                if hub.playRoute(for: hubGame) == .storesSetup { router.openWindowsGames() }
-                else { hub.activateUnifiedGame(hubGame) }
+                if hub.playRoute(for: hubGame) == .storesSetup { router.openWindowsGames() } else { hub.activateUnifiedGame(hubGame) }
                 return
             }
             guard let game = viewModel.libraryGames.first(where: { $0.id == id }) else { return }
@@ -528,12 +524,12 @@ extension SpotlightView {
             case 53:
                 // On the row Esc falls through to the shell, which opens the Menu.
                 guard viewModel.spotlight.focus != .row || viewModel.spotlight.isLifted
-                        || cardMenu != nil else { return event }
+                    || cardMenu != nil else { return event }
                 action = .cancel
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            case 12: action = .tabPrevious      // Q
-            case 14: action = .tabNext          // E
+            case 7: action = .secondaryAction // X
+            case 16: action = .contextAction // Y
+            case 12: action = .tabPrevious // Q
+            case 14: action = .tabNext // E
             default: return event
             }
             handle(action)

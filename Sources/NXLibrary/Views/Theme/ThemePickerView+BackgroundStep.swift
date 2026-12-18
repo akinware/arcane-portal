@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// The background step: its tabs, the background and source tiles, their previews, credits and labels.
 extension ThemePickerView {
@@ -24,37 +24,37 @@ extension ThemePickerView {
                                       searchText: $searchText, searchFocused: $searchFocused,
                                       onSubmit: submitSearch, onChip: tapChip, onTile: tapTile)
                 } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    tabs
-                        .padding(.bottom, canvas.u(18))
-                    Text(ThemeBackgrounds.group(focused, tab: state.tab))
-                        .seleneFont(13, .semibold)
-                        .foregroundColor(SeleneTheme.ink.opacity(0.55))
-                        .padding(.leading, canvas.u(10))
-                        .padding(.bottom, canvas.u(10))
-                    ScrollViewReader { proxy in
-                        ScrollView(.vertical) {
-                            grid(count: list.count, columns: ThemePickerState.backgroundColumns) { index in
-                                backgroundTile(list[index], focused: index == state.backgroundIndex,
-                                               inUse: list[index] == inUse)
-                                    .id(index)
-                                    .onTapGesture { tap(index) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        tabs
+                            .padding(.bottom, canvas.u(18))
+                        Text(ThemeBackgrounds.group(focused, tab: state.tab))
+                            .seleneFont(13, .semibold)
+                            .foregroundColor(SeleneTheme.ink.opacity(0.55))
+                            .padding(.leading, canvas.u(10))
+                            .padding(.bottom, canvas.u(10))
+                        ScrollViewReader { proxy in
+                            ScrollView(.vertical) {
+                                grid(count: list.count, columns: ThemePickerState.backgroundColumns) { index in
+                                    backgroundTile(list[index], focused: index == state.backgroundIndex,
+                                                   inUse: list[index] == inUse)
+                                        .id(index)
+                                        .onTapGesture { tap(index) }
+                                }
+                                .padding(.vertical, canvas.u(10))
                             }
-                            .padding(.vertical, canvas.u(10))
-                        }
-                        .scrollIndicators(.hidden)
-                        .frame(width: canvas.u(3 * 226), height: canvas.u(500))
-                        .mask(LinearGradient(stops: [.init(color: .black, location: 0),
-                                                     .init(color: .black, location: 1 - 150 / 500),
-                                                     .init(color: .clear, location: 1)],
-                                             startPoint: .top, endPoint: .bottom))
-                        .onChange(of: state.backgroundIndex) { _, index in
-                            withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
-                                proxy.scrollTo(index - index % ThemePickerState.backgroundColumns, anchor: .center)
+                            .scrollIndicators(.hidden)
+                            .frame(width: canvas.u(3 * 226), height: canvas.u(500))
+                            .mask(LinearGradient(stops: [.init(color: .black, location: 0),
+                                                         .init(color: .black, location: 1 - 150 / 500),
+                                                         .init(color: .clear, location: 1)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .onChange(of: state.backgroundIndex) { _, index in
+                                withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                                    proxy.scrollTo(index - index % ThemePickerState.backgroundColumns, anchor: .center)
+                                }
                             }
                         }
                     }
-                }
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ThemePreview(palette: theme.palette, wallpaperURL: previewURL(focused), games: games, width: 820,

@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// One dialog for manual checks, automatic offers and installation progress.
 struct AppUpdateDialog: View {
@@ -52,17 +52,17 @@ struct AppUpdateDialog: View {
 
     var body: some View {
         SeleneConfirmDialog(title: title, message: message,
-            confirmTitle: primaryTitle, cancelTitle: updater.dialogHasSecondaryButton ? L10n.text("Close") : nil,
-            confirmEnabled: primaryTitle != L10n.text("Update") || blockedReason == nil,
-            focus: $updater.offerFocus, onCancel: updater.later, onConfirm: updater.confirmDialog) {
-                if case .checking = updater.state { ProgressView().padding(.top, 16) }
-                if let release = updater.dialogRelease, !release.notes.isEmpty {
-                    Text(L10n.format("Release notes · %@", [String(describing: release.version)]))
-                        .seleneFont(14, .semibold)
-                        .foregroundColor(SeleneTheme.ink60)
-                        .padding(.top, 18)
-                    SeleneDialogNotes(detail: release.notes, scrollRequest: updater.notesScroll)
-                }
+                            confirmTitle: primaryTitle, cancelTitle: updater.dialogHasSecondaryButton ? L10n.text("Close") : nil,
+                            confirmEnabled: primaryTitle != L10n.text("Update") || blockedReason == nil,
+                            focus: $updater.offerFocus, onCancel: updater.later, onConfirm: updater.confirmDialog) {
+            if case .checking = updater.state { ProgressView().padding(.top, 16) }
+            if let release = updater.dialogRelease, !release.notes.isEmpty {
+                Text(L10n.format("Release notes · %@", [String(describing: release.version)]))
+                    .seleneFont(14, .semibold)
+                    .foregroundColor(SeleneTheme.ink60)
+                    .padding(.top, 18)
+                SeleneDialogNotes(detail: release.notes, scrollRequest: updater.notesScroll)
             }
+        }
     }
 }

@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Only the commit boundary is replaceable; staging, decoding, locking and
 /// source/revision checks remain real in failure and concurrency tests.

@@ -184,7 +184,7 @@ public struct DetailsFocus: Equatable {
         // The Mods grid is entered on the row nearest the band it is entered from.
         if target == Self.modsZone {
             mod = target > zone ? ModsBandLayout.entryFromAbove(mod, count: bands.mods)
-                                : ModsBandLayout.entryFromBelow(mod, count: bands.mods)
+                : ModsBandLayout.entryFromBelow(mod, count: bands.mods)
         }
         zone = target
         return true

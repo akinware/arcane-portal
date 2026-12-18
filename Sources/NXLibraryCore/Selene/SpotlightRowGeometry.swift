@@ -9,10 +9,10 @@ import CoreGraphics
 /// camera slides, so the row moves as one piece: a tile made at the edge while the row is still gliding is carried
 /// with its neighbours, instead of landing at its final place ahead of them and drifting back into line.
 public enum SpotlightRowGeometry {
-    public static let pitch: CGFloat = 178          // 1 + 174 + 3
-    public static let host: CGFloat = 174           // 160 + 2 × 7
+    public static let pitch: CGFloat = 178 // 1 + 174 + 3
+    public static let host: CGFloat = 174 // 160 + 2 × 7
     public static let grow: CGFloat = 1.3
-    public static let rowStart: CGFloat = 72        // 80 start padding − 8 (row margin −88 + side margin 80)
+    public static let rowStart: CGFloat = 72 // 80 start padding − 8 (row margin −88 + side margin 80)
     /// Tiles made past each edge of the screen, for a row still gliding after quick presses.
     public static let spareTiles = 4
 
@@ -66,9 +66,9 @@ public enum SpotlightRowGeometry {
     /// The items to make: from `spareTiles` beyond the `tilesLeftOfStage` left of the stage to `spareTiles` beyond
     /// the `tilesAcross` the window holds.
     public static func window(count: Int, offset: Int, tilesLeftOfStage: Int, tilesAcross: Int) -> Range<Int> {
-        guard count > 0 else { return 0..<0 }
+        guard count > 0 else { return 0 ..< 0 }
         let lower = max(0, offset - tilesLeftOfStage - spareTiles)
         let upper = min(count, offset + tilesAcross + spareTiles)
-        return lower..<max(lower, upper)
+        return lower ..< max(lower, upper)
     }
 }

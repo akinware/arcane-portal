@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class GridListLayoutTests: XCTestCase {
     /// Two columns of 100-point rows, 20 apart, 6 above the first and 130 kept free after the last.
@@ -19,14 +19,14 @@ final class GridListLayoutTests: XCTestCase {
     }
 
     func testRevealSpanKeepsMarginsAroundTheRow() {
-        XCTAssertEqual(layout.revealSpan(of: 2, above: 40, below: 130), (126 - 40)...(226 + 130))
+        XCTAssertEqual(layout.revealSpan(of: 2, above: 40, below: 130), (126 - 40) ... (226 + 130))
     }
 
     func testVisibleLinesCoverTheWindowAndABuffer() {
         // Offset 300, window 400: lines touching 300...700 are 2...5; a 120 buffer adds one each side.
-        XCTAssertEqual(layout.visibleLines(count: 20, offset: 300, visible: 400, buffer: 120), 1...6)
+        XCTAssertEqual(layout.visibleLines(count: 20, offset: 300, visible: 400, buffer: 120), 1 ... 6)
         XCTAssertNil(layout.visibleLines(count: 0, offset: 0, visible: 400, buffer: 120))
-        XCTAssertEqual(layout.visibleLines(count: 3, offset: 0, visible: 400, buffer: 120), 0...1)
+        XCTAssertEqual(layout.visibleLines(count: 3, offset: 0, visible: 400, buffer: 120), 0 ... 1)
     }
 
     func testAFocusLeftOutOfViewMovesToTheNearestVisibleLineInItsColumn() {

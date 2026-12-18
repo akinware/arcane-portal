@@ -1,12 +1,13 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// The build's folders, free space, supported sources and the timing of the last stages.
 extension PortingModel {
     // MARK: - Folders, space and timing
+
     func freeBytes(at url: URL) -> Int64? {
         let fm = FileManager.default
         // A folder not made yet (a build's staging folder) is on its nearest existing parent's volume.

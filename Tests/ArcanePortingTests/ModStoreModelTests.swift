@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 @MainActor
 final class ModStoreModelTests: XCTestCase {
@@ -47,7 +47,7 @@ final class ModStoreModelTests: XCTestCase {
     }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        for _ in 0..<300 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0 ..< 300 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(condition(), "timed out", file: file, line: line)
     }
 

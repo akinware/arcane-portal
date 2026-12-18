@@ -65,7 +65,7 @@ private struct ScrollProbe: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(0..<5) { index in
+                    ForEach(0 ..< 5) { index in
                         VStack(alignment: .leading) {
                             Text("SOURCE \(index)")
                             SeleneExpandableText(text: full, preview: String(full.prefix(240)) + "…", expanded: state.focus == index)
@@ -101,7 +101,7 @@ private struct ScrollProbe: View {
         return root.subviews.lazy.compactMap(scrollView).first
     }
     func settle() {
-        for _ in 0..<25 {
+        for _ in 0 ..< 25 {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
             host.layoutSubtreeIfNeeded()
         }

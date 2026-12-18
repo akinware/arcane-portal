@@ -112,7 +112,7 @@ public struct MediaWikiLogos: Sendable {
         ("WiKirby", "https://wikirby.com/w/api.php", ["wikirby.com"]),
         ("Metroid Wiki", "https://www.metroidwiki.org/w/api.php", ["metroidwiki.org", "wikimg.net"]),
         ("Fire Emblem Wiki", "https://fireemblemwiki.org/w/api.php", ["fireemblemwiki.org"]),
-        ("Nookipedia", "https://nookipedia.com/w/api.php", ["nookipedia.com", "dodo.ac"]),
+        ("Nookipedia", "https://nookipedia.com/w/api.php", ["nookipedia.com", "dodo.ac"])
     ].map { MediaWikiLogos(source: $0.0, endpoint: URL(string: $0.1)!, imageDomains: $0.2) }
 
     /// Default allowlist used when `parse(_:gameNames:)` is called without a specific wiki instance.
@@ -215,7 +215,7 @@ enum OnlineArtworkRequest {
         request.timeoutInterval = 15
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         guard let (data, http) = try? await client.data(for: request),
-              (200..<300).contains(http.statusCode),
+              (200 ..< 300).contains(http.statusCode),
               data.count <= metadataMaxBytes else {
             return nil
         }

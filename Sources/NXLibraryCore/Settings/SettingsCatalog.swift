@@ -25,13 +25,13 @@ public enum SettingsCatalog {
     package static let defaults = AppSettings()
 
     package static func row<Value: Equatable>(_ id: String, _ group: SettingsSection, _ title: String,
-                                      _ about: String,
-                                      _ value: @escaping (AppSettings) -> Value) -> SettingDescriptor {
+                                              _ about: String,
+                                              _ value: @escaping (AppSettings) -> Value) -> SettingDescriptor {
         SettingDescriptor(id: id, group: group, title: title, about: about) { value($0) != value(defaults) }
     }
 
     package static func action(_ id: String, _ group: SettingsSection, _ title: String,
-                       _ about: String) -> SettingDescriptor {
+                               _ about: String) -> SettingDescriptor {
         SettingDescriptor(id: id, group: group, title: title, about: about)
     }
 
@@ -159,7 +159,7 @@ public enum SettingsCatalog {
         // About
         action("diagnostics", .about, "Copy diagnostics", "Copy a scrubbed support report."),
         action("appUpdates", .about, "App updates", "Check now, update or read release notes."),
-        action("projectDocs", .about, "Open project docs", "Open the project documentation."),
+        action("projectDocs", .about, "Open project docs", "Open the project documentation.")
     ]
 
     public static func changed(in settings: AppSettings, externalChanges: Set<String> = [],

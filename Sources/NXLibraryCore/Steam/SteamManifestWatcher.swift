@@ -1,5 +1,5 @@
-import Foundation
 import CoreServices
+import Foundation
 
 /// Tells Arcane when Steam rewrites a manifest (a download starts, pauses or finishes, a game is installed,
 /// removed or launched) or the library index, so the Steam source can rescan without a Refresh. One FSEvents
@@ -41,7 +41,7 @@ public final class SteamManifestWatcher {
                                            },
                                            copyDescription: nil)
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
-                                             | kFSEventStreamCreateFlagNoDefer)
+            | kFSEventStreamCreateFlagNoDefer)
         guard let stream = FSEventStreamCreate(nil, Self.callback, &context, folders as CFArray,
                                                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 2, flags) else { return }
         FSEventStreamSetDispatchQueue(stream, DispatchQueue.main)
@@ -83,7 +83,7 @@ public final class SteamManifestWatcher {
             let name = path.dropFirst(prefix.count)
             guard name.hasPrefix("appmanifest_"), name.hasSuffix(".acf") else { return false }
             let digits = name.dropFirst("appmanifest_".count).dropLast(".acf".count)
-            return !digits.isEmpty && digits.utf8.allSatisfy { (48...57).contains($0) }
+            return !digits.isEmpty && digits.utf8.allSatisfy { (48 ... 57).contains($0) }
         }
         return false
     }

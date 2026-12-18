@@ -1,7 +1,7 @@
-import XCTest
 import AppKit
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class ArtworkPickerTests: XCTestCase {
     private final class RoutedClient: ArtworkHTTPClient {

@@ -1,16 +1,16 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class BuildCommandBuilderTests: XCTestCase {
     func testExtractedInputOmitsKeysAndNamesSelectedTitleAndVersion() {
         let repo = URL(fileURLWithPath: "/tmp/engine")
         let command = BuildCommandBuilder.make(repo: repo,
-            toolchain: EngineToolchain.resolve(runtime: nil, repo: repo),
-            workspace: URL(fileURLWithPath: "/tmp/dump"), keys: nil,
-            output: URL(fileURLWithPath: "/tmp/Game.app"),
-            developerDir: URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer"),
-            titleId: "0400000000000000", packageVersion: "v65536")
+                                               toolchain: EngineToolchain.resolve(runtime: nil, repo: repo),
+                                               workspace: URL(fileURLWithPath: "/tmp/dump"), keys: nil,
+                                               output: URL(fileURLWithPath: "/tmp/Game.app"),
+                                               developerDir: URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer"),
+                                               titleId: "0400000000000000", packageVersion: "v65536")
         XCTAssertFalse(command.arguments.contains("-k"))
         XCTAssertTrue(command.arguments.contains("--title-id"))
         XCTAssertTrue(command.arguments.contains("0400000000000000"))
@@ -22,11 +22,11 @@ final class BuildCommandBuilderTests: XCTestCase {
         for language in ["it", "ja", "auto"] {
             let config = GameRuntimeConfig(language: language)
             let command = BuildCommandBuilder.make(repo: repo,
-                toolchain: EngineToolchain.resolve(runtime: nil, repo: repo),
-                workspace: URL(fileURLWithPath: "/tmp/work"), keys: URL(fileURLWithPath: "/tmp/prod.keys"),
-                output: URL(fileURLWithPath: "/tmp/Game.app"),
-                developerDir: URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer"),
-                language: config.languageForBuild)
+                                                   toolchain: EngineToolchain.resolve(runtime: nil, repo: repo),
+                                                   workspace: URL(fileURLWithPath: "/tmp/work"), keys: URL(fileURLWithPath: "/tmp/prod.keys"),
+                                                   output: URL(fileURLWithPath: "/tmp/Game.app"),
+                                                   developerDir: URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer"),
+                                                   language: config.languageForBuild)
             if language == "auto" {
                 XCTAssertFalse(command.arguments.contains("-l"))
             } else {

@@ -63,7 +63,7 @@ public struct OpacityFade: Equatable, Sendable {
             return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t
         }
         var low: Float = 0, high: Float = 1
-        for _ in 0..<32 {
+        for _ in 0 ..< 32 {
             let mid = (low + high) / 2
             if bezier(mid, x1, x2) < x { low = mid } else { high = mid }
         }

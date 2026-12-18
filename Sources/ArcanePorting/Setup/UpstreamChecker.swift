@@ -133,7 +133,7 @@ public final class UpstreamChecker {
                 .map { Date(timeIntervalSince1970: $0) }
             throw UpstreamCheckerError.rateLimited(reset)
         }
-        guard (200..<300).contains(http.statusCode) else {
+        guard (200 ..< 300).contains(http.statusCode) else {
             throw UpstreamCheckerError.http(http.statusCode, message)
         }
 

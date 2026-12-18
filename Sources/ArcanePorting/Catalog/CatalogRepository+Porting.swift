@@ -43,8 +43,7 @@ extension CatalogRepository {
                 var config = document.source(.nxnative) ?? .init(integration: .nxnative)
                 if !config.isEnabled { config.generation = UUID() }
                 config.isEnabled = true
-                if let index = document.sources.firstIndex(where: { $0.integration == .nxnative }) { document.sources[index] = config }
-                else { document.sources.append(config) }
+                if let index = document.sources.firstIndex(where: { $0.integration == .nxnative }) { document.sources[index] = config } else { document.sources.append(config) }
             }
         }
     }

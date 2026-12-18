@@ -91,7 +91,7 @@ enum HubPlayRoute: Equatable {
                 ?? "Windows version in your Mac Steam · Mac Steam starts it the way it was set up"
         case .bridge(_, _, let offline):
             return offline ? "Windows version · offline only, this game's anti-cheat needs Windows Steam online"
-                           : "Windows version · runs with \(engine) · signed in through your Mac Steam"
+                : "Windows version · runs with \(engine) · signed in through your Mac Steam"
         case .windowsSteam: return "Windows version · runs with \(engine) · started by Windows Steam"
         case .profile: return "Windows program · runs with \(engine)"
         case .battleNet: return "Windows version · runs with \(engine) · started by Battle.net"
@@ -142,7 +142,7 @@ extension GamePortConsoleModel {
               let range = text.range(of: #""installdir"\s+"([^"]+)""#, options: .regularExpression) else { return nil }
         let line = String(text[range])
         guard let last = line.lastIndex(of: "\""), let previous = line[..<last].lastIndex(of: "\"") else { return nil }
-        let folder = steam.steamapps.appendingPathComponent("common/\(line[line.index(after: previous)..<last])", isDirectory: true)
+        let folder = steam.steamapps.appendingPathComponent("common/\(line[line.index(after: previous) ..< last])", isDirectory: true)
         return SteamDepotManager.discoverMainExecutable(in: folder, preferredName: game.filesTitle)
     }
 
@@ -274,19 +274,16 @@ extension GamePortConsoleModel {
         let vac = isVACBlockedForBridge(game)
         let exe = downloadedExecutable(for: game)
         if let appID {
-            if externalEnv.macSteamNativeGame(appID: appID) != nil { routes.append(.macSteam(appID: appID)) }
-            else if game.supportsMacOS { routes.append(.installMac(appID: appID)) }
+            if externalEnv.macSteamNativeGame(appID: appID) != nil { routes.append(.macSteam(appID: appID)) } else if game.supportsMacOS { routes.append(.installMac(appID: appID)) }
             if let route = macSteamWindowsRoute(appID) { routes.append(route) }
             if let exe, bridgeStatus.isReadyToLaunch { routes.append(.bridge(appID: appID, exe: exe, offline: vac)) }
         }
         if case .profile(let profile, let recipe) = game.kind, recipe?.launch != .battlenet, appID != nil {
             let win = windowsSteamHas(game, profileID: profile.id)
-            if win.hasGame { routes.append(.windowsSteam(profileID: profile.id)) }
-            else if win.hasSteam, gameport.steamDepot.downloadedExecutable(appID: appID!, preferredName: game.filesTitle) != nil {
+            if win.hasGame { routes.append(.windowsSteam(profileID: profile.id)) } else if win.hasSteam, gameport.steamDepot.downloadedExecutable(appID: appID!, preferredName: game.filesTitle) != nil {
                 routes.append(.addToWindowsSteam(profileID: profile.id))
             }
-            if win.hasSteam { routes.append(.openWindowsSteam(profileID: profile.id)) }
-            else { routes.append(.installWindowsSteam(profileID: profile.id)) }
+            if win.hasSteam { routes.append(.openWindowsSteam(profileID: profile.id)) } else { routes.append(.installWindowsSteam(profileID: profile.id)) }
         }
         if let appID, exe == nil, game.kind.isSteam { routes.append(.download(appID: appID)) }
         if let item = crossOverItem(for: game) ?? bottleItem(of: game) {
@@ -445,8 +442,7 @@ extension GamePortConsoleModel {
         launchViaBridge(title: title, executable: exe, allowVACOverride: allowVACOverride, game: game) { k, p in
             if case .profile(let existing, _) = kind { return existing.id }
             let recipeID: String
-            if case .ownedSteam(_, let recipe?) = kind { recipeID = recipe.id }
-            else { recipeID = try k.addCustomSteamGame(appID: appID, title: title, renderer: renderer).id }
+            if case .ownedSteam(_, let recipe?) = kind { recipeID = recipe.id } else { recipeID = try k.addCustomSteamGame(appID: appID, title: title, renderer: renderer).id }
             return try k.createProfile(recipeID: recipeID, engineID: engineID, progress: p).id
         }
     }

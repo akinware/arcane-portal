@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 extension SetupCheckView {
     /// The shell sends every controller action (and the keys, mapped) here while
@@ -51,7 +51,7 @@ extension SetupCheckView {
                 guard let last = rows.indices.last else { return }
                 let start = rows.prefix(last).reduce(0, +)
                 let x: Double = focus == .installAll ? -0.5 : 0.5
-                let nearest = (start..<(start + rows[last])).min {
+                let nearest = (start ..< (start + rows[last])).min {
                     abs(SetupGrid.offset(of: $0, rowCounts: rows) - x) < abs(SetupGrid.offset(of: $1, rowCounts: rows) - x)
                 }
                 if let nearest { move(to: .card(nearest)) }

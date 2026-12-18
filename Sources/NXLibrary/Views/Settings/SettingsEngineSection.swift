@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 struct SettingsEngineSection: View {
     @ObservedObject var viewModel: AppViewModel
@@ -164,11 +164,11 @@ struct SettingsEngineSection: View {
 
     private func confirmOverride() {
         viewModel.showSettingsNotice(title: L10n.text("Enable untested toolchain?"),
-            message: L10n.text("The engine and compiler do not match the certified combination. Builds may fail or show incorrect graphics and will be marked as untested."),
-            actionTitle: L10n.text("Enable"), cancelTitle: L10n.text("Cancel")) {
-                guard !configurationLocked else { return }
-                setup.allowUntestedToolchain = true
-            }
+                                     message: L10n.text("The engine and compiler do not match the certified combination. Builds may fail or show incorrect graphics and will be marked as untested."),
+                                     actionTitle: L10n.text("Enable"), cancelTitle: L10n.text("Cancel")) {
+            guard !configurationLocked else { return }
+            setup.allowUntestedToolchain = true
+        }
     }
 
     private var overrideBinding: Binding<Bool> {
@@ -186,8 +186,8 @@ struct SettingsEngineSection: View {
 
     private var canChangeOverride: Bool {
         ToolchainGateCopy.canChangeOverride(certified: setup.compatibilityReport?.ok,
-            overrideOn: setup.allowUntestedToolchain, locked: configurationLocked,
-            newest: setup.usesNewestEngine)
+                                            overrideOn: setup.allowUntestedToolchain, locked: configurationLocked,
+                                            newest: setup.usesNewestEngine)
     }
 
     private var overrideSubtitle: String {
@@ -531,8 +531,8 @@ struct SettingsEngineSection: View {
             let secondary = pad.secondary.map { action in (title: newestTitle(action), activate: { newestAction(action) }) }
             actions.append(.init(id: "newest", title: "Newest engine", isEnabled: setup.canSwitchEngine,
                                  secondary: secondary) {
-                newestAction(pad.primary)
-            })
+                    newestAction(pad.primary)
+                })
         }
         if case .loaded = setup.upstreamState {
             actions.append(.init(id: "compare", title: "Compare") {

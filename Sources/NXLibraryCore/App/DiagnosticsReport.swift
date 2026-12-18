@@ -96,7 +96,7 @@ public enum DiagnosticsReport {
         out = keyLine.stringByReplacingMatches(in: out, range: range, withTemplate: "$1 = <redacted>")
         for (pattern, replacement) in secrets {
             out = pattern.stringByReplacingMatches(in: out,
-                range: NSRange(out.startIndex..., in: out), withTemplate: replacement)
+                                                   range: NSRange(out.startIndex..., in: out), withTemplate: replacement)
         }
         return out
     }

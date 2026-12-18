@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class LibraryQueryTests: XCTestCase {
     private func game(_ name: String, status: GameStatus = .built,

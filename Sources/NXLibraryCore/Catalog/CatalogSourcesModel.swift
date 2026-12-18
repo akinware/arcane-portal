@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 public enum CatalogSourceStatus: Equatable, Sendable { case disabled, idle, scanning, ready, partial, cancelled, failed }
 
@@ -67,7 +67,7 @@ public final class CatalogSourcesModel: ObservableObject {
         let expected: CatalogSourceConfiguration
         do {
             let current = try repository.load()
-            guard let source = current.source(.steam), source.isEnabled, let _ = source.rootURL else {
+            guard let source = current.source(.steam), source.isEnabled, source.rootURL != nil else {
                 configuration = current.source(.steam) ?? .init(integration: .steam)
                 status = .disabled
                 onCommit(current)
@@ -104,8 +104,7 @@ public final class CatalogSourcesModel: ObservableObject {
             } catch {
                 guard let self, self.requestID == id else { return }
                 self.task = nil
-                if error is CancellationError { self.status = .cancelled }
-                else { self.failed(error) }
+                if error is CancellationError { self.status = .cancelled } else { self.failed(error) }
                 self.scanEnded()
             }
         }

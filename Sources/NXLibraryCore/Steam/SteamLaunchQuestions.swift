@@ -36,7 +36,7 @@ public struct SteamLaunchQuestions: Equatable, Sendable {
     private mutating func take(_ line: Substring, now: Date) {
         guard let start = line.range(of: Self.action)?.upperBound,
               let end = line[start...].firstIndex(where: { !$0.isNumber }),
-              let appID = UInt32(line[start..<end]) else { return }
+              let appID = UInt32(line[start ..< end]) else { return }
         guard let question = line[end...].range(of: Self.question),
               line[question.upperBound...].prefix(while: { !$0.isWhitespace }) != "ShowInterstitials" else {
             pending[appID] = nil

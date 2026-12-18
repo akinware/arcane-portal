@@ -40,7 +40,7 @@ public struct InstallProgress: Equatable {
                 number = ""
             }
         }
-        guard let found, (0...100).contains(found) else { return nil }
+        guard let found, (0 ... 100).contains(found) else { return nil }
         return found / 100
     }
 

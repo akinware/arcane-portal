@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 public enum DevelopmentProfileError: Error, LocalizedError {
     case invalidConfiguration, destinationExists, unsafeFile, invalidData, sourceChanged, preferencesUnavailable
@@ -71,8 +71,7 @@ public struct DevelopmentProfileImporter {
             try fm.copyItem(at: from, to: to)
             guard try digest(to) == before[relative] else { throw DevelopmentProfileError.sourceChanged }
             if relative.hasSuffix(".json") {
-                do { _ = try JSONSerialization.jsonObject(with: Data(contentsOf: to), options: [.fragmentsAllowed]) }
-                catch { throw DevelopmentProfileError.unreadableFile(relative) }
+                do { _ = try JSONSerialization.jsonObject(with: Data(contentsOf: to), options: [.fragmentsAllowed]) } catch { throw DevelopmentProfileError.unreadableFile(relative) }
             }
         }
         try validateRequiredData(stage)
@@ -155,8 +154,7 @@ public struct DevelopmentProfileImporter {
         return result
     }
     private func exists(_ url: URL) throws -> Bool {
-        do { _ = try fm.attributesOfItem(atPath: url.path); return true }
-        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { return false }
+        do { _ = try fm.attributesOfItem(atPath: url.path); return true } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { return false }
     }
     private func regularDirectory(_ url: URL) throws {
         guard try fm.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeDirectory else { throw DevelopmentProfileError.unsafeFile }

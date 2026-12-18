@@ -49,13 +49,13 @@ public enum SteamBinaryKeyValues {
         private mutating func string() throws -> String {
             guard let end = bytes[offset...].firstIndex(of: 0) else { throw KeyValuesError.malformed }
             defer { offset = end + 1 }
-            return String(decoding: bytes[offset..<end], as: UTF8.self)
+            return String(decoding: bytes[offset ..< end], as: UTF8.self)
         }
 
         private mutating func integer(_ size: Int) throws -> UInt64 {
             guard offset + size <= bytes.count else { throw KeyValuesError.malformed }
             var value: UInt64 = 0
-            for index in 0..<size { value |= UInt64(bytes[offset + index]) << (8 * index) }
+            for index in 0 ..< size { value |= UInt64(bytes[offset + index]) << (8 * index) }
             offset += size
             return value
         }

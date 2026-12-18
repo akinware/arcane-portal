@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class DirectorySizeTests: XCTestCase {
     func testCountsRegularFilesAndSkipsHiddenEntriesAndLinks() throws {

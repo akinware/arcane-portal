@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 @MainActor
 private final class RecordingAnnouncementSink: SeleneAnnouncementSink {
@@ -23,7 +23,7 @@ final class SeleneAnnouncerTests: XCTestCase {
         XCTAssertEqual(sink.delivered, [
             SeleneAnnouncement(message: "3 games found.", priority: .low, key: "search"),
             SeleneAnnouncement(message: "Imported successfully", priority: .medium, key: "notice"),
-            SeleneAnnouncement(message: "Save import failed.", priority: .high, key: "error"),
+            SeleneAnnouncement(message: "Save import failed.", priority: .high, key: "error")
         ])
     }
 
@@ -77,7 +77,7 @@ final class SeleneAnnouncerTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 120_000_000)
 
         XCTAssertEqual(sink.delivered, [
-            SeleneAnnouncement(message: "No games match.", priority: .low, key: "search.findGame"),
+            SeleneAnnouncement(message: "No games match.", priority: .low, key: "search.findGame")
         ])
     }
 
@@ -101,7 +101,7 @@ final class SeleneAnnouncerTests: XCTestCase {
 
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(sink.delivered, [
-            SeleneAnnouncement(message: "Windows Steam appears stuck.", priority: .high, key: "launch.stuck"),
+            SeleneAnnouncement(message: "Windows Steam appears stuck.", priority: .high, key: "launch.stuck")
         ])
     }
 }

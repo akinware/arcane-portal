@@ -1,12 +1,13 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// Add Game: reading the chosen folder or files, the selection and the wizard's steps.
 extension PortingModel {
     // MARK: - Game Scan
+
     func scanGameFolder(_ folder: URL) {
         let previousTitle = selectedGame?.id
         let previousFiles = selectedGame?.files ?? []
@@ -29,8 +30,8 @@ extension PortingModel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let urls = explicitFiles ?? (ExtractedSourceCatalog.recognizes(folder) ? [] : Self.sourceFileURLs(in: folder))
             let outcome = Result { try Self.scanSources(in: folder, files: urls, catalog: catalog,
-                repo: repo, toolchain: toolchain, keys: keys, developerDir: developer,
-                allowExtractedFolder: explicitFiles == nil) }
+                                                        repo: repo, toolchain: toolchain, keys: keys, developerDir: developer,
+                                                        allowExtractedFolder: explicitFiles == nil) }
             let detected = (try? outcome.get().games) ?? []
             let games = detected.map(Self.selectableGame(from:))
             DispatchQueue.main.async {
@@ -45,7 +46,7 @@ extension PortingModel {
                 self.selectedGame = games.first { $0.id == selectedID }
                 if let previousTitle, self.selectedGame?.id == previousTitle {
                     self.selectedSourceIDs = SourceSelection.restoredSelection(previous: previousFiles,
-                        selected: previousSelection, current: self.selectedGame?.files ?? [])
+                                                                               selected: previousSelection, current: self.selectedGame?.files ?? [])
                     self.appName = previousName
                     self.bundleId = previousBundle
                     self.pendingRuntimeConfig = previousConfig
@@ -58,11 +59,12 @@ extension PortingModel {
                         self.scanError = error.localizedDescription
                     } else { self.scanError = urls.isEmpty
                         ? "No game was found in this folder: no NSP, XCI, NSZ, XCZ or NUP file, and no extracted game (a folder with exefs and romfs, or with base/exefs and base/romfs)."
-                        : "No readable game files were found. Check that the files are complete and have a title ID or ticket." }
+                        : "No readable game files were found. Check that the files are complete and have a title ID or ticket."
+                    }
                     self.app.logs.append(LogEntry(level: .warning, message: self.scanError!))
                 } else {
                     self.app.logs.append(LogEntry(level: .info,
-                        message: L10n.count("Detected %lld games in %@.", games.count, arguments: [String(describing: folder.lastPathComponent)])))
+                                                  message: L10n.count("Detected %lld games in %@.", games.count, arguments: [String(describing: folder.lastPathComponent)])))
                 }
             }
         }
@@ -74,8 +76,8 @@ extension PortingModel {
     }
 
     static func scanSources(in folder: URL, files: [URL], catalog: SourceCatalog,
-                                    repo: URL, toolchain: EngineToolchain, keys: URL?, developerDir: URL,
-                                    allowExtractedFolder: Bool = true) throws -> ScannedSources {
+                            repo: URL, toolchain: EngineToolchain, keys: URL?, developerDir: URL,
+                            allowExtractedFolder: Bool = true) throws -> ScannedSources {
         let capabilities = EngineSourceCapabilities(repo: repo)
         if allowExtractedFolder && ExtractedSourceCatalog.recognizes(folder) {
             guard capabilities.extractedFolders else {
@@ -105,7 +107,7 @@ extension PortingModel {
                 (url: $0, alreadyIdentified: (try? catalog.inspect($0)) != nil)
             })
             detected = try catalog.scan(files: files, skippingUnreadable: true,
-                onUnreadable: { url, _ in skipped.append(url.lastPathComponent) }) { file in
+                                        onUnreadable: { url, _ in skipped.append(url.lastPathComponent) }) { file in
                 switch readings[file] {
                 case .contents(let rows)?: return rows
                 case .unreadable(let why)?: throw EngineSourceError.unreadablePackage(why)
@@ -227,7 +229,7 @@ extension PortingModel {
 
     /// Options need a chosen game; Files and Porting are always reachable.
     static func wizardStepReachable(_ step: Int, hasSelectedGame: Bool) -> Bool {
-        (1...3).contains(step) && (step != 2 || hasSelectedGame)
+        (1 ... 3).contains(step) && (step != 2 || hasSelectedGame)
     }
 
     /// The step Back (Esc, B) returns to, or nil when Back closes Add Game. A running porting goes on
@@ -263,14 +265,14 @@ extension PortingModel {
     }
 
     func addGameDidBecomeVisible(defaults: GameRuntimeConfig, returningFromBack: Bool,
-                                        preservingSelection: Bool = false) {
+                                 preservingSelection: Bool = false) {
         app.setup.prepareBuildEnvironmentIfNeeded()
         if app.isBuilding {
             self.buildWizardStep = 3
             addGameSessionActive = true
             return
         }
-        if (returningFromBack || preservingSelection), addGameSessionActive { return }
+        if returningFromBack || preservingSelection, addGameSessionActive { return }
         if reviewsFailureOnAddGame {
             reviewsFailureOnAddGame = false
             if restoreLastFailure() || self.buildError != nil { return }

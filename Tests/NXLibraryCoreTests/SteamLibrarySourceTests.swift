@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamLibrarySourceTests: XCTestCase {
     func testFindsTwoDistinctGamesAndDoesNotWriteSourceFiles() throws {
@@ -141,7 +141,7 @@ final class SteamLibrarySourceTests: XCTestCase {
         try f.manifest(in: root)
         let externalApp = try f.app(at: "Elsewhere/Game.app")
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("steamapps/common/First"),
-                                                  withDestinationURL: externalApp.deletingLastPathComponent())
+                                                   withDestinationURL: externalApp.deletingLastPathComponent())
         let result = try SteamLibrarySource(root: root).scan()
         XCTAssertTrue(result.games.isEmpty)
         XCTAssertTrue(result.issues.contains { $0.reason == .unsafePath })
@@ -156,7 +156,7 @@ final class SteamLibrarySourceTests: XCTestCase {
             .write(to: foreign.appendingPathComponent("steamapps/libraryfolders.vdf"))
         try FileManager.default.removeItem(at: root.appendingPathComponent("steamapps"))
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("steamapps"),
-                                                  withDestinationURL: foreign.appendingPathComponent("steamapps"))
+                                                   withDestinationURL: foreign.appendingPathComponent("steamapps"))
         let result = try SteamLibrarySource(root: root).scan()
         XCTAssertTrue(result.games.isEmpty)
         XCTAssertEqual(result.libraries.count, 1)
@@ -222,7 +222,7 @@ final class SteamLibrarySourceTests: XCTestCase {
 
     func testToolsUnclassifiedAndMultipleMainAppsAreNotConfirmedGames() throws {
         for categories: [String?] in [["public.app-category.developer-tools"], [nil],
-                                    ["public.app-category.games", "public.app-category.games"]] {
+                                      ["public.app-category.games", "public.app-category.games"]] {
             let f = try SteamTestFixture.temporary(in: self)
             let root = try f.library()
             try f.manifest(in: root)

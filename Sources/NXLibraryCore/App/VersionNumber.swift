@@ -5,7 +5,7 @@ public enum VersionNumber {
     /// so `xcodebuild -version`'s "Xcode 27.2" reads as 27.2.
     public static func isOlder(_ a: String, than b: String) -> Bool {
         let left = parts(a), right = parts(b)
-        for i in 0..<max(left.count, right.count) {
+        for i in 0 ..< max(left.count, right.count) {
             let x = i < left.count ? left[i] : 0
             let y = i < right.count ? right[i] : 0
             if x != y { return x < y }

@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 import NXLibraryCore
 
 /// Filesystem checks shared by saves; lstat never follows a substituted link.

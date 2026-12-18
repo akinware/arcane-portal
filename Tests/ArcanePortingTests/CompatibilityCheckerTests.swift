@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class CompatibilityCheckerTests: XCTestCase {
     private final class FakeRunner: CommandRunning {
@@ -52,9 +52,9 @@ final class CompatibilityCheckerTests: XCTestCase {
         r.outputs["git rev-parse HEAD"] = .init(status: 0, stdout: "06b7b3e\n", stderr: "")
         r.outputs["git status --porcelain"] = .init(status: 0, stdout: "", stderr: "")
         r.outputs["xcrun metal --version"] = .init(status: 0,
-            stdout: "Apple metal version 32023.921 (metalfe-32023.921.6)\n", stderr: "")
+                                                   stdout: "Apple metal version 32023.921 (metalfe-32023.921.6)\n", stderr: "")
         r.outputs[cliKey] = .init(status: 0,
-            stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
+                                  stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
         let report = try checker(r).check(expectedEngineCommit: "06b7b3e")
         XCTAssertTrue(report.ok)
     }
@@ -64,9 +64,9 @@ final class CompatibilityCheckerTests: XCTestCase {
         r.outputs["git rev-parse HEAD"] = .init(status: 0, stdout: "06b7b3e\n", stderr: "")
         r.outputs["git status --porcelain"] = .init(status: 0, stdout: "", stderr: "")
         r.outputs["xcrun metal --version"] = .init(status: 0,
-            stdout: "Apple metal version 32023.917\n", stderr: "")
+                                                   stdout: "Apple metal version 32023.917\n", stderr: "")
         r.outputs[cliKey] = .init(status: 0,
-            stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
+                                  stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
         let report = try checker(r).check(expectedEngineCommit: "06b7b3e")
         XCTAssertFalse(report.ok)
         XCTAssertTrue(report.checks.contains { $0.id == "metal" && $0.status == .block })
@@ -76,11 +76,11 @@ final class CompatibilityCheckerTests: XCTestCase {
         let r = FakeRunner()
         r.outputs["git rev-parse HEAD"] = .init(status: 0, stdout: "06b7b3e\n", stderr: "")
         r.outputs["git status --porcelain"] = .init(status: 0,
-            stdout: " M dm/gfx/nvn/dmsh_chain.h\n M dm/gfx/nvn/nvn_mtl.m\n", stderr: "")
+                                                    stdout: " M dm/gfx/nvn/dmsh_chain.h\n M dm/gfx/nvn/nvn_mtl.m\n", stderr: "")
         r.outputs["xcrun metal --version"] = .init(status: 0,
-            stdout: "Apple metal version 32023.921\n", stderr: "")
+                                                   stdout: "Apple metal version 32023.921\n", stderr: "")
         r.outputs[cliKey] = .init(status: 0,
-            stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
+                                  stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
         let report = try checker(r).check(expectedEngineCommit: "06b7b3e")
         XCTAssertFalse(report.ok)
         XCTAssertTrue(report.checks.contains { $0.id == "tree" && $0.status == .block })
@@ -91,10 +91,10 @@ final class CompatibilityCheckerTests: XCTestCase {
         r.outputs["git rev-parse HEAD"] = .init(status: 0, stdout: "06b7b3e\n", stderr: "")
         r.outputs["git status --porcelain"] = .init(status: 0, stdout: "", stderr: "")
         r.outputs["xcrun metal --version"] = .init(status: 0,
-            stdout: "Apple metal version 32023.921\n", stderr: "")
+                                                   stdout: "Apple metal version 32023.921\n", stderr: "")
         r.outputs[Self.pythonVersionKey] = .init(status: 0, stdout: "3.11\n", stderr: "")
         r.outputs[cliKey] = .init(status: 0,
-            stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
+                                  stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
         let report = try checker(r).check(expectedEngineCommit: "06b7b3e")
         XCTAssertFalse(report.ok)
         XCTAssertTrue(report.checks.contains { $0.id == "python" && $0.status == .block })
@@ -106,7 +106,7 @@ final class CompatibilityCheckerTests: XCTestCase {
         r.outputs["git status --porcelain"] = .init(status: 0, stdout: "", stderr: "")
         r.outputs["xcrun metal --version"] = .init(status: 0, stdout: metal, stderr: "")
         r.outputs[cliKey] = .init(status: 0,
-            stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
+                                  stdout: "--platform --progress -o -k --app-name --bundle-id\n", stderr: "")
         return try checker(r).check(expectedEngineCommit: "06b7b3e")
     }
 

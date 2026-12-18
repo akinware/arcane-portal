@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 /// Bounded, source-specific enrichment. Failures preserve disk cache; no catalog
 /// writes, credentials, game-content reads or Nintendo lookups.
@@ -50,15 +50,14 @@ public actor SteamMetadataService {
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         let limit = url.host == "store.steampowered.com" || url.host == SteamAchievementRarity.host ? 2_097_152 : 12_582_912
         let (data, response) = try await BoundedDownload.data(for: request, session: session, limit: limit)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+        guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
               let final = http.url, allowed(final) else { throw URLError(.badServerResponse) }
         return data
     }
     private func release(_ url: URL, flightID: UUID, waiter: UUID) {
         guard var flight = pending[url], flight.id == flightID else { return }
         flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[url] = nil; wakeSlotWaiters() }
-        else { pending[url] = flight }
+        if flight.waiters.isEmpty { flight.task.cancel(); pending[url] = nil; wakeSlotWaiters() } else { pending[url] = flight }
     }
     /// Every waiter looks again: one may now share a flight that started meanwhile, or take the free slot.
     private func wakeSlotWaiters() {
@@ -71,8 +70,7 @@ public actor SteamMetadataService {
         try await withTaskCancellationHandler(operation: {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 // Runs on the actor before `cancelWait` can: a cancellation before this point shows here.
-                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-                else { slotWaiters[id] = continuation }
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) } else { slotWaiters[id] = continuation }
             }
         }, onCancel: { Task { await self.cancelWait(id) } })
     }
@@ -90,8 +88,7 @@ public actor SteamMetadataService {
         try refuseIfFailedRecently(url)
         let waiter = UUID()
         var flight: Flight
-        if let existing = pending[url] { flight = existing; flight.waiters.insert(waiter) }
-        else {
+        if let existing = pending[url] { flight = existing; flight.waiters.insert(waiter) } else {
             let transport = transport
             flight = Flight(id: UUID(), task: Task { try await transport(url) }, waiters: [waiter])
         }
@@ -99,8 +96,7 @@ public actor SteamMetadataService {
         let id = flight.id, task = flight.task
         return try await withTaskCancellationHandler(operation: {
             defer { release(url, flightID: id, waiter: waiter) }
-            do { let data = try await task.value; try Task.checkCancellation(); return data }
-            catch {
+            do { let data = try await task.value; try Task.checkCancellation(); return data } catch {
                 if !Task.isCancelled && !(error is CancellationError) { failedAt[url] = Date() }
                 throw error
             }
@@ -145,8 +141,7 @@ public actor SteamMetadataService {
             let bytes = try await fetch(url)
             try Task.checkCancellation()
             let result: SteamMetadata
-            do { result = try SteamMetadata.decode(bytes, appID: appID, language: language) }
-            catch { failedAt[url] = Date(); throw error }
+            do { result = try SteamMetadata.decode(bytes, appID: appID, language: language) } catch { failedAt[url] = Date(); throw error }
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(result).write(to: file, options: .atomic)
             return result
@@ -165,8 +160,7 @@ public actor SteamMetadataService {
             let bytes = try await fetch(url)
             try Task.checkCancellation()
             let percents: [String: Double]
-            do { percents = try SteamAchievementRarity.decode(bytes) }
-            catch { failedAt[url] = Date(); throw error }
+            do { percents = try SteamAchievementRarity.decode(bytes) } catch { failedAt[url] = Date(); throw error }
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(SteamAchievementPercentsCache(fetchedAt: Date(), percents: percents)).write(to: file, options: .atomic)
             return percents

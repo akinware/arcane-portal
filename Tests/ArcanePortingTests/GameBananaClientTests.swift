@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 /// Serves canned bodies by URL (exact string, else by substring), records requests, and can fail or suspend.
 final class FakeGameBananaHTTP: ArtworkHTTPClient, @unchecked Sendable {
@@ -148,7 +148,7 @@ final class GameBananaClientTests: XCTestCase {
         http.delayNanoseconds = 30_000_000
         let client = client()
         try await withThrowingTaskGroup(of: [String].self) { group in
-            for id in 1...10 { group.addTask { try await client.archivePaths(fileID: id) } }
+            for id in 1 ... 10 { group.addTask { try await client.archivePaths(fileID: id) } }
             for try await _ in group {}
         }
         XCTAssertEqual(http.count("Core/Item/Data"), 10)

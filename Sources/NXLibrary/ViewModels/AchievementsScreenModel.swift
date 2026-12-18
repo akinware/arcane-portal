@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// The open Achievements screen: its selection and its list's scroll. A reference Spotlight keeps while the
 /// screen is open, so a step or a scroll redraws the screen (or just its list), never the page beneath.
@@ -69,8 +69,8 @@ final class AchievementsScreenModel: ObservableObject {
         let afterWheel = wheeled
         wheeled = false
         if afterWheel, let layout, let nearest = layout.nearestVisible(index: next.index, count: next.count,
-                                                           offset: scroll.state.offset, visible: scroll.state.visible,
-                                                           above: above, below: below) {
+                                                                       offset: scroll.state.offset, visible: scroll.state.visible,
+                                                                       above: above, below: below) {
             next.index = nearest
         } else if !next.move(direction) {
             return false
@@ -104,7 +104,7 @@ final class AchievementsScreenModel: ObservableObject {
     /// A click on a row.
     func focus(_ index: Int) {
         wheeled = false
-        guard index != state.index, (0..<state.count).contains(index) else { return }
+        guard index != state.index, (0 ..< state.count).contains(index) else { return }
         var next = state
         next.index = index
         state = next

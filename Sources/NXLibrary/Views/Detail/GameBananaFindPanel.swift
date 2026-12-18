@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 struct GameBananaFindPanel: View {
     @ObservedObject var model: GameBananaFindModel

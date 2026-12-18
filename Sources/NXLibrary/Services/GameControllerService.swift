@@ -1,5 +1,5 @@
-import Foundation
 import AppKit
+import Foundation
 import NXLibraryCore
 
 final class GameControllerService: ObservableObject {
@@ -147,11 +147,7 @@ final class GameControllerService: ObservableObject {
             let now = ProcessInfo.processInfo.systemUptime
             guard now - lastNavTime > navigationInterval else { return }
             let action: GamepadAction
-            if stick.x > deadzone { action = .navigateRight }
-            else if stick.x < -deadzone { action = .navigateLeft }
-            else if stick.y > deadzone { action = .navigateUp }
-            else if stick.y < -deadzone { action = .navigateDown }
-            else { return }
+            if stick.x > deadzone { action = .navigateRight } else if stick.x < -deadzone { action = .navigateLeft } else if stick.y > deadzone { action = .navigateUp } else if stick.y < -deadzone { action = .navigateDown } else { return }
             lastNavTime = now
             triggerAction(action)
         case let .button(button, pressed):

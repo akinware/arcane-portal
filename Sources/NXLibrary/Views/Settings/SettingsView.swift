@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
 import os
+import SwiftUI
 
 enum SettingsFocusArea { case sidebar, rows }
 
@@ -45,10 +45,10 @@ struct SettingsView: View {
     @Environment(\.nxAppLocale) private var localization
 
     init(initialSection: SettingsSection,
-                viewModel: AppViewModel,
-                settings: AppSettingsStore,
-                router: AppRouter,
-                artwork: ArtworkStore) {
+         viewModel: AppViewModel,
+         settings: AppSettingsStore,
+         router: AppRouter,
+         artwork: ArtworkStore) {
         self.initialSection = initialSection
         self.viewModel = viewModel
         self.settings = settings
@@ -396,7 +396,7 @@ struct SettingsView: View {
                 action = .confirm
             case 53:
                 action = .cancel
-            case 7:                                     // X
+            case 7: // X
                 if typing { return event }
                 action = .secondaryAction
             default:

@@ -33,7 +33,7 @@ public actor IGDBMetadataService {
             return [.notFound, .ambiguous].contains(saved.issue) ? saved : nil
         }
         let ttl: TimeInterval = cached?.metadata == nil ? 86400 : 7 * 86400
-        if let cached, (0..<ttl).contains(now.timeIntervalSince(cached.fetchedAt)) {
+        if let cached, (0 ..< ttl).contains(now.timeIntervalSince(cached.fetchedAt)) {
             return .init(metadata: cached.metadata, issue: cached.issue, isStale: false)
         }
         do {

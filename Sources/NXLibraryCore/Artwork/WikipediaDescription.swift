@@ -174,7 +174,7 @@ public actor WikipediaDescriptionService {
             var found: WikipediaDescription?
             if let url = WikidataRatings.entitiesURL(ids: ids, props: "claims|sitelinks"),
                let title = try WikipediaDescriptions.sitelink(in: await transport(url), ids: ids, query: query,
-                                                             requireSteamID: bySteamID, edition: edition.code),
+                                                              requireSteamID: bySteamID, edition: edition.code),
                let intro = WikipediaDescriptions.introURL(edition: edition.code, title: title, variant: edition.variant) {
                 found = try WikipediaDescriptions.description(in: await transport(intro), edition: edition.code)
             }
@@ -202,7 +202,7 @@ public actor WikipediaDescriptionService {
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await BoundedDownload.data(for: request, session: CriticRatingService.session, limit: 4_194_304)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+        guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
               http.url == url else { throw URLError(.badServerResponse) }
         return data
     }

@@ -74,7 +74,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
             "DM_PRESENT_UPSCALE": enableMetalFXUpscale ? "metalfx" : "off",
             "DM_RUMBLE": rumble ? "1" : "0",
             "DM_RUMBLE_GAIN": "\(rumbleGain)",
-            "DM_FULLSCREEN": fullscreen ? "1" : "0",
+            "DM_FULLSCREEN": fullscreen ? "1" : "0"
         ]
         // "auto" lets the engine's own language (DMLanguage) apply.
         if language != "auto", !language.isEmpty {
@@ -143,7 +143,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
 
     public func save(for game: PortedGame,
                      baseDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
-                        .appendingPathComponent("Library/Application Support/nxnative"),
+                         .appendingPathComponent("Library/Application Support/nxnative"),
                      preferences: UserDefaults = AppData.preferences) throws {
         let data = try JSONEncoder().encode(self)
         try applyToDisk(for: game, baseDirectory: baseDirectory)

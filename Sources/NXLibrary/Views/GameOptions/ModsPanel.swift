@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Game options → Mods: this game's RomFS mods (`<data folder>/mods`), switched and ordered here while the game is
 /// not running; the next launch reads the ones that are on, top first (ModStore). Top to bottom: the header, notices,
@@ -446,6 +446,6 @@ enum ModsCopy {
     }
     static var help: String {
         L10n.text("Mods change the game's files only: mods that patch code (exefs, such as 60 fps patches) don't work. ")
-        + L10n.text("Changes apply at the next launch. If a mod changes nothing, rebuild the game.")
+            + L10n.text("Changes apply at the next launch. If a mod changes nothing, rebuild the game.")
     }
 }

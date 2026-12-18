@@ -69,6 +69,6 @@ extension SettingsCatalog {
             "The chosen folder for save sync; choosing a folder enables it.") { $0.cloudSavesPickedFolder },
 
         // Porting storage
-        action("buildCaches", .portingStorage, "Build caches", "Delete a game's build cache or clear all caches after confirmation; rebuilds may take longer."),
+        action("buildCaches", .portingStorage, "Build caches", "Delete a game's build cache or clear all caches after confirmation; rebuilds may take longer.")
     ]
 }

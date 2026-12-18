@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class SavePresentationTests: XCTestCase {
     func testSavesOpensPanelWithoutMovingCheats() {
@@ -13,13 +13,13 @@ final class SavePresentationTests: XCTestCase {
     }
     func testCloudImportHasAnActionInsteadOfBeingDisabled() {
         XCTAssertEqual(SavePresentation.importAction(available: true, busy: false, running: false,
-            recovery: false, cloud: true), .cloudSettings)
+                                                     recovery: false, cloud: true), .cloudSettings)
         XCTAssertEqual(SavePresentation.importAction(available: true, busy: false, running: false,
-            recovery: false, cloud: false), .chooseFolder)
+                                                     recovery: false, cloud: false), .chooseFolder)
         XCTAssertEqual(SavePresentation.importAction(available: true, busy: true, running: false,
-            recovery: false, cloud: true), .unavailable)
+                                                     recovery: false, cloud: true), .unavailable)
         XCTAssertEqual(SavePresentation.importAction(available: true, busy: false, running: true,
-            recovery: false, cloud: false), .unavailable)
+                                                     recovery: false, cloud: false), .unavailable)
     }
     func testRestoreWarningNamesVersionsAndKeepsBackupPromise() {
         let identity = SaveIdentity(titleID: "0100000000000001", gameName: "Game", version: "1.0", buildID: nil)

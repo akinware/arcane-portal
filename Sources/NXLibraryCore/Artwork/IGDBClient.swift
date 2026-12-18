@@ -55,7 +55,7 @@ actor IGDBClient {
         return wire.access_token
     }
     private func api(_ endpoint: String, body: String, credentials: IGDBCredentials) async throws -> Data {
-        for attempt in 0...1 {
+        for attempt in 0 ... 1 {
             let access = try await accessToken(credentials)
             var request = URLRequest(url: URL(string: "https://api.igdb.com/v4/\(endpoint)")!)
             request.httpMethod = "POST"; request.httpBody = Data(body.utf8)
@@ -64,9 +64,9 @@ actor IGDBClient {
             request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
             let (data, response) = try await send(request)
             if response.statusCode == 401, attempt == 0 { token = nil; continue }
-            guard (200..<300).contains(response.statusCode) else {
+            guard (200 ..< 300).contains(response.statusCode) else {
                 if response.statusCode == 429 { throw IGDBError.rateLimited }
-                throw [401,403].contains(response.statusCode) ? IGDBError.rejected : IGDBError.unreachable
+                throw [401, 403].contains(response.statusCode) ? IGDBError.rejected : IGDBError.unreachable
             }
             return data
         }
@@ -83,9 +83,7 @@ actor IGDBClient {
             try Task.checkCancellation()
             guard result.0.count <= 2_097_152, result.1.url == request.url else { throw IGDBError.invalidResponse }
             return result
-        } catch is CancellationError { throw CancellationError() }
-        catch let error as IGDBError { throw error }
-        catch { throw IGDBError.unreachable }
+        } catch is CancellationError { throw CancellationError() } catch let error as IGDBError { throw error } catch { throw IGDBError.unreachable }
     }
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -101,13 +99,12 @@ actor IGDBClient {
         guard let url = request.url, url.scheme == "https", url.user == nil, url.password == nil,
               url.port == nil || url.port == 443, url.query == nil, request.httpMethod == "POST",
               (url.host == "id.twitch.tv" && url.path == "/oauth2/token") ||
-                (url.host == "api.igdb.com" && ["/v4/games", "/v4/external_games"].contains(url.path)) else { throw IGDBError.unreachable }
+              (url.host == "api.igdb.com" && ["/v4/games", "/v4/external_games"].contains(url.path)) else { throw IGDBError.unreachable }
         var request = request
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         let data: Data, response: URLResponse
-        do { (data, response) = try await BoundedDownload.data(for: request, session: session, limit: 2_097_152) }
-        catch let error as URLError where error.code == .dataLengthExceedsMaximum { throw IGDBError.invalidResponse }
+        do { (data, response) = try await BoundedDownload.data(for: request, session: session, limit: 2_097_152) } catch let error as URLError where error.code == .dataLengthExceedsMaximum { throw IGDBError.invalidResponse }
         guard let http = response as? HTTPURLResponse, http.url == url else { throw IGDBError.invalidResponse }
         return (data, http)
     }

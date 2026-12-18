@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Library → Games: how every game launches and closes, Surprise me and the hidden games.
 struct SettingsLibraryGamesSection: View {
@@ -90,7 +90,6 @@ struct SettingsLibraryGamesSection: View {
                                     buttonTitle: "Show") { unhide(game) }
                 }
             }
-
         }
         .onAppear(perform: publishActions)
         .onChange(of: hiddenGames.map(\.id)) { publishActions() }

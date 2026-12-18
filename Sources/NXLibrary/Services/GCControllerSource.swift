@@ -54,7 +54,7 @@ final class GCControllerSource: ControllerSource {
                 symbols = Self.symbols(pad, face: face)
             }
             onEvent?(.connected(ControllerIdentity(id: ObjectIdentifier(next), name: next.vendorName, brand: brand,
-                                                  symbols: symbols)))
+                                                   symbols: symbols)))
         }
         // Publish a replacement first so the service doesn't briefly fall back to HID.
         if let previous, previous !== next { onEvent?(.disconnected(ObjectIdentifier(previous))) }
@@ -75,7 +75,7 @@ final class GCControllerSource: ControllerSource {
             (pad.dpad.up, .up), (pad.dpad.down, .down), (pad.dpad.left, .left), (pad.dpad.right, .right),
             (face.confirm, .a), (face.cancel, .b), (face.secondary, .x), (face.context, .y),
             (pad.leftShoulder, .l), (pad.rightShoulder, .r),
-            (pad.leftTrigger, .zl), (pad.rightTrigger, .zr), (pad.buttonMenu, .menu),
+            (pad.leftTrigger, .zl), (pad.rightTrigger, .zr), (pad.buttonMenu, .menu)
         ]
         var gestures = [pad.buttonMenu]
         if let options = pad.buttonOptions {
@@ -146,7 +146,7 @@ final class GCControllerSource: ControllerSource {
             .a: face.confirm, .b: face.cancel, .x: face.secondary, .y: face.context,
             .lb: pad.leftShoulder, .rb: pad.rightShoulder,
             .lt: pad.leftTrigger, .rt: pad.rightTrigger,
-            .rs: pad.rightThumbstickButton, .view: pad.buttonOptions, .menu: pad.buttonMenu,
+            .rs: pad.rightThumbstickButton, .view: pad.buttonOptions, .menu: pad.buttonMenu
         ]
         return elements.compactMapValues { element in
             guard let name = element?.sfSymbolsName, !name.isEmpty,

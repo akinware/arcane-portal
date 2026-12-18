@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class RemoteMediaURLTests: XCTestCase {
     func testAcceptsPublicHTTPSURLs() {
@@ -17,7 +17,7 @@ final class RemoteMediaURLTests: XCTestCase {
             "https://user:pass@example.com/image.png",
             "https://example.com:8443/image.png",
             "https://example.com:80/image.png",
-            "https://example.com:8080/image.png",
+            "https://example.com:8080/image.png"
         ]
         for raw in rejected {
             let url = URL(string: raw)!
@@ -49,7 +49,7 @@ final class RemoteMediaURLTests: XCTestCase {
             "https://[fc00::1]/a.png",
             "https://[fd12:3456:789a::1]/a.png",
             "https://[::ffff:127.0.0.1]/a.png",
-            "https://[::ffff:10.0.0.1]/a.png",
+            "https://[::ffff:10.0.0.1]/a.png"
         ]
         for raw in rejected {
             if let url = URL(string: raw) {

@@ -1,6 +1,6 @@
-import XCTest
 import AppKit
 @testable import NXLibraryCore
+import XCTest
 
 final class ArtworkStoreTests: XCTestCase {
     private final class FakeClient: ArtworkHTTPClient {

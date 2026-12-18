@@ -41,9 +41,9 @@ public enum OnlineArtwork {
                             client: ArtworkHTTPClient = URLSessionArtworkClient()) async -> [ArtworkCandidate] {
         @Sendable func wants(_ slots: Set<ArtworkSlot>) -> Bool { slot.map(slots.contains) ?? true }
         async let wikidata = wants([.logo, .cover, .background]) ? WikidataArt.find(names: names, client: client)
-                                                                  : WikidataArt.Found(logos: [], steamAppID: nil)
+            : WikidataArt.Found(logos: [], steamAppID: nil)
         async let steamSearch = wants([.logo, .cover, .background]) ? SteamStoreArt.findAppID(names: names, client: client)
-                                                                     : nil
+            : nil
         async let xbox = wants([.cover, .background, .icon]) ? XboxStoreArt.find(names: names, client: client) : []
         async let gog = wants([.logo, .cover, .background]) ? GOGArt.find(names: names, client: client) : []
         async let europe = wants([.background, .icon]) ? NintendoEuropeArt.find(names: names, client: client) : []

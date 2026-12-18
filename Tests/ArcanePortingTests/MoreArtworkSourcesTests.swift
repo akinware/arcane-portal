@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class MoreArtworkSourcesTests: XCTestCase {
     private final class RoutedClient: ArtworkHTTPClient {
@@ -229,7 +229,7 @@ final class MoreArtworkSourcesTests: XCTestCase {
         let url = WallhavenGameArt.searchURL(for: "Hollow Knight™")
         XCTAssertEqual(query(url)["q"], "Hollow Knight")
         XCTAssertEqual(query(url)["purity"], "100")
-        let items = (1...6).map { i in
+        let items = (1 ... 6).map { i in
             #"{"id":"w\#(i)","url":"https://wallhaven.cc/w/w\#(i)","purity":"sfw","category":"general","dimension_x":3840,"dimension_y":2160,"path":"https://w.wallhaven.cc/full/w\#(i).jpg","thumbs":{"large":"https://th.wallhaven.cc/lg/w\#(i).jpg"}}"#
         }
         let data = Data(#"{"data":[\#(items.joined(separator: ","))],"meta":{"current_page":1,"last_page":1}}"#.utf8)
@@ -281,7 +281,7 @@ final class MoreArtworkSourcesTests: XCTestCase {
             "https://10.0.0.1/art.png",
             "https://192.168.1.1/art.png",
             "https://printer.local/art.png",
-            "https://evil.example/art.png",
+            "https://evil.example/art.png"
         ]
 
         // OnlineArtwork.screenshots

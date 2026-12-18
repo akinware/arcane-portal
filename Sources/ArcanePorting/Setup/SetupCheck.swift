@@ -262,7 +262,7 @@ public enum SetupCheck {
             if f.libraryNeedsConfirmation {
                 return SetupItem(id: id, title: GameFoldersCopy.appsTitle, state: .needsYou, chip: "CHOOSE FOLDER", about: about,
                                  detail: f.libraryFolder.map { L10n.format("Choose this folder or another: %@", [String(describing: $0.path)]) }
-                                    ?? L10n.text("Choose where to keep your game apps. An empty folder is fine."),
+                                     ?? L10n.text("Choose where to keep your game apps. An empty folder is fine."),
                                  actionTitle: L10n.text("Choose folder"))
             }
             switch f.libraryReadable {
@@ -272,7 +272,7 @@ public enum SetupCheck {
             case false?:
                 return SetupItem(id: id, title: GameFoldersCopy.appsTitle, state: .warning, chip: "NOT READABLE", about: about,
                                  detail: f.libraryFolder.map { L10n.format("Cannot read %@. Reconnect it or choose another.", [String(describing: $0.path)]) }
-                                    ?? L10n.text("Arcane Portal cannot read this folder. Reconnect it or choose another."), actionTitle: L10n.text("Choose folder"))
+                                     ?? L10n.text("Arcane Portal cannot read this folder. Reconnect it or choose another."), actionTitle: L10n.text("Choose folder"))
             case true?:
                 if f.libraryWritable == false {
                     return SetupItem(id: id, title: GameFoldersCopy.appsTitle, state: .warning, chip: "READ ONLY", about: about,
@@ -293,7 +293,7 @@ public enum SetupCheck {
             case false?:
                 return SetupItem(id: id, title: GameFoldersCopy.sourcesTitle, state: .warning, chip: "FOLDER UNAVAILABLE", about: about,
                                  detail: f.sourcesFolder.map { L10n.format("Unavailable: %@. Existing game apps still play.", [String(describing: $0.path)]) }
-                                    ?? L10n.text("Reconnect this folder or choose another. Existing game apps still play."),
+                                     ?? L10n.text("Reconnect this folder or choose another. Existing game apps still play."),
                                  actionTitle: L10n.text("Change"), isRequired: false)
             case true?:
                 return SetupItem(id: id, title: GameFoldersCopy.sourcesTitle, state: .ready, chip: "✓ CHOSEN", about: about,

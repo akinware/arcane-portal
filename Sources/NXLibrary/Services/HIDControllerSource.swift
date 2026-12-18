@@ -2,8 +2,8 @@ import Foundation
 import GameController
 import IOKit.hid
 import IOKit.hidsystem
-import OSLog
 import NXLibraryCore
+import OSLog
 
 // HID discovery follows NX2Apple's GamepadHID.swift (MIT; see NOTICE).
 final class HIDControllerSource: ControllerSource {
@@ -73,7 +73,7 @@ final class HIDControllerSource: ControllerSource {
               let elements = IOHIDDeviceCopyMatchingElements(device, nil, Self.options) as? [IOHIDElement],
               elements.contains(where: {
                   let type = IOHIDElementGetType($0).rawValue
-                  guard (kIOHIDElementTypeInput_Misc.rawValue...kIOHIDElementTypeInput_NULL.rawValue).contains(type)
+                  guard (kIOHIDElementTypeInput_Misc.rawValue ... kIOHIDElementTypeInput_NULL.rawValue).contains(type)
                   else { return false }
                   let reportID = IOHIDElementGetReportID($0)
                   // Nintendo can expose the full report as vendor-defined data, not button elements.
@@ -101,7 +101,7 @@ final class HIDControllerSource: ControllerSource {
         guard let id else { return true }
         guard let device = devices[id] else { return false }
         let size = (IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? NSNumber)?.intValue ?? 0
-        guard (11...65_536).contains(size) else {
+        guard (11 ... 65_536).contains(size) else {
             Self.log.error("Invalid HID controller report buffer size (\(size))")
             return false
         }
@@ -130,7 +130,7 @@ final class HIDControllerSource: ControllerSource {
     }
 
     private func read(_ reportID: UInt32, _ bytes: UnsafePointer<UInt8>, _ count: Int) {
-        guard let reader, (0...reader.capacity).contains(count),
+        guard let reader, (0 ... reader.capacity).contains(count),
               let state = reader.decoder.decode(reportID: reportID,
                                                 bytes: UnsafeBufferPointer(start: bytes, count: count)) else { return }
         let changes = state.changes(from: reader.state)

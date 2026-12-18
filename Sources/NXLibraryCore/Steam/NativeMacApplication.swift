@@ -26,8 +26,7 @@ public struct NativeMacApplication: Equatable, Sendable {
         let plist = app.appendingPathComponent("Contents/Info.plist").resolvingSymlinksInPath().standardizedFileURL
         guard isWithin(plist, root: app) else { throw NativeMacApplicationError.unsafePath }
         let metadata: InstallationFileSnapshot
-        do { metadata = try InstallationFileSnapshot.read(at: plist, maximumBytes: 1024 * 1024) }
-        catch InstallationFileReadError.tooLarge { throw NativeMacApplicationError.metadataTooLarge }
+        do { metadata = try InstallationFileSnapshot.read(at: plist, maximumBytes: 1024 * 1024) } catch InstallationFileReadError.tooLarge { throw NativeMacApplicationError.metadataTooLarge }
         let data = metadata.data
         guard let info = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               info["CFBundlePackageType"] as? String == "APPL",
@@ -93,12 +92,12 @@ private enum MacExecutableHeader {
         if !isFat { return [try thin(try read(0, 32), expectedCPU: nil)] }
         let bigEndian = magic == 0xcafebabe || magic == 0xcafebabf
         let count = Int(word(first, 4, bigEndian: bigEndian))
-        guard (1...64).contains(count) else { throw NativeMacApplicationError.invalidExecutable }
+        guard (1 ... 64).contains(count) else { throw NativeMacApplicationError.invalidExecutable }
         let stride = isFat64 ? 32 : 20
         let table = try read(8, count * stride)
         let tableEnd = UInt64(8 + count * stride)
         var result: Set<MacExecutableArchitecture> = []
-        for index in 0..<count {
+        for index in 0 ..< count {
             let start = index * stride
             let cpu = word(table, start, bigEndian: bigEndian)
             let offset = isFat64 ? longWord(table, start + 8, bigEndian: bigEndian)
@@ -133,7 +132,7 @@ private enum MacExecutableHeader {
 
     private static func word(_ data: Data, _ offset: Int, bigEndian: Bool) -> UInt32 {
         let shifts = bigEndian ? [24, 16, 8, 0] : [0, 8, 16, 24]
-        return (0..<4).reduce(0) { $0 | UInt32(data[offset + $1]) << shifts[$1] }
+        return (0 ..< 4).reduce(0) { $0 | UInt32(data[offset + $1]) << shifts[$1] }
     }
 
     private static func longWord(_ data: Data, _ offset: Int, bigEndian: Bool) -> UInt64 {

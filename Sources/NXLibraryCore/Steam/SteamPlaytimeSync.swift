@@ -30,8 +30,7 @@ public enum SteamPlaytimeReading: Equatable, Sendable {
         else { return .failed(accountID: account) }
         let stamp = SteamFileStamp(file: file, modified: modified)
         if stamp == known { return .unchanged(accountID: account) }
-        do { return .read(try SteamPlaytimeReader.read(config: file, account: account), stamp) }
-        catch { return .failed(accountID: account) }
+        do { return .read(try SteamPlaytimeReader.read(config: file, account: account), stamp) } catch { return .failed(accountID: account) }
     }
 }
 

@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 struct SeleneOptionRow<Trailing: View>: View {
     @Environment(\.seleneCanvas) private var canvas
@@ -33,9 +33,9 @@ struct SeleneOptionRow<Trailing: View>: View {
                             Text(about)
                         }
                     }
-                        .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink60)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .seleneFont(15)
+                    .foregroundColor(SeleneTheme.ink60)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: canvas.u(16))

@@ -67,17 +67,17 @@ enum GamepadAction: Hashable {
     case navigateDown
     case navigateLeft
     case navigateRight
-    case confirm           // A or Cross
-    case cancel            // B or Circle
-    case secondaryAction   // X or Square (Settings)
-    case contextAction     // Y or Triangle (Save files)
-    case tabPrevious       // Left Shoulder (L / LB)
-    case tabNext           // Right Shoulder (R / RB)
-    case menu              // Plus / Start (tap)
-    case menuHold          // Plus / Start (hold)
-    case view              // Minus / Select / Share (tap)
-    case viewHold          // Minus / Select / Share (hold)
-    case jumpToStart       // Left trigger
-    case jumpToEnd         // Right trigger
-    case rightStickPress   // R3
+    case confirm // A or Cross
+    case cancel // B or Circle
+    case secondaryAction // X or Square (Settings)
+    case contextAction // Y or Triangle (Save files)
+    case tabPrevious // Left Shoulder (L / LB)
+    case tabNext // Right Shoulder (R / RB)
+    case menu // Plus / Start (tap)
+    case menuHold // Plus / Start (hold)
+    case view // Minus / Select / Share (tap)
+    case viewHold // Minus / Select / Share (hold)
+    case jumpToStart // Left trigger
+    case jumpToEnd // Right trigger
+    case rightStickPress // R3
 }

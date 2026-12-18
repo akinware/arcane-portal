@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class GameBananaMatchTests: XCTestCase {
     private func game(_ id: Int, _ name: String) -> GameBananaGame { GameBananaGame(id: id, name: name) }
@@ -28,7 +28,7 @@ final class GameBananaMatchTests: XCTestCase {
     func testNearNamesAsk() {
         let totk = game(7617, "The Legend of Zelda: Tears of the Kingdom")
         XCTAssertEqual(GameBananaMatch.decide(names: ["Zelda TOTK"], results: [totk]), .ask([totk]))
-        let many = (1...8).map { game($0, "Game \($0)") }
+        let many = (1 ... 8).map { game($0, "Game \($0)") }
         guard case .ask(let candidates) = GameBananaMatch.decide(names: ["Other"], results: many) else {
             return XCTFail("expected ask")
         }

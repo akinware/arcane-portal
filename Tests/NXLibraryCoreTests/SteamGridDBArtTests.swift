@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamGridDBArtTests: XCTestCase {
     private final class Client: ArtworkHTTPClient, @unchecked Sendable {
@@ -121,11 +121,9 @@ final class SteamGridDBArtTests: XCTestCase {
         client.routes[url] = (200, Data("{\"success\":true,\"data\":[]}".utf8))
         if case .failure = await SteamGridDBArt.check(key: key, client: client) { XCTFail("an accepted key") }
         client.routes[url] = (401, Data())
-        if case .failure(let error) = await SteamGridDBArt.check(key: key, client: client) { XCTAssertEqual(error, .rejected) }
-        else { XCTFail("a refused key") }
+        if case .failure(let error) = await SteamGridDBArt.check(key: key, client: client) { XCTAssertEqual(error, .rejected) } else { XCTFail("a refused key") }
         client.routes[url] = (503, Data())
-        if case .failure(let error) = await SteamGridDBArt.check(key: key, client: client) { XCTAssertEqual(error, .unreachable) }
-        else { XCTFail("a server error") }
+        if case .failure(let error) = await SteamGridDBArt.check(key: key, client: client) { XCTAssertEqual(error, .unreachable) } else { XCTFail("a server error") }
     }
 
     func testOnlineArtworkNeverAsksSteamGridDBOrLaunchBox() async {

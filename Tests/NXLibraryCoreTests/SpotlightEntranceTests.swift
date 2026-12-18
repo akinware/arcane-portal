@@ -1,20 +1,20 @@
 import CoreGraphics
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SpotlightEntranceTests: XCTestCase {
     private let row: CGFloat = 1760
 
     /// Tiles of side 174 with a gap of 26, the first one starting at `start`.
     private func tiles(_ count: Int, from start: CGFloat = 80) -> [ClosedRange<CGFloat>] {
-        (0..<count).map { index in
+        (0 ..< count).map { index in
             let lower = start + CGFloat(index) * 200
-            return lower...(lower + 174)
+            return lower ... (lower + 174)
         }
     }
 
     func testFirstTileFliesInFromTheCentreWhileItGrows() throws {
-        let flight = try XCTUnwrap(SpotlightEntrance.flights(tiles: [80...254], rowWidth: row).first ?? nil)
+        let flight = try XCTUnwrap(SpotlightEntrance.flights(tiles: [80 ... 254], rowWidth: row).first ?? nil)
         XCTAssertEqual(flight.delay, 0.6, accuracy: 0.0001)
         XCTAssertEqual(flight.fromScale, 0.35, accuracy: 0.0001)
         XCTAssertEqual(flight.fromY, -18, accuracy: 0.0001)
@@ -31,7 +31,7 @@ final class SpotlightEntranceTests: XCTestCase {
     }
 
     func testTilesLeftOfTheStageDoNotFly() throws {
-        let flights = SpotlightEntrance.flights(tiles: [(-300)...(-126), 80...254], rowWidth: row)
+        let flights = SpotlightEntrance.flights(tiles: [(-300) ... (-126), 80 ... 254], rowWidth: row)
         XCTAssertNil(flights[0])
         let first = try XCTUnwrap(flights[1])
         XCTAssertEqual(first.delay, 0.6, accuracy: 0.0001, "a tile off the left edge does not count")
@@ -80,7 +80,7 @@ final class SpotlightEntranceTests: XCTestCase {
     }
 
     func testAStartedFlightAlwaysLandsWellAfterTheLongest() {
-        let flights = SpotlightEntrance.flights(tiles: (0..<30).map { CGFloat($0 * 190)...CGFloat($0 * 190 + 174) },
+        let flights = SpotlightEntrance.flights(tiles: (0 ..< 30).map { CGFloat($0 * 190) ... CGFloat($0 * 190 + 174) },
                                                 rowWidth: 1920)
         XCTAssertGreaterThan(SpotlightEntrance.longestWait, SpotlightEntrance.end(of: flights) + 1)
         XCTAssertLessThanOrEqual(SpotlightEntrance.longestWait, 5)
@@ -121,7 +121,7 @@ final class SpotlightEntranceTests: XCTestCase {
         XCTAssertEqual(SpotlightEntrance.titleDelay, 2.0)
     }
     func testFlightEasesOutAndFadesOnItsOwnClock() throws {
-        let flight = try XCTUnwrap(SpotlightEntrance.flights(tiles: [80...254], rowWidth: row)[0])
+        let flight = try XCTUnwrap(SpotlightEntrance.flights(tiles: [80 ... 254], rowWidth: row)[0])
         XCTAssertEqual(flight.move(at: 0), 0)
         XCTAssertEqual(flight.move(at: 0.45), 1 - 0.125, accuracy: 0.0001, "cubic out at half time")
         XCTAssertEqual(flight.move(at: 0.9), 1)
@@ -132,7 +132,7 @@ final class SpotlightEntranceTests: XCTestCase {
     }
 
     func testFadeOnlyFlightNeverMoves() throws {
-        let flights = SpotlightEntrance.flights(tiles: [1800...1974], rowWidth: row)
+        let flights = SpotlightEntrance.flights(tiles: [1800 ... 1974], rowWidth: row)
         let late = try XCTUnwrap(flights[0])
         XCTAssertEqual(late.move(at: 0), 1)
         XCTAssertEqual(late.length, 0.4)

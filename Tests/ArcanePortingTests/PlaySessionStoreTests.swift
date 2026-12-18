@@ -1,7 +1,7 @@
-import XCTest
+@testable import ArcanePorting
 import Combine
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 final class PlaySessionStoreTests: XCTestCase {
     private var now: Date!
@@ -192,7 +192,7 @@ final class PlaySessionStoreTests: XCTestCase {
         let busy = game("Busy")
         let oldStart = now!
         play(old, for: 3600, in: store)
-        for _ in 0..<250 { play(busy, for: 60, in: store) }
+        for _ in 0 ..< 250 { play(busy, for: 60, in: store) }
 
         XCTAssertLessThanOrEqual(store.sessions.count, 200)
         XCTAssertFalse(store.sessions.contains { $0.gameID == old.id })
@@ -212,7 +212,7 @@ final class PlaySessionStoreTests: XCTestCase {
         let running = game("Running", titleId: "0100000000020000", bundleId: "org.nxnative.0100000000020000")
         let busy = game("Busy")
         XCTAssertTrue(store.start(for: running))
-        for _ in 0..<250 { play(busy, for: 60, in: store) }
+        for _ in 0 ..< 250 { play(busy, for: 60, in: store) }
         XCTAssertTrue(store.isRunning(gameID: running.id))
         store.end(gameID: running.id)
         XCTAssertEqual(store.totalDuration(for: running.id), 250 * 70, accuracy: 0.001)
@@ -236,7 +236,7 @@ final class PlaySessionStoreTests: XCTestCase {
     func testSessionsFileStaysReadableByOlderVersions() throws {
         let store = store()
         let busy = game("Busy")
-        for _ in 0..<205 { play(busy, for: 60, in: store) }
+        for _ in 0 ..< 205 { play(busy, for: 60, in: store) }
         let data = try Data(contentsOf: url)
         let decoded = try JSONDecoder().decode([PlaySession].self, from: data)
         XCTAssertEqual(decoded, store.sessions)
@@ -302,7 +302,7 @@ final class PlaySessionStoreTests: XCTestCase {
 
     func testCarriedTimeIsIgnoredWithExternal() {
         let store = store(), id = UUID()
-        for index in 0...PlaySessionStore.maxSessions {
+        for index in 0 ... PlaySessionStore.maxSessions {
             let start = TimeInterval(index * 10)
             session(store, id, from: start, to: start + 5)
         }
@@ -325,7 +325,7 @@ final class PlaySessionStoreTests: XCTestCase {
     func testTrimmedSessionsAfterSinceStillCount() {
         let store = store(), id = UUID()
         store.setExternal([id: external(since: 0)])
-        for index in 0...PlaySessionStore.maxSessions {
+        for index in 0 ... PlaySessionStore.maxSessions {
             let start = TimeInterval(10 + index * 10)
             session(store, id, from: start, to: start + 5)
         }
@@ -345,7 +345,7 @@ final class PlaySessionStoreTests: XCTestCase {
         let store = store(), id = UUID()
         store.setExternal([id: external(since: 3)])
         session(store, id, from: 0, to: 10)
-        for index in 0..<PlaySessionStore.maxSessions {
+        for index in 0 ..< PlaySessionStore.maxSessions {
             let start = TimeInterval(100 + index * 10)
             session(store, id, from: start, to: start + 5)
         }
@@ -366,7 +366,7 @@ final class PlaySessionStoreTests: XCTestCase {
         let store = store(), id = UUID()
         store.setTrimReferences([id: Date(timeIntervalSince1970: 0)])
         store.setExternal([:])
-        for index in 0...PlaySessionStore.maxSessions {
+        for index in 0 ... PlaySessionStore.maxSessions {
             let start = TimeInterval(10 + index * 10)
             session(store, id, from: start, to: start + 5)
         }

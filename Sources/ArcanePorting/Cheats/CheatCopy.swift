@@ -49,7 +49,7 @@ public enum CheatCopy {
         }
         parts.append(file.summaryText)
         parts.append(replacing ? L10n.text("Cheats that were on and keep their name stay on; the rest start off.")
-                               : L10n.text("Every cheat starts off."))
+            : L10n.text("Every cheat starts off."))
         let title = replacing ? L10n.text("Replace cheats?") : unnamed ? L10n.text("Install these cheats?") : L10n.text("Install cheats?")
         return (title, parts.joined(separator: "\n\n"), replacing ? "Replace" : "Install")
     }
@@ -74,7 +74,7 @@ public enum CheatCopy {
 
     public static var safeMode: String {
         L10n.text("The last session closed unexpectedly with cheats on. Next start, cheats begin off; ")
-        + L10n.text("turn them back on here or in the game's Cheats panel (⌘⇧C).")
+            + L10n.text("turn them back on here or in the game's Cheats panel (⌘⇧C).")
     }
 }
 

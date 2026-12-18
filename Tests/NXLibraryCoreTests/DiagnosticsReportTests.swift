@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class DiagnosticsReportTests: XCTestCase {
     private func inputs() -> DiagnosticsReport.Inputs {
@@ -88,7 +88,7 @@ final class DiagnosticsReportTests: XCTestCase {
 
     func testLogIsLast50Lines() {
         var i = inputs()
-        i.log = (1...80).map { "line \($0)" }
+        i.log = (1 ... 80).map { "line \($0)" }
         let report = DiagnosticsReport.markdown(i)
         XCTAssertFalse(report.contains("line 30\n"))
         XCTAssertTrue(report.contains("line 31\n"))

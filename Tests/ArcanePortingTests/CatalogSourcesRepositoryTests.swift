@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class CatalogSourcesRepositoryTests: XCTestCase {
     private func prepared() throws -> (SteamTestFixture, CatalogRepository) {
@@ -97,5 +97,4 @@ final class CatalogSourcesRepositoryTests: XCTestCase {
         XCTAssertEqual(try repository.load(), unfavorite)
         XCTAssertEqual(unfavorite.source(.steam), scanned.source(.steam))
     }
-
 }

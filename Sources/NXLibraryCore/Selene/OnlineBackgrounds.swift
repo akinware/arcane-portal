@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 /// Where an online background comes from.
 public enum BackgroundSourceID: String, CaseIterable, Codable, Sendable {
@@ -164,7 +164,7 @@ public enum WallhavenAPI {
         BackgroundCategory(id: "landscapes", title: "Landscapes"),
         BackgroundCategory(id: "space", title: "Space"),
         BackgroundCategory(id: "abstract", title: "Abstract"),
-        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search"),
+        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search")
     ]
 
     /// nil for Search without words.
@@ -260,7 +260,7 @@ public enum DanbooruAPI {
         BackgroundCategory(id: "sky", title: "Sky"),
         BackgroundCategory(id: "city", title: "City"),
         BackgroundCategory(id: "night", title: "Night"),
-        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search"),
+        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search")
     ]
     static let fixedTags = ["rating:g", "ratio:16:9", "width:>=2560"]
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp"]
@@ -335,7 +335,7 @@ public enum MotionBGsAPI {
         BackgroundCategory(id: "4k", title: "4K"),
         BackgroundCategory(id: "anime", title: "Anime"),
         BackgroundCategory(id: "games", title: "Games"),
-        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search"),
+        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search")
     ]
     static let site = "https://motionbgs.com"
 
@@ -410,7 +410,7 @@ public enum SteamAPI {
     public static let categories = [
         BackgroundCategory(id: "popular", title: "Popular"),
         BackgroundCategory(id: "newest", title: "Newest"),
-        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search"),
+        BackgroundCategory(id: BackgroundCategory.searchID, title: "Search")
     ]
     static let media = "https://shared.akamai.steamstatic.com/community_assets/images/items"
 
@@ -514,7 +514,7 @@ public enum OnlineDownload {
     private static func localID(for item: OnlineBackground) -> String {
         let bytes = item.sourceID.utf8
         if !bytes.isEmpty, bytes.count <= 128, bytes.allSatisfy({
-            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
+            (48 ... 57).contains($0) || (65 ... 90).contains($0) || (97 ... 122).contains($0) || $0 == 45 || $0 == 95
         }) { return item.id }
         let digest = SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined()
         return "\(item.source.rawValue)-safe-\(digest)"

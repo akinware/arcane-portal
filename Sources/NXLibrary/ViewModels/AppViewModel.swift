@@ -1,9 +1,9 @@
-import Foundation
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsNotice: Identifiable {
     let id = UUID()
@@ -40,10 +40,11 @@ final class AppViewModel: ObservableObject {
                             cancelTitle: String = "Back", retry: (() -> Void)? = nil) {
         settingsNoticeFocus = 0
         settingsNotice = SettingsNotice(title: title, message: message, retry: retry,
-                                       actionTitle: actionTitle, cancelTitle: cancelTitle)
+                                        actionTitle: actionTitle, cancelTitle: cancelTitle)
     }
 
     // MARK: - Storage Keys for Persistence
+
     enum StorageKeys {
         static let savedGameFolder = "NXNative_SavedGameFolder"
         static let lastPortingFinishSeconds = "NXLibrary.lastPortingFinishSeconds"
@@ -60,6 +61,7 @@ final class AppViewModel: ObservableObject {
     }
 
     // MARK: - Workspace & Paths
+
     @Published var defaultInstallPath: String = ""
 
     /// The update dialog is up (set by the shell); screens leave input to it.
@@ -78,9 +80,11 @@ final class AppViewModel: ObservableObject {
     }
 
     // MARK: - Drag & Drop & ZIP
+
     @Published var dropErrorMessage: String? = nil
 
     // MARK: - Library
+
     @Published private(set) var libraryGames: [PortedGame] = []
     @Published private(set) var catalogGames: [CatalogGame] = []
     @Published private(set) var catalogSourceConfigurations: [CatalogSourceConfiguration] = []
@@ -153,6 +157,7 @@ final class AppViewModel: ObservableObject {
     @Published var lastBuildGameID: UUID? = nil
 
     // MARK: - Build State
+
     /// What Add Game and its Porting step show of a build; the home reads only the three values here.
     private(set) lazy var porting = PortingModel(app: self)
     /// The Switch Setup: engine, keys, environment and the Metal gate (`SetupModel`), observed on its own.
@@ -194,13 +199,14 @@ final class AppViewModel: ObservableObject {
     }
 
     // MARK: - Navigation
+
     @Published var librarySelection = LibrarySelectionState()
     /// Spotlight's row selection and focus; lives here so it survives Details and back.
     @Published var spotlight = SpotlightState()
     var router: AppRouter?
     /// GameTDB box covers for Collection and More like this.
     lazy var boxArt = BoxArtService(artwork: ArtworkStore(),
-                                           index: GameTDBStore(directory: core.appendingPathComponent("metadata")))
+                                    index: GameTDBStore(directory: core.appendingPathComponent("metadata")))
     /// Bumps when a new GameTDB index arrives, so covers that found nothing look again.
     @Published private(set) var boxArtIndexVersion = 0
     @Published var launchingGameId: UUID? = nil
@@ -312,18 +318,19 @@ final class AppViewModel: ObservableObject {
         }
 
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--show-setup") {
-            self.showSetupCheck = true
-        }
-        if ProcessInfo.processInfo.arguments.contains("--preview-build") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.porting.previewBuild()
+            if ProcessInfo.processInfo.arguments.contains("--show-setup") {
+                self.showSetupCheck = true
             }
-        }
+            if ProcessInfo.processInfo.arguments.contains("--preview-build") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    self?.porting.previewBuild()
+                }
+            }
         #endif
     }
 
     // MARK: - Dynamic Dock Icon
+
     func updateDockIcon() {
         let isDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let resName: String
@@ -388,7 +395,7 @@ final class AppViewModel: ObservableObject {
     private func prepareInitialGameAppsFolder() {
         do {
             try GameAppDestination.prepareInitialFolder(gameAppsFolder,
-                hasExplicitChoice: AppData.preferences.string(forKey: StorageKeys.savedLibraryFolder) != nil)
+                                                        hasExplicitChoice: AppData.preferences.string(forKey: StorageKeys.savedLibraryFolder) != nil)
         } catch {
             logs.append(LogEntry(level: .warning, message: L10n.format("Could not prepare the default Game apps folder: %@", [String(describing: error.localizedDescription)])))
         }

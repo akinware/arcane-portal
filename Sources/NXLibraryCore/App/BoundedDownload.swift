@@ -30,12 +30,12 @@ public enum BoundedDownload {
         }
         var currentRequest = request
         var currentURL = initialURL
-        for hop in 0...max(0, maxRedirects) {
+        for hop in 0 ... max(0, maxRedirects) {
             let (data, response) = try await Self.data(for: currentRequest, session: session, limit: limit)
             guard let http = response as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
             }
-            if (300..<400).contains(http.statusCode),
+            if (300 ..< 400).contains(http.statusCode),
                let location = http.value(forHTTPHeaderField: "Location") {
                 guard hop < maxRedirects else { throw URLError(.httpTooManyRedirects) }
                 guard let target = URL(string: location, relativeTo: currentURL)?.absoluteURL,

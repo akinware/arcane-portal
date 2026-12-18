@@ -33,16 +33,16 @@ public struct ControllerInputState: Equatable {
 /// Nintendo's simple and full input reports (nxnative `pad_hid.h` and `pad_pro.h`).
 public struct NintendoHIDInput {
     private static let simpleButtons: [ControllerButton] = [
-        .b, .a, .y, .x, .l, .r, .zl, .zr, .view, .menu, .l3, .r3, .home, .capture,
+        .b, .a, .y, .x, .l, .r, .zl, .zr, .view, .menu, .l3, .r3, .home, .capture
     ]
     private static let fullButtons: [[ControllerButton?]] = [
         [.y, .x, .b, .a, nil, nil, .r, .zr],
         [.view, .menu, .r3, .l3, .home, .capture, nil, nil],
-        [.down, .up, .right, .left, nil, nil, .l, .zl],
+        [.down, .up, .right, .left, nil, nil, .l, .zl]
     ]
     private static let hatDirections: [[ControllerButton]] = [
         [.up], [.up, .right], [.right], [.right, .down],
-        [.down], [.down, .left], [.left], [.left, .up],
+        [.down], [.down, .left], [.left], [.left, .up]
     ]
     // The two formats have different raw centers and reaches; neither can calibrate the other.
     private var simpleAxes = Array(repeating: Axis(reach: 0.7, restLimit: 0.25), count: 4)
@@ -51,7 +51,7 @@ public struct NintendoHIDInput {
     public init() {}
 
     public mutating func decode<Bytes: RandomAccessCollection>(reportID: UInt32, bytes: Bytes) -> ControllerInputState?
-    where Bytes.Element == UInt8, Bytes.Index == Int {
+        where Bytes.Element == UInt8, Bytes.Index == Int {
         if reportID == 0x30 { return decodeFull(bytes) }
         guard reportID == 0x3f else { return nil }
         // Exactly 11 bytes is a bare payload: 0x3f can also be its first button byte.
@@ -77,7 +77,7 @@ public struct NintendoHIDInput {
     }
 
     private mutating func decodeFull<Bytes: RandomAccessCollection>(_ bytes: Bytes) -> ControllerInputState?
-    where Bytes.Element == UInt8, Bytes.Index == Int {
+        where Bytes.Element == UInt8, Bytes.Index == Int {
         let base: Int
         // Use the standard lengths (USB may add padding): the timer can itself be 0x30.
         switch bytes.count {

@@ -1,9 +1,9 @@
-import Foundation
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// A game's files: removing its sources, deleting it, the file pickers and its porting log.
 extension AppViewModel {
@@ -42,8 +42,7 @@ extension AppViewModel {
         }
         let fm = FileManager.default
         let current: CatalogDocument
-        do { current = try catalogRepository.load() }
-        catch { reportCatalogFailure(error); return }
+        do { current = try catalogRepository.load() } catch { reportCatalogFailure(error); return }
         guard current.nxnativeGames.contains(where: { $0.id == game.id }) else {
             alertMessage = L10n.format("Could not load the library entry for %@.", [game.name])
             return
@@ -190,10 +189,10 @@ extension AppViewModel {
             })
             if deleteBundle {
                 logs.append(LogEntry(level: .warning,
-                    message: L10n.format("Game app deleted: %@%@", [String(describing: game.name), String(describing: removedWorkspace ? "; staged workspace removed" : "")])))
+                                     message: L10n.format("Game app deleted: %@%@", [String(describing: game.name), String(describing: removedWorkspace ? "; staged workspace removed" : "")])))
             } else {
                 logs.append(LogEntry(level: .warning,
-                    message: L10n.format("Removed %@ from the library; its source folders were left in place.", [String(describing: game.name)])))
+                                     message: L10n.format("Removed %@ from the library; its source folders were left in place.", [String(describing: game.name)])))
             }
         } catch {
             let message = L10n.format("Failed to delete game: %@", [String(describing: error.localizedDescription)])

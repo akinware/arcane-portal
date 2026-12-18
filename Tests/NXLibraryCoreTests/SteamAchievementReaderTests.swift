@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 /// Made-up schemas and stats in Steam's layout; no Valve content.
 final class SteamAchievementReaderTests: XCTestCase {
@@ -41,7 +41,7 @@ final class SteamAchievementReaderTests: XCTestCase {
         let rows = try read(schema([("1", [("type", "4"), ("bits", [
             ("0", bit("A", names: ["english": "First", "italian": "Primo"], descs: ["english": "Do it", "italian": "Fallo"])),
             ("1", bit("B", names: ["english": "Second"], descs: ["english": "Again"])),
-            ("2", bit("C", names: [:])),
+            ("2", bit("C", names: [:]))
         ] as E)])]), stats([]))
         XCTAssertEqual(rows.map(\.name), ["Primo", "Second", "C"])
         XCTAssertEqual(rows.map(\.description), ["Fallo", "Again", ""])
@@ -73,7 +73,7 @@ final class SteamAchievementReaderTests: XCTestCase {
     func testOrderIsStatThenBitNumerically() throws {
         let rows = try read(schema([
             ("10", [("bits", [("0", bit("S10B0", names: [:]))] as E)]),
-            ("2", [("bits", [("10", bit("S2B10", names: [:])), ("9", bit("S2B9", names: [:]))] as E)]),
+            ("2", [("bits", [("10", bit("S2B10", names: [:])), ("9", bit("S2B9", names: [:]))] as E)])
         ]), stats([]))
         XCTAssertEqual(rows.map(\.apiName), ["S2B9", "S2B10", "S10B0"])
     }
@@ -92,7 +92,7 @@ final class SteamAchievementReaderTests: XCTestCase {
     func testLookupSkipsWrongTypesAndKeepsTheFirstMatchingTypedValue() throws {
         let fields: E = [("name", [] as E), ("NAME", "FIRST"), ("name", "SECOND"),
                          ("display", "wrong type"), ("DISPLAY", [
-                            ("name", [("italian", [] as E), ("ITALIAN", "Primo"), ("italian", "Secondo")] as E)
+                             ("name", [("italian", [] as E), ("ITALIAN", "Primo"), ("italian", "Secondo")] as E)
                          ] as E)]
         let game: E = [("stats", "wrong type"), ("STATS", [("1", [
             ("bits", "wrong type"), ("BITS", [("0", fields)] as E)
@@ -175,7 +175,7 @@ final class SteamAchievementReaderTests: XCTestCase {
         let target = root.appendingPathComponent("schema.bin")
         try schemaData.write(to: target)
         try FileManager.default.createSymbolicLink(at: SteamAchievementReader.schemaURL(root: root, appID: app),
-                                                  withDestinationURL: target)
+                                                   withDestinationURL: target)
         try writeStats(BinaryKV.data([("cache", [] as E)]))
         XCTAssertThrowsError(try SteamAchievementReader.read(root: root, appID: app, language: "english"))
     }
@@ -185,7 +185,7 @@ final class SteamAchievementReaderTests: XCTestCase {
         let target = root.appendingPathComponent("stats.bin")
         try BinaryKV.data([("cache", [] as E)]).write(to: target)
         try FileManager.default.createSymbolicLink(at: SteamAchievementReader.statsURL(root: root, account: account, appID: app),
-                                                  withDestinationURL: target)
+                                                   withDestinationURL: target)
         XCTAssertThrowsError(try SteamAchievementReader.read(root: root, appID: app, language: "english"))
     }
 

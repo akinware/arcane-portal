@@ -145,8 +145,8 @@ struct GameLaunchStatusPanel: View {
             }
 
             Text(p.bridgeStep != nil
-                    ? L10n.text("Playing without Windows Steam — the game signs in through native Mac Steam.")
-                    : p.waitingForUser ?? (p.looksStuck
+                ? L10n.text("Playing without Windows Steam — the game signs in through native Mac Steam.")
+                : p.waitingForUser ?? (p.looksStuck
                     ? L10n.format("Steam has been on this step for %lld seconds. Its window is hidden — open it to see what it is doing.", [Int64(p.secondsWithoutProgress)])
                     : p.stage.hint))
                 .seleneFont(13)

@@ -136,6 +136,6 @@ public struct SettingsSidebarGroup: Identifiable, Equatable {
         .init(heading: "Settings group: Library", sections: [.sources, .libraryGames, .storage], isPlatform: false),
         .init(heading: "Windows (GamePort)", sections: [.gamePort], isPlatform: true),
         .init(heading: "Settings group: Porting", sections: [.engine, .keys, .library, .games, .cloudSaves, .portingStorage], isPlatform: true),
-        .init(heading: "Settings group: System", sections: [.about, .console], isPlatform: false),
+        .init(heading: "Settings group: System", sections: [.about, .console], isPlatform: false)
     ]
 }

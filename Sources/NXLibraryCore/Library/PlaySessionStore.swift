@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 public final class PlaySessionStore: ObservableObject, PlayHistory {
     /// Recent sessions, at most `maxSessions` (running sessions are never dropped).
@@ -84,7 +84,7 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
         let date = now()
         var ended: [PlaySession] = []
         for index in sessions.indices
-        where sessions[index].bundleID == bundleID && sessions[index].isActive {
+            where sessions[index].bundleID == bundleID && sessions[index].isActive {
             sessions[index].endedAt = date
             sessions[index].lastHeartbeatAt = date
             ended.append(sessions[index])

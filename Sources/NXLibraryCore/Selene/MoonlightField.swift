@@ -35,14 +35,14 @@ public struct MoonlightParticle: Equatable {
 /// fine, a few near enough to blur. Seeded, so it is the same every launch.
 public enum MoonlightField {
     public static let counts = (stream: 2300, pool: 560, air: 240)
-    public static let depth: ClosedRange<Float> = 0.45...3.2
+    public static let depth: ClosedRange<Float> = 0.45 ... 3.2
     /// The depth in focus.
     public static let focus: Float = 1.4
     public static let laneLimit: Float = 2.6
-    public static let size: ClosedRange<Float> = 0.0012...0.0052
+    public static let size: ClosedRange<Float> = 0.0012 ... 0.0052
     public static let inkShare = 0.28
     /// Share of the path per second: the stream crosses in about 70–140 s, the pool's motes live 15–30 s.
-    static let speeds = (stream: Float(0.007)...0.014, pool: Float(0.033)...0.066, air: Float(0.003)...0.008)
+    static let speeds = (stream: Float(0.007) ... 0.014, pool: Float(0.033) ... 0.066, air: Float(0.003) ... 0.008)
 
     public static func particles(seed: UInt64 = 0x5E1E4E) -> [MoonlightParticle] {
         var random = SplitMix(seed: seed)
@@ -64,9 +64,9 @@ public enum MoonlightField {
                 kind: kind,
                 tint: random.unit() < inkShare ? 1 : 0)
         }
-        return (0..<counts.stream).map { _ in make(MoonlightParticle.Kind.stream, speed: speeds.stream) }
-            + (0..<counts.pool).map { _ in make(MoonlightParticle.Kind.pool, speed: speeds.pool) }
-            + (0..<counts.air).map { _ in make(MoonlightParticle.Kind.air, speed: speeds.air) }
+        return (0 ..< counts.stream).map { _ in make(MoonlightParticle.Kind.stream, speed: speeds.stream) }
+            + (0 ..< counts.pool).map { _ in make(MoonlightParticle.Kind.pool, speed: speeds.pool) }
+            + (0 ..< counts.air).map { _ in make(MoonlightParticle.Kind.air, speed: speeds.air) }
     }
 }
 

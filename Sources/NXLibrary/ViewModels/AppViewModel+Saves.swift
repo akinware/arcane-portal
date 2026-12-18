@@ -1,6 +1,6 @@
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
 
 extension AppViewModel {
     func showAllSaveBackups() {
@@ -37,8 +37,8 @@ extension AppViewModel {
             throw SaveFailure.invalidTitleID
         }
         return try SaveLocation.inspect(titleID: id, appURL: game.url,
-            home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment,
-            gameCloudFolder: gameCloud, libraryCloudFolder: libraryFolder)
+                                        home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment,
+                                        gameCloudFolder: gameCloud, libraryCloudFolder: libraryFolder)
     }
     func saveIdentity(for game: PortedGame) -> SaveIdentity {
         SaveIdentity(titleID: (game.titleId ?? "").uppercased(), gameName: game.name,
@@ -83,8 +83,7 @@ extension AppViewModel {
             saveQueue.async { [weak self] in
                 guard let self else { return }
                 var failure: Error?
-                do { try SaveTransaction(store: store, isRunning: { RunningGameMonitor.runningApplication(for: game) != nil }).recover(location: location) }
-                catch { failure = error }
+                do { try SaveTransaction(store: store, isRunning: { RunningGameMonitor.runningApplication(for: game) != nil }).recover(location: location) } catch { failure = error }
                 self.saveGate.setRecoveryBlocked(failure != nil, titleID: location.titleID)
                 self.saveGate.end(titleID: location.titleID, token: token)
                 let message = failure?.localizedDescription

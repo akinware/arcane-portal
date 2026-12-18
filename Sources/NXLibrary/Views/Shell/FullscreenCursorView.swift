@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Observes only the launcher's window; every event keeps its normal destination.
 struct FullscreenCursorView: NSViewRepresentable {
@@ -29,18 +29,18 @@ final class CursorWindowView: NSView {
         previousMouseMovedEvents = window.acceptsMouseMovedEvents
         window.acceptsMouseMovedEvents = true
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged,
-            .rightMouseDragged, .otherMouseDragged]
+                                             .rightMouseDragged, .otherMouseDragged]
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             if event.window === self?.observedWindow { self?.observePointerMovement() }
             return event
         }
         // Native panels and focus/fullscreen transitions restore the cursor immediately.
         let names: [Notification.Name] = [NSApplication.didResignActiveNotification,
-            NSApplication.didBecomeActiveNotification, NSApplication.willTerminateNotification,
-            NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification,
-            NSWindow.willExitFullScreenNotification, NSWindow.didEnterFullScreenNotification,
-            NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification,
-            NSWindow.didMiniaturizeNotification]
+                                          NSApplication.didBecomeActiveNotification, NSApplication.willTerminateNotification,
+                                          NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification,
+                                          NSWindow.willExitFullScreenNotification, NSWindow.didEnterFullScreenNotification,
+                                          NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification,
+                                          NSWindow.didMiniaturizeNotification]
         observers = names.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.reset()

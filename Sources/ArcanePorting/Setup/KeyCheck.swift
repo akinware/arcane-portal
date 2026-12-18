@@ -1,10 +1,9 @@
+import CommonCrypto
+import Foundation
 import NXLibraryCore
 
 // Adapted from NX2Apple's KeyCheck.swift (https://github.com/LNPANDY/NX2Apple), MIT License,
 // Copyright (c) 2026 LNPANDY and NX2Apple contributors. See NOTICE.
-
-import Foundation
-import CommonCrypto
 
 /// Checks the imported prod.keys against a game's files before a porting. A porting with keys that
 /// are too old for the game, or a header_key that does not open it, used to fail minutes in, in the
@@ -98,9 +97,9 @@ public enum KeyCheck {
 
     private static func nibble(_ c: UInt8) -> UInt8? {
         switch c {
-        case 0x30...0x39: return c - 0x30
-        case 0x41...0x46: return c - 0x41 + 10
-        case 0x61...0x66: return c - 0x61 + 10
+        case 0x30 ... 0x39: return c - 0x30
+        case 0x41 ... 0x46: return c - 0x41 + 10
+        case 0x61 ... 0x66: return c - 0x61 + 10
         default: return nil
         }
     }
@@ -118,9 +117,9 @@ public enum KeyCheck {
         for (i, start) in stride(from: 0, to: data.count, by: sectorSize).enumerated() {
             var tweak = [UInt8](repeating: 0, count: 16)
             var n = sector + UInt64(i)
-            for b in (8..<16).reversed() { tweak[b] = UInt8(n & 0xFF); n >>= 8 }
-            guard let s = xtsSector(Array(data[start..<start + sectorSize]), dataKey: Array(key[0..<16]),
-                                    tweakKey: Array(key[16..<32]), tweak: tweak, encrypt: encrypt) else { return nil }
+            for b in (8 ..< 16).reversed() { tweak[b] = UInt8(n & 0xFF); n >>= 8 }
+            guard let s = xtsSector(Array(data[start ..< start + sectorSize]), dataKey: Array(key[0 ..< 16]),
+                                    tweakKey: Array(key[16 ..< 32]), tweak: tweak, encrypt: encrypt) else { return nil }
             out += s
         }
         return out
@@ -131,11 +130,11 @@ public enum KeyCheck {
         guard data.count % 16 == 0, var t = ecb(tweak, key: tweakKey, encrypt: true) else { return nil }
         var masks: [UInt8] = []
         masks.reserveCapacity(data.count)
-        for _ in 0..<(data.count / 16) {
+        for _ in 0 ..< (data.count / 16) {
             masks += t
             // Multiply by x in GF(2^128), bytes little-endian.
             var carry: UInt8 = 0
-            for j in 0..<16 { let c = t[j] >> 7; t[j] = t[j] << 1 | carry; carry = c }
+            for j in 0 ..< 16 { let c = t[j] >> 7; t[j] = t[j] << 1 | carry; carry = c }
             if carry != 0 { t[0] ^= 0x87 }
         }
         guard let y = ecb(zip(data, masks).map { $0 ^ $1 }, key: dataKey, encrypt: encrypt) else { return nil }
@@ -161,12 +160,12 @@ public enum KeyCheck {
     /// area (key_area_key_<application|ocean|system>_XX, the index at 0x207).
     public static func needs(header h: [UInt8]) -> (revision: Int, key: String)? {
         guard h.count >= headerBytes else { return nil }
-        let magic = String(bytes: h[0x200..<0x204], encoding: .ascii) ?? ""
+        let magic = String(bytes: h[0x200 ..< 0x204], encoding: .ascii) ?? ""
         guard magic == "NCA3" || magic == "NCA2" else { return nil }
         let generation = Int(max(h[0x206], h[0x220]))
         let revision = generation == 0 ? 0 : generation - 1
         let suffix = String(format: "%02x", revision)
-        if h[0x230..<0x240].contains(where: { $0 != 0 }) { return (revision, "titlekek_" + suffix) }
+        if h[0x230 ..< 0x240].contains(where: { $0 != 0 }) { return (revision, "titlekek_" + suffix) }
         let areas = ["application", "ocean", "system"]
         guard Int(h[0x207]) < areas.count else { return nil }
         return (revision, "key_area_key_\(areas[Int(h[0x207])])_" + suffix)
@@ -196,14 +195,14 @@ public enum KeyCheck {
             return [UInt8](d)
         }
         func u32(_ b: [UInt8], _ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
-        func u64(_ b: [UInt8], _ o: Int) -> UInt64 { (0..<8).reduce(UInt64(0)) { $0 | UInt64(b[o + $1]) << (8 * $1) } }
-        guard let head = read(0, 0x10), head[0..<4].elementsEqual("PFS0".utf8) else { return .unsupported }
+        func u64(_ b: [UInt8], _ o: Int) -> UInt64 { (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(b[o + $1]) << (8 * $1) } }
+        guard let head = read(0, 0x10), head[0 ..< 4].elementsEqual("PFS0".utf8) else { return .unsupported }
         let count = u32(head, 4), names = u32(head, 8)
         guard count > 0, count <= 4096, names <= 1 << 20, let table = read(0x10, count * 0x18 + names)
         else { return .unsupported }
         let dataStart = UInt64(0x10 + count * 0x18 + names)
         var headers: [(header: [UInt8], ncz: Bool)] = []
-        for i in 0..<count {
+        for i in 0 ..< count {
             let e = i * 0x18
             let offset = u64(table, e), size = u64(table, e + 8), nameAt = count * 0x18 + u32(table, e + 0x10)
             guard nameAt < table.count else { continue }

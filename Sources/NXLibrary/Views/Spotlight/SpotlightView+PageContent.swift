@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// What the page below the row holds for a Switch or Steam game: About, Details, screenshots and related games.
 extension SpotlightView {
@@ -54,7 +54,7 @@ extension SpotlightView {
         let app = presentation.appPath.isEmpty ? nil : URL(fileURLWithPath: presentation.appPath)
         let language = SteamMetadata.language(localization.language)
         let ids = belowShown ? MoreLikeThis.pick(for: game, in: visible, fallbackToOtherSources: true,
-                                                traits: { relatedTraits(for: $0, language: language) }) : []
+                                                 traits: { relatedTraits(for: $0, language: language) }) : []
         let byID = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return SpotlightPageModel(presentation: presentation, facts: facts,
                                   links: DetailsLink.links(app: app, store: presentation.storeURL,
@@ -273,7 +273,7 @@ extension SpotlightView {
     }
 
     func loadLogo(_ game: PortedGame?) async {
-        await art.loadLogo(game: game, metadata: game.flatMap { store.storeMetadata[$0.id]},
+        await art.loadLogo(game: game, metadata: game.flatMap { store.storeMetadata[$0.id] },
                            artwork: artwork, personalizations: viewModel.personalizations)
     }
 }

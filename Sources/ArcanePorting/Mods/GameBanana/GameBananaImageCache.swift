@@ -27,7 +27,7 @@ public actor GameBananaImageCache {
         await gate.enter()
         let result = try? await http.data(for: request)
         await gate.leave()
-        guard let (data, response) = result, (200..<300).contains(response.statusCode), !data.isEmpty else { return nil }
+        guard let (data, response) = result, (200 ..< 300).contains(response.statusCode), !data.isEmpty else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return (try? data.write(to: file, options: .atomic)) != nil ? file : nil
     }

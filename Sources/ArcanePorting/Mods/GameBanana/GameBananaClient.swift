@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 import NXLibraryCore
 
 public enum GameBananaError: Error, Equatable {
@@ -103,7 +103,7 @@ public actor GameBananaClient {
 
         switch outcome {
         case .success(let (data, response)):
-            if (200..<300).contains(response.statusCode), let value = parse(data) {
+            if (200 ..< 300).contains(response.statusCode), let value = parse(data) {
                 if keep(value) { store(data, at: file) }
                 return value
             }

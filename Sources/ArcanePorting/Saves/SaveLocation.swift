@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 import NXLibraryCore
 
 public enum SaveSlot: String, Codable, CaseIterable, Hashable {
@@ -33,7 +33,7 @@ public struct SaveLocation: Equatable {
     /// there, the game's next start puts this device's save back, so nothing may replace the save folders first.
     public var cloudPullJournal: URL { root.appendingPathComponent("save.pull") }
     public static func validID(_ value: String) -> Bool {
-        value.utf8.count == 16 && value.utf8.allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
+        value.utf8.count == 16 && value.utf8.allSatisfy { (48 ... 57).contains($0) || (65 ... 70).contains($0) || (97 ... 102).contains($0) }
     }
     public static func resolve(titleID: String, appURL: URL, home: URL, environment: [String: String],
                                gameCloudFolder: String?, libraryCloudFolder: String?) throws -> SaveLocation {

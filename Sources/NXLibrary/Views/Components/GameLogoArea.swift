@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// Shared geometry preserves the established Spotlight and Collection layouts.
 /// Provider loading and settings stay outside this purely visual component.
@@ -11,8 +11,7 @@ struct GameLogoArea: View {
     @Environment(\.seleneCanvas) private var canvas
     var body: some View {
         Group {
-            if collection { collectionArea }
-            else { spotlightArea }
+            if collection { collectionArea } else { spotlightArea }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title).accessibilityAddTraits(.isHeader)

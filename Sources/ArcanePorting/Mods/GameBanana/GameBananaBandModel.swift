@@ -1,7 +1,7 @@
-import Foundation
 import Combine
-import os
+import Foundation
 import NXLibraryCore
+import os
 
 /// The GameBanana part of one game's Mods band: which GameBanana game it is, the mods that work, and their installs.
 /// Requests run only between `start` (the page appears) and `stop` (it goes away).
@@ -349,8 +349,7 @@ public final class GameBananaBandModel: ObservableObject {
             Task { [weak self] in
                 let outcome = await Task.detached(priority: .userInitiated) { () -> Result<ModInstallResult, ModInstallError> in
                     defer { try? FileManager.default.removeItem(at: archive) }
-                    do { return .success(try ModInstaller(store: store).install(archive: archive, file: file, mod: mod)) }
-                    catch { return .failure(error as? ModInstallError ?? .writeFailed(error.localizedDescription)) }
+                    do { return .success(try ModInstaller(store: store).install(archive: archive, file: file, mod: mod)) } catch { return .failure(error as? ModInstallError ?? .writeFailed(error.localizedDescription)) }
                 }.value
                 guard let self else { return }
                 switch outcome {

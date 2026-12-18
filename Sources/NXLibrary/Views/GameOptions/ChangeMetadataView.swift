@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Game options → Edit details → Change metadata: field by field (description,
 /// genres, developer, publisher, release date), Automatic (the store's value, as
@@ -125,7 +125,7 @@ struct ChangeMetadataView: View {
         var rows: [Row] = [.automatic]
         if let pick { rows.append(.yourPick(pick)) }
         for source in sources {
-            rows += (0..<max(1, options(source).count)).map { .source(source, $0) }
+            rows += (0 ..< max(1, options(source).count)).map { .source(source, $0) }
             if (canRetry(source) && !options(source).isEmpty) || (isSearching(source) && attempts(source) > 0) { rows.append(.retry(source)) }
         }
         return rows + [.write]
@@ -399,9 +399,8 @@ struct ChangeMetadataView: View {
         let selected = before.indices.contains(focus) ? before[focus] : nil
         try update()
         let after = rows
-        if let selected, let index = after.firstIndex(of: selected) { focus = index }
-        else if case .yourPick(let value) = selected,
-                let index = after.firstIndex(where: { option($0)?.value == value }) {
+        if let selected, let index = after.firstIndex(of: selected) { focus = index } else if case .yourPick(let value) = selected,
+                                                                                              let index = after.firstIndex(where: { option($0)?.value == value }) {
             focus = index
         } else if case .retry(let source) = selected,
                   let index = after.firstIndex(of: .source(source, 0)) {
@@ -419,9 +418,7 @@ struct ChangeMetadataView: View {
         case .yourPick:
             break
         case .source(let source, _):
-            if let option = option(row) { save(option.value) }
-            else if canRetry(source) { retry(source) }
-            else { return }
+            if let option = option(row) { save(option.value) } else if canRetry(source) { retry(source) } else { return }
         case .retry(let source):
             guard !isSearching(source) else { return }
             retry(source)
@@ -444,8 +441,7 @@ struct ChangeMetadataView: View {
         do {
             try preservingFocus { try subject.pickMetadata(value, field: field, viewModel: viewModel) }
             failure = nil
-        }
-        catch {
+        } catch {
             failure = error.localizedDescription
             SoundEffectService.shared.play(.error)
         }
@@ -456,7 +452,7 @@ struct ChangeMetadataView: View {
             SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
                 .onTapGesture { editing = false }
             SeleneConfirmDialog(title: field.title, message: subject.name, confirmTitle: L10n.text("Save"),
-                focus: $editorFocus, onCancel: { editing = false }, onConfirm: saveDraft) {
+                                focus: $editorFocus, onCancel: { editing = false }, onConfirm: saveDraft) {
                 VStack(alignment: .leading, spacing: canvas.u(12)) {
                     if field == .description {
                         TextEditor(text: $draft)

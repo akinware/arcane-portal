@@ -168,13 +168,13 @@ struct SteamQRDownloadSheet: View {
                 .foregroundColor(SeleneTheme.ink)
             VStack(alignment: .leading, spacing: canvas.u(2)) {
                 Text(session.isUpdate
-                     ? L10n.format("Update %@", [session.title])
-                     : L10n.format("Download %@", [session.title]))
+                    ? L10n.format("Update %@", [session.title])
+                    : L10n.format("Download %@", [session.title]))
                     .seleneFont(24, .semibold)
                     .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
                 Text(session.account.map { L10n.format("Windows version · Steam account %@", [$0]) }
-                     ?? L10n.text("Windows version · no Windows Steam needed"))
+                    ?? L10n.text("Windows version · no Windows Steam needed"))
                     .seleneFont(14, .medium)
                     .foregroundColor(SeleneTheme.ink60)
             }

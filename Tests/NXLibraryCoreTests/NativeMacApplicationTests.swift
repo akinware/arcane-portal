@@ -1,6 +1,6 @@
-import XCTest
 import Darwin
 @testable import NXLibraryCore
+import XCTest
 
 final class NativeMacApplicationTests: XCTestCase {
     func testIdentifiesArm64GameAndPreservesItsBundleIdentity() throws {
@@ -35,7 +35,7 @@ final class NativeMacApplicationTests: XCTestCase {
     func testRejectsNonAppsAndIosOnlyBundles() throws {
         let fixture = try SteamTestFixture.temporary(in: self)
         let invalid: [[String: Any]] = [["CFBundlePackageType": "BNDL"], ["LSRequiresIPhoneOS": true],
-                                      ["CFBundleSupportedPlatforms": ["iPhoneOS"]]]
+                                        ["CFBundleSupportedPlatforms": ["iPhoneOS"]]]
         for (i, metadata) in invalid.enumerated() {
             let app = try fixture.app(at: "Invalid\(i).app", metadata: metadata)
             XCTAssertThrowsError(try NativeMacApplication.inspect(at: app, within: fixture.root))

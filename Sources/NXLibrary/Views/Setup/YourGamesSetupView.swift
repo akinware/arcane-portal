@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// The library half of first launch. It uses the same backdrop, rows, pills and input channel as Get ready.
 struct YourGamesSetupView: View {
@@ -42,10 +42,10 @@ struct YourGamesSetupView: View {
                 row(.apps, title: GameFoldersCopy.appsTitle,
                     detail: GameFoldersCopy.appsContents + "\n" + (viewModel.gameAppsFolder.path as NSString).abbreviatingWithTildeInPath,
                     icon: .folder, trailing: "Change") {
-                    viewModel.selectLibraryFolder()
-                }
-                .help(viewModel.gameAppsFolder.path)
-                .padding(.top, canvas.u(32))
+                        viewModel.selectLibraryFolder()
+                    }
+                    .help(viewModel.gameAppsFolder.path)
+                    .padding(.top, canvas.u(32))
 
                 if !viewModel.isScanningLibrary, let warning = viewModel.libraryScanWarnings.first {
                     Text(warning).seleneFont(15).foregroundColor(SeleneTheme.ink75)
@@ -139,7 +139,7 @@ struct YourGamesSetupView: View {
     private func activate(_ target: FirstRunSetup.Focus) {
         guard viewModel.showSetupCheck, viewModel.firstRunSetup.page == .games, NSApp.modalWindow == nil else { return }
         move(to: target)
-        if (target == .file || target == .folder), folderProblem != nil {
+        if target == .file || target == .folder, folderProblem != nil {
             move(to: .apps)
             SoundEffectService.shared.play(.error)
             return

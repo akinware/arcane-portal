@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 /// Keyless, on-demand enrichment for Details. Cache and failures never alter the catalog.
 public actor CriticRatingService {
@@ -47,8 +47,7 @@ public actor CriticRatingService {
         guard !Task.isCancelled, !query.name.isEmpty, query.name.count <= 300 else { return empty }
         let waiter = UUID()
         var flight: Flight
-        if let current = pending[query] { flight = current; flight.waiters.insert(waiter) }
-        else {
+        if let current = pending[query] { flight = current; flight.waiters.insert(waiter) } else {
             guard pending.count < 4 else { return empty }
             flight = Flight(id: UUID(), task: Task { await self.resolve(query, now: now) }, waiters: [waiter])
         }
@@ -63,8 +62,7 @@ public actor CriticRatingService {
     private func release(_ query: CriticRatingQuery, id: UUID, waiter: UUID) {
         guard var flight = pending[query], flight.id == id else { return }
         flight.waiters.remove(waiter)
-        if flight.waiters.isEmpty { flight.task.cancel(); pending[query] = nil }
-        else { pending[query] = flight }
+        if flight.waiters.isEmpty { flight.task.cancel(); pending[query] = nil } else { pending[query] = flight }
     }
     private func resolve(_ query: CriticRatingQuery, now: Date) async -> CriticRatingResult {
         let encoder = JSONEncoder()
@@ -75,7 +73,8 @@ public actor CriticRatingService {
         let cached = (try? InstallationFileSnapshot.read(at: file, maximumBytes: 65_536).data)
             .flatMap { try? JSONDecoder().decode(Cache.self, from: $0) }
             .flatMap { $0.query == query && ($0.rating?.isValid ?? true)
-                && ($0.rating != nil || $0.resolverVersion == 2) ? $0 : nil }
+                && ($0.rating != nil || $0.resolverVersion == 2) ? $0 : nil
+            }
         func result(_ cache: Cache?, stale: Bool) -> CriticRatingResult {
             CriticRatingResult(rating: cache?.rating, fetchedAt: cache?.fetchedAt, isStale: stale && cache != nil)
         }
@@ -153,7 +152,7 @@ public actor CriticRatingService {
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await BoundedDownload.data(for: request, session: session, limit: 4_194_304)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+        guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
               http.url == url else { throw URLError(.badServerResponse) }
         return data
     }

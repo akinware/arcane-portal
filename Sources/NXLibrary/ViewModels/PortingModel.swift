@@ -1,8 +1,8 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// What the Porting screens (Add Game and its Porting step) show of a build: the wizard step, the live stages and
 /// how the last porting ended. Add Game observes it on its own, so a stage or progress change redraws only those
@@ -10,10 +10,12 @@ import ArcanePorting
 /// and `portingProgress` (the home's tile).
 final class PortingModel: ObservableObject {
     // MARK: - Wizard
+
     @Published var buildWizardStep: Int = 1 // 1: Select Game, 2: Configure & Output, 3: Porting
     @Published var showLiveLogsInBuild: Bool = true
 
     // MARK: - Live build
+
     @Published var buildState: BuildState = .idle
     @Published var isCancellingBuild: Bool = false
     @Published var currentStageName: String = ""
@@ -25,6 +27,7 @@ final class PortingModel: ObservableObject {
     @Published var buildStages: [BuildStageItem] = []
 
     // MARK: - Outcome
+
     @Published var buildError: String? = nil
     /// Why the porting on the Porting step failed, when recognised; nil otherwise.
     @Published var portingFailureReason: PortingFailureReason? = nil
@@ -58,6 +61,7 @@ final class PortingModel: ObservableObject {
     var reviewsFailureOnAddGame = false
 
     // MARK: - Game Selection
+
     @Published var selectedGameFolder: URL? {
         didSet {
             if let folder = selectedGameFolder {
@@ -214,6 +218,7 @@ final class PortingModel: ObservableObject {
     var addGameSessionActive = false
 
     // MARK: - Advanced Options
+
     @Published var appName: String = ""
     @Published var bundleId: String = ""
 

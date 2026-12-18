@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Search: a Selene pill field over `SettingsCatalog.search`; picking a result opens its group.
 struct SettingsSearchSection: View {

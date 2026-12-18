@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 struct SettingsSectionContent: View {
     let section: SettingsSection

@@ -32,8 +32,7 @@ public struct AppLocale: Equatable {
 
     public init(language: AppLanguage, region: String?, preferredLanguages: [String] = Locale.preferredLanguages,
                 systemLocale: Locale = .current) {
-        if language != .automatic { self.language = language }
-        else {
+        if language != .automatic { self.language = language } else {
             self.language = preferredLanguages.lazy.compactMap(Self.supported).first ?? .english
         }
         self.region = Self.validRegion(region) ?? Self.validRegion(systemLocale.region?.identifier) ?? "US"

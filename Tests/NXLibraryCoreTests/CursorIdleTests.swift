@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class CursorIdleTests: XCTestCase {
     func testPointerSamplingDetectsMovementMissedByNativeEventTracking() {

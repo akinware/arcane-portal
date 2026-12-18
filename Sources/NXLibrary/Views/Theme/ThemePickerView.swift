@@ -1,8 +1,8 @@
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// The menu's Theme screen (Selene's ProfileSteps from Theme): first the theme's
 /// colors, then the background, each beside a preview of the home. A on a theme
@@ -139,7 +139,7 @@ struct ThemePickerView: View {
 
     private var dots: some View {
         HStack(spacing: canvas.u(10)) {
-            ForEach(0..<2, id: \.self) { index in
+            ForEach(0 ..< 2, id: \.self) { index in
                 Circle()
                     .fill(SeleneTheme.ink.opacity((index == 0) == (state.step == .theme) ? 1 : 0.3))
                     .frame(width: canvas.u(8), height: canvas.u(8))
@@ -162,14 +162,13 @@ struct ThemePickerView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(stride(from: 0, to: count, by: columns)), id: \.self) { first in
                 HStack(spacing: 0) {
-                    ForEach(first..<min(first + columns, count), id: \.self) { index in
+                    ForEach(first ..< min(first + columns, count), id: \.self) { index in
                         cell(index)
                     }
                 }
             }
         }
     }
-
 }
 
 /// A tile's focus as on Spotlight: it grows and takes a ring 4 outside it.

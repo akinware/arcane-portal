@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 enum ConsoleFilter: String, CaseIterable, Identifiable {
     case all
@@ -333,8 +333,8 @@ struct ConsoleView: View {
                 .seleneFont(19, .medium)
                 .foregroundColor(SeleneTheme.ink82)
             Text(viewModel.logs.isEmpty
-                 ? L10n.text("Portings and launches write here.")
-                 : L10n.text("Try another filter or search."))
+                ? L10n.text("Portings and launches write here.")
+                : L10n.text("Try another filter or search."))
                 .seleneFont(14)
                 .foregroundColor(SeleneTheme.ink60)
         }

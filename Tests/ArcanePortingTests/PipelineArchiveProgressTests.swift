@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class PipelineArchiveProgressTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1000)

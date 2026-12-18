@@ -35,7 +35,7 @@ final class StartupWindowObserver: NSView {
         stop()
         guard !applied, let window else { return }
         observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
-            object: window, queue: .main) { [weak self] _ in self?.applyWhenReady() }
+                                                          object: window, queue: .main) { [weak self] _ in self?.applyWhenReady() }
         applyWhenReady()
         // Never held longer: a window that is not made key, or a transition that never reports its end.
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchReveal.limit + 3) { [weak self] in self?.settle() }

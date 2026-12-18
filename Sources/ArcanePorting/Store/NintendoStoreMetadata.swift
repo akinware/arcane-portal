@@ -150,7 +150,7 @@ public struct URLSessionNintendoStoreClient: NintendoStoreHTTPClient {
     private static let allowedHosts: Set<String> = [
         "www.nintendo.com",
         "u3b6gr4ua3-dsn.algolia.net",
-        "api.nlib.cc",
+        "api.nlib.cc"
     ]
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -285,7 +285,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             let retryAfter = descriptionRetryAfter[metadata.titleId + "/" + locale.metadataLanguage]
             refreshLock.unlock()
             guard metadata.descriptionCheckedAt.map({ now.timeIntervalSince($0) < 24 * 3600 }) == true
-                    || retryAfter.map({ now < $0 }) == true else { return false }
+                || retryAfter.map({ now < $0 }) == true else { return false }
         }
         guard metadata.screenshotURLs.isEmpty, Self.looksLikeTitleDBID(metadata.titleId) else { return true }
         refreshLock.lock()
@@ -346,8 +346,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
 
         do {
             var metadata: NintendoStoreMetadata
-            do { metadata = try await fetch(game: game, cacheKey: key) }
-            catch {
+            do { metadata = try await fetch(game: game, cacheKey: key) } catch {
                 guard locale.metadataLanguage != "en",
                       let localized = await fetchTitleDB(titleId: key, language: locale.metadataLanguage),
                       !localized.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw error }
@@ -387,7 +386,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             metadata.descriptionCheckedAt = Date()
             if let text = item.description?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
                text != metadata.description.trimmingCharacters(in: .whitespacesAndNewlines)
-                    || metadata.descriptionLanguage == locale.metadataLanguage {
+               || metadata.descriptionLanguage == locale.metadataLanguage {
                 metadata.description = text
                 metadata.descriptionLanguage = locale.metadataLanguage
             }
@@ -552,7 +551,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         do {
             let (data, response) = try await client.data(for: request)
             if response.statusCode == 404 { return .missing }
-            guard (200..<300).contains(response.statusCode) else { return .unavailable }
+            guard (200 ..< 300).contains(response.statusCode) else { return .unavailable }
             return .found(try JSONDecoder().decode(TitleDBItem.self, from: data))
         } catch {
             return .unavailable
@@ -622,7 +621,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         request.httpBody = try JSONEncoder().encode(body)
         let (data, http) = try await client.data(for: request)
-        guard (200..<300).contains(http.statusCode) else {
+        guard (200 ..< 300).contains(http.statusCode) else {
             throw NintendoStoreError.http(http.statusCode)
         }
         return data
@@ -638,15 +637,15 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         request.timeoutInterval = 15
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
         let (data, http) = try await client.data(for: request)
-        guard (200..<300).contains(http.statusCode) else {
+        guard (200 ..< 300).contains(http.statusCode) else {
             throw NintendoStoreError.http(http.statusCode)
         }
         guard let html = String(data: data, encoding: .utf8),
               let range = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">"),
-              let end = html.range(of: "</script>", range: range.upperBound..<html.endIndex) else {
+              let end = html.range(of: "</script>", range: range.upperBound ..< html.endIndex) else {
             throw NintendoStoreError.decoding
         }
-        let json = String(html[range.upperBound..<end.lowerBound])
+        let json = String(html[range.upperBound ..< end.lowerBound])
         guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               let props = root["props"] as? [String: Any],
               let pageProps = props["pageProps"] as? [String: Any],
@@ -682,7 +681,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             ))
         }
         guard let best = candidates.first(where: { Self.normalize($0.name) == target })
-                ?? candidates.first else {
+            ?? candidates.first else {
             throw NintendoStoreError.notFound
         }
         return best

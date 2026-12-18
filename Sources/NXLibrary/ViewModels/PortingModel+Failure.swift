@@ -1,12 +1,13 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
+import UniformTypeIdentifiers
 
 /// What a failed porting offers: Port anyway, the notification and the failure's actions.
 extension PortingModel {
     // MARK: - Failure actions
+
     /// Restarts the failed porting once with the reason's one `--allow-*` flag; the flag is not
     /// remembered, and the Metal gate's flag still comes from the persisted override.
     func portAnyway() {

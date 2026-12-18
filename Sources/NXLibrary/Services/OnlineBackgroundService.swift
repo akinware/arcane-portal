@@ -98,7 +98,7 @@ actor OnlineBackgroundService {
             for: request, session: session, limit: Self.listingMaxBytes,
             maxRedirects: Self.maxRedirects, validateURL: { source.isTrustedMediaURL($0) }
         )
-        guard (200..<300).contains(http.statusCode) else {
+        guard (200 ..< 300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
         return data
@@ -132,7 +132,7 @@ actor OnlineBackgroundService {
             progress: progress
         )
         defer { try? FileManager.default.removeItem(at: temporary) }
-        guard (200..<300).contains(http.statusCode) else {
+        guard (200 ..< 300).contains(http.statusCode) else {
             try? FileManager.default.removeItem(at: temporary)
             throw URLError(.badServerResponse)
         }
@@ -195,7 +195,7 @@ actor OnlineBackgroundService {
         guard let (data, http) = try? await BoundedDownload.data(
             for: request, session: session, limit: Self.thumbnailMaxBytes,
             maxRedirects: Self.maxRedirects, validateURL: RemoteMediaURL.isPublicHTTPS
-        ), (200..<300).contains(http.statusCode) else { return nil }
+        ), (200 ..< 300).contains(http.statusCode) else { return nil }
         try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return nil }
         return file

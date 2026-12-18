@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class NXNativeGameSettingsTests: XCTestCase {
     private let titleID = "040074A01BF12000"
@@ -85,7 +85,7 @@ final class NXNativeGameSettingsTests: XCTestCase {
 
         // Non-default offered values became saved choices; defaults left no key.
         XCTAssertEqual(f.store.values[domain], ["DM_FULLSCREEN": "1", "DM_METAL_HUD": "1",
-                                                 "DM_PRESENT_UPSCALE": "metalfx"])
+                                                "DM_PRESENT_UPSCALE": "metalfx"])
         // Lines the build does not offer, the player's own and comments stay, in order.
         XCTAssertEqual(try String(contentsOf: f.envURL, encoding: .utf8),
                        "# mine\nDM_FPS_TARGET=60\nDM_LANG=it\nDM_RENDER_SCALE=1.00\nDM_SHADER_LOG=1\n")

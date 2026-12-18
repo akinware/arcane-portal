@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
 import NXLibraryCore
 import os
+import SwiftUI
 
 @MainActor
 final class DevelopmentStartup: ObservableObject {
@@ -23,7 +23,7 @@ final class DevelopmentStartup: ObservableObject {
             // Services and SwiftUI StateObjects are created only after the profile transaction finishes.
             if AppData.profile.isDevelopment,
                NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.akinware.arcaneportal")
-                .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
+                   .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
                 throw DevelopmentStartupFailure.otherCopyRunning
             }
             try await Task.detached(priority: .userInitiated) { try AppData.prepare() }.value
@@ -82,7 +82,6 @@ final class DevelopmentStartup: ObservableObject {
             working = false
         }
     }
-
 }
 
 private enum DevelopmentStartupFailure: LocalizedError {

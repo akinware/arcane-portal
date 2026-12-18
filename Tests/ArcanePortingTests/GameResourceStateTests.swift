@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class GameResourceStateTests: XCTestCase {
     private func game(_ status: GameStatus, app: Bool = true) -> PortedGame {

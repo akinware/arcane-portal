@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SpotlightStateTests: XCTestCase {
     func testGameDetailsUsesTheSelectedGamesExistingPage() {
@@ -152,6 +152,7 @@ final class SpotlightStateTests: XCTestCase {
         XCTAssertNil(SpotlightState(selectedKey: SpotlightItem.card(.collection).key).selectedGameID)
         XCTAssertNil(SpotlightState().selectedGameID)
     }
+
     // MARK: - Achievements card
 
     private func gameState(_ focus: SpotlightFocusArea) -> SpotlightState {
@@ -302,7 +303,7 @@ final class SpotlightLiftTests: XCTestCase {
         var s = SpotlightState(selectedKey: "game:x", focus: .strip)
         XCTAssertTrue(s.moveDown(selectedIsGame: true, screenshotCount: 3, actionCount: 7, moreCount: 2))
         XCTAssertEqual(s.focus, .actions)
-        for _ in 0..<2 { XCTAssertTrue(s.moveSideways(by: 1, screenshotCount: 3, actionCount: 7)) }
+        for _ in 0 ..< 2 { XCTAssertTrue(s.moveSideways(by: 1, screenshotCount: 3, actionCount: 7)) }
         XCTAssertEqual(s.actionIndex, 2)
         XCTAssertFalse(s.moveSideways(by: 1, screenshotCount: 3, actionCount: 7))
         XCTAssertTrue(s.moveDown(selectedIsGame: true, screenshotCount: 3, actionCount: 7, moreCount: 2))
@@ -368,7 +369,7 @@ final class SpotlightLiftTests: XCTestCase {
         XCTAssertTrue(s.moveDown(selectedIsGame: true, screenshotCount: 3, actionCount: 7, moreCount: 2, modsCount: 4))
         XCTAssertEqual(s.focus, .mods)
         XCTAssertEqual(s.modsIndex, 0)
-        for _ in 0..<3 { XCTAssertTrue(s.moveSideways(by: 1, screenshotCount: 3, actionCount: 7, moreCount: 2, modsCount: 4)) }
+        for _ in 0 ..< 3 { XCTAssertTrue(s.moveSideways(by: 1, screenshotCount: 3, actionCount: 7, moreCount: 2, modsCount: 4)) }
         XCTAssertEqual(s.modsIndex, 3)
         XCTAssertFalse(s.moveSideways(by: 1, screenshotCount: 3, actionCount: 7, moreCount: 2, modsCount: 4))
         XCTAssertTrue(s.moveDown(selectedIsGame: true, screenshotCount: 3, actionCount: 7, moreCount: 2, modsCount: 4))
@@ -456,5 +457,4 @@ final class SpotlightLiftTests: XCTestCase {
         XCTAssertEqual(s.focus, .strip)
         XCTAssertEqual(s.stripIndex, 4)
     }
-
 }

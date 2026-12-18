@@ -1,7 +1,7 @@
 import AppKit
+import ArcanePorting
 import CoreServices
 import NXLibraryCore
-import ArcanePorting
 
 /// The Icon chosen in Change artwork can stay only inside Arcane or also appear in Finder and the Dock.
 /// The explicit choice applies to every game, including apps with no original icon. Legacy libraries keep their
@@ -57,8 +57,8 @@ final class AppIconModel: ObservableObject {
     /// Keep one cancellable Play request while the app is being signed; signing itself must finish safely.
     func waitForAppIconBeforeLaunching(_ game: PortedGame) {
         app.showSettingsNotice(title: L10n.format("Preparing %@", [String(describing: game.name)]),
-                           message: L10n.text("Preparing the app icon. The game will start when it is ready. This can take a minute for a large game."),
-                           cancelTitle: L10n.text("Cancel"))
+                               message: L10n.text("Preparing the app icon. The game will start when it is ready. This can take a minute for a large game."),
+                               cancelTitle: L10n.text("Cancel"))
         guard let notice = app.settingsNotice else { return }
         iconLaunchWait.begin(gameID: game.id, noticeID: notice.id)
         app.launchingGameId = game.id
@@ -151,9 +151,7 @@ final class AppIconModel: ObservableObject {
             Task { @MainActor [weak self] in
                 let automatic = needsAutomaticImage ? await self?.automaticIconURL(for: game) : nil
                 let source: URL?
-                if wantsPick { source = pick }
-                else if wantsAutomatic { source = automatic }
-                else { source = nil }
+                if wantsPick { source = pick } else if wantsAutomatic { source = automatic } else { source = nil }
                 self?.appIconProgress[game.id] = .updating
                 // Only immutable file paths and flags cross to the signing worker. Network waits and signing
                 // leave the main thread free; library/UI state is updated back on the main actor.
@@ -170,10 +168,7 @@ final class AppIconModel: ObservableObject {
                 switch outcome {
                 case .success(let changed):
                     let status: AppIconProgress
-                    if needsAutomaticImage && automatic == nil { status = .unavailable }
-                    else if game.appIconOnMac == false { status = .launcherOnly }
-                    else if changed && source != nil { status = .updated }
-                    else { status = hasOriginal ? .original : .unavailable }
+                    if needsAutomaticImage && automatic == nil { status = .unavailable } else if game.appIconOnMac == false { status = .launcherOnly } else if changed && source != nil { status = .updated } else { status = hasOriginal ? .original : .unavailable }
                     self.appIconProgress[game.id] = again ? .updating : status
                     if changed {
                         Self.refreshIcon(of: app)
@@ -185,7 +180,7 @@ final class AppIconModel: ObservableObject {
                 case .failure(let error):
                     self.appIconProgress[game.id] = .failed(error.localizedDescription)
                     self.app.logs.append(LogEntry(level: .error,
-                                              message: L10n.format("Could not change the app icon of %@: %@", [String(describing: game.name), String(describing: error.localizedDescription)])))
+                                                  message: L10n.format("Could not change the app icon of %@: %@", [String(describing: game.name), String(describing: error.localizedDescription)])))
                 }
                 if !again, let buildLog, self.appIconBuildLogs[game.id] == buildLog,
                    let status = self.appIconProgress[game.id] {
@@ -200,8 +195,7 @@ final class AppIconModel: ObservableObject {
     }
 
     private func updateAppIconState(_ game: PortedGame, _ change: (inout PortedGame) -> Void) {
-        do { app.applyCatalog(try app.catalogRepository.updateNXNative(id: game.id, change)) }
-        catch { app.reportCatalogFailure(error) }
+        do { app.applyCatalog(try app.catalogRepository.updateNXNative(id: game.id, change)) } catch { app.reportCatalogFailure(error) }
     }
 
     /// Finder and the Dock read icons through Launch Services, which caches them by the bundle's date.

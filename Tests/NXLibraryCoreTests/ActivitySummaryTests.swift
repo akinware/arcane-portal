@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class ActivitySummaryTests: XCTestCase {
     private var calendar: Calendar = {
@@ -23,9 +23,9 @@ final class ActivitySummaryTests: XCTestCase {
 
     func testWeekTotalsAndPerDay() {
         let g = UUID()
-        let s = [session(g, date(26, 10), date(26, 11)),          // Mon 1h
-                 session(g, date(28, 9), date(28, 9, 30)),        // Wed 30m
-                 session(g, date(25, 10), date(25, 12))]          // Sun last week: ignored
+        let s = [session(g, date(26, 10), date(26, 11)), // Mon 1h
+                 session(g, date(28, 9), date(28, 9, 30)), // Wed 30m
+                 session(g, date(25, 10), date(25, 12))] // Sun last week: ignored
         let r = Activity.summary(sessions: s, now: now, calendar: calendar)
         XCTAssertEqual(r.perDay, [3600, 0, 1800, 0, 0, 0, 0])
         XCTAssertEqual(r.thisWeek, 5400)
@@ -48,7 +48,7 @@ final class ActivitySummaryTests: XCTestCase {
     }
 
     func testTopGamesOrderedAndCapped() {
-        let ids = (0..<8).map { _ in UUID() }
+        let ids = (0 ..< 8).map { _ in UUID() }
         var s: [PlaySession] = []
         for (i, id) in ids.enumerated() {
             s.append(session(id, date(26, 1), date(26, 1, 10 + i))) // later ids longer

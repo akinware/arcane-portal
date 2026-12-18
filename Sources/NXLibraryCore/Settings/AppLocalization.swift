@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 /// The selected locale is captured by background work, while views observe changes on the main thread.
 public final class AppLocalization: ObservableObject {
@@ -54,8 +54,7 @@ public enum L10n {
         let context = context ?? Self.context
         // Explicit test/import bundles must never reuse another bundle's resources.
         let localized: Bundle?
-        if let bundle { localized = languageBundle(context.language, in: bundle) }
-        else { localized = defaultLanguageBundles[context.language] }
+        if let bundle { localized = languageBundle(context.language, in: bundle) } else { localized = defaultLanguageBundles[context.language] }
         guard let localized else { return key }
         return localized.localizedString(forKey: key, value: key, table: "Localizable")
     }

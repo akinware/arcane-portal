@@ -290,8 +290,7 @@ public struct ModStore {
     }
 
     private func writeOverlay(_ value: String?) throws {
-        do { try EnvFileEditor.set(Self.overlayKey, to: value, in: envFile) }
-        catch { throw ModStoreError.writeFailed(error.localizedDescription) }
+        do { try EnvFileEditor.set(Self.overlayKey, to: value, in: envFile) } catch { throw ModStoreError.writeFailed(error.localizedDescription) }
     }
 
     private func loadRecords() -> [ModRecord] {

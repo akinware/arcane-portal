@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// One stat in the row: a label over a value, or the platform (icon and name; Steam's logo alone).
 struct SeleneStat: Identifiable {

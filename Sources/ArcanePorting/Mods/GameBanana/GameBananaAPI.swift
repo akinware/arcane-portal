@@ -52,7 +52,6 @@ public enum GameBananaAPI {
         }.joined(separator: "&")
         return URL(string: path + "?" + query)!
     }
-
 }
 
 // MARK: - Models

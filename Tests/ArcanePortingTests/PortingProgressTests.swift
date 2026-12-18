@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 /// Event sequences shaped like LumenTale's porting log (the engine's `BuildEvent`s).
 final class PortingProgressTests: XCTestCase {
@@ -15,7 +15,7 @@ final class PortingProgressTests: XCTestCase {
         .stageEnd(name: "build ID lookup", ok: true, elapsed: 2.7, summary: nil),
         .stage(k: 1, n: 6, name: "build nx_extract", step: nil),
         .stage(k: 3, n: 7, name: "rewrite", step: "checking the inputs"),
-        .stageEnd(name: "rewrite", ok: true, elapsed: 48, summary: nil),
+        .stageEnd(name: "rewrite", ok: true, elapsed: 48, summary: nil)
     ]
 
     /// The shader stage up to its compiling step (the engine's own sub-steps first).
@@ -26,7 +26,7 @@ final class PortingProgressTests: XCTestCase {
             .progress(fraction: 0.89, done: 24381, total: 27480, unit: "shaders", eta: 0.4),
             .step("translating"),
             .progress(fraction: 0.95, done: 26111, total: 27480, unit: "shaders", eta: 0.3),
-            .step("compiling"),
+            .step("compiling")
         ]
     }
 
@@ -68,7 +68,7 @@ final class PortingProgressTests: XCTestCase {
     func testNeverMovesBack() {
         let progress = run(shaders + [
             .progress(fraction: 0.6, done: nil, total: nil, unit: nil, eta: 100),
-            .progress(fraction: 0.4, done: nil, total: nil, unit: nil, eta: 200),
+            .progress(fraction: 0.4, done: nil, total: nil, unit: nil, eta: 200)
         ])
         XCTAssertEqual(progress.overall, 0.54, accuracy: 1e-9)
     }
@@ -98,7 +98,7 @@ final class PortingProgressTests: XCTestCase {
     func testNoShaderStageKeepsPreparingUntilDone() {
         var progress = run(beforeShaders + [
             .stage(k: 4, n: 5, name: "Mac host", step: nil),
-            .stageEnd(name: "Mac host", ok: true, elapsed: 10, summary: nil),
+            .stageEnd(name: "Mac host", ok: true, elapsed: 10, summary: nil)
         ])
         XCTAssertEqual(progress.phase, .preparing)
         XCTAssertEqual(progress.overall, 0)
@@ -220,7 +220,7 @@ final class BuildWarningTests: XCTestCase {
         let event = BuildEventParser.parse(
             #"{"ev":"stage_end","name":"Prewarm pipelines","ok":true,"warn":true,"summary":"failed, the app is packed without them"}"#)
         XCTAssertEqual(event, .stageEnd(name: "Prewarm pipelines", ok: true, elapsed: nil,
-                                       summary: "failed, the app is packed without them", warn: true))
+                                        summary: "failed, the app is packed without them", warn: true))
     }
 
     func testAWarnedStageStillCountsAsFinished() {

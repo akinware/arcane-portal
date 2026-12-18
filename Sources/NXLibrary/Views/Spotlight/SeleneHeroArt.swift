@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// The selected game's backdrop art and logo for a screen: loads them after a
 /// 150 ms settle (a held stick does not load every game it passes) and

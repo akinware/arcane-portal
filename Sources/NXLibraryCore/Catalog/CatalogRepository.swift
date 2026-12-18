@@ -25,8 +25,7 @@ extension CatalogRepository {
             let nextRoot = root.map { $0.resolvingSymlinksInPath().standardizedFileURL } ?? config.rootURL
             if config.isEnabled != enabled || config.rootURL != nextRoot { config.generation = UUID() }
             config.isEnabled = enabled; config.rootURL = nextRoot
-            if let index = document.sources.firstIndex(where: { $0.integration == integration }) { document.sources[index] = config }
-            else { document.sources.append(config) }
+            if let index = document.sources.firstIndex(where: { $0.integration == integration }) { document.sources[index] = config } else { document.sources.append(config) }
         }
     }
 

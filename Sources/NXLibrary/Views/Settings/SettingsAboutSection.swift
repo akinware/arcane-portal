@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 struct SettingsAboutSection: View {
     @ObservedObject var viewModel: AppViewModel

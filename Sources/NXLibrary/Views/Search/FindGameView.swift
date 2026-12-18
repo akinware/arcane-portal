@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 extension Notification.Name {
     static let nxFindGameGamepadAction = Notification.Name("NXFindGameGamepadAction")
@@ -153,17 +153,16 @@ struct FindGameView: View {
             Group {
                 switch game {
                 case .catalog(let game):
-                    if let native = game.nxnativeGame { SpotlightTileArtwork(game: native, side: canvas.u(160), artwork: artwork) }
-                    else { CatalogNativeArtwork(game: game, role: .square) }
+                    if let native = game.nxnativeGame { SpotlightTileArtwork(game: native, side: canvas.u(160), artwork: artwork) } else { CatalogNativeArtwork(game: game, role: .square) }
                 case .hub(let game):
                     UnifiedHubTileArtwork(game: game, side: canvas.u(160))
                 }
             }
-                .frame(width: canvas.u(160), height: canvas.u(160))
-                .clipShape(RoundedRectangle(cornerRadius: canvas.u(12), style: .continuous))
-                .overlay(SeleneTileRing(cornerRadius: canvas.u(12), active: selected))
-                .scaleEffect(selected && !reduceMotion ? 1.06 : 1)
-                .animation(reduceMotion ? nil : SeleneTheme.quick, value: selected)
+            .frame(width: canvas.u(160), height: canvas.u(160))
+            .clipShape(RoundedRectangle(cornerRadius: canvas.u(12), style: .continuous))
+            .overlay(SeleneTileRing(cornerRadius: canvas.u(12), active: selected))
+            .scaleEffect(selected && !reduceMotion ? 1.06 : 1)
+            .animation(reduceMotion ? nil : SeleneTheme.quick, value: selected)
             Text(game.name)
                 .seleneFont(15, selected ? .semibold : .regular)
                 .foregroundColor(selected ? SeleneTheme.ink : SeleneTheme.ink60)
@@ -260,23 +259,23 @@ struct FindGameView: View {
                   viewModel.alertMessage == nil, viewModel.settingsNotice == nil else { return event }
             let typing = fieldFocused
             switch event.keyCode {
-            case 53:                                   // Esc
+            case 53: // Esc
                 handle(.cancel)
-            case 125:                                  // Down
+            case 125: // Down
                 handle(.navigateDown)
-            case 126:                                  // Up
+            case 126: // Up
                 if typing { return event }
                 handle(.navigateUp)
-            case 123:                                  // Left
+            case 123: // Left
                 if typing { return event }
                 handle(.navigateLeft)
-            case 124:                                  // Right
+            case 124: // Right
                 if typing { return event }
                 handle(.navigateRight)
-            case 36, 76:                               // Return
+            case 36, 76: // Return
                 if typing { return event }
                 handle(.confirm)
-            case 49:                                   // Space
+            case 49: // Space
                 if typing { return event }
                 handle(.confirm)
             default:

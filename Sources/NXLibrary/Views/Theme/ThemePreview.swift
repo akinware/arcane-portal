@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// The Theme screen's preview (Selene's ProfileSteps.Preview): a small home in
 /// a palette that need not be active yet, over its wallpaper or, without one,
@@ -82,7 +82,7 @@ struct ThemePreview: View {
             }
             .font(.system(size: w * 0.018, weight: .semibold))
             HStack(spacing: w * 0.016) {
-                ForEach(0..<6, id: \.self) { index in
+                ForEach(0 ..< 6, id: \.self) { index in
                     ZStack {
                         glass
                         if index < art.count {

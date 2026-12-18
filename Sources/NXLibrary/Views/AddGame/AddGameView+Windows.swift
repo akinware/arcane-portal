@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// Add a Windows game, on Add game's first step: an installer (`.exe`, `.msi`) or a game's own `.exe` gets a
 /// Windows environment of its own (`GamePortConsoleModel.addWindowsGame`) and lands in the library.

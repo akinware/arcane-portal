@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Square tile art: the player's pick first. Then, with `ownIconFirst`, the
 /// game's own icon art (the built app's icon, as on the Mac), so every tile is
@@ -73,8 +73,7 @@ struct SpotlightTileArtwork: View {
             if let url = picks.url(titleID: personalizations.nxnativeKey(for: game), slot: .icon) {
                 let key = pickKey(url)
                 let decoded: NSImage?
-                if let cached = TileArtMemo.shared.object(forKey: key) { decoded = cached }
-                else { decoded = await GameArtLoader.decode(at: url, maxPixelSize: 512) }
+                if let cached = TileArtMemo.shared.object(forKey: key) { decoded = cached } else { decoded = await GameArtLoader.decode(at: url, maxPixelSize: 512) }
                 guard !Task.isCancelled else { return }
                 if let decoded { TileArtMemo.store(decoded, for: key) }
                 picked = decoded

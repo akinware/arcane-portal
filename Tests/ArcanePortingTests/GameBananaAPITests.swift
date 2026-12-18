@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 /// Synthetic responses shaped like GameBanana's apiv11 and legacy Core API (verified 2026-11-06).
 final class GameBananaAPITests: XCTestCase {
@@ -80,7 +80,7 @@ final class GameBananaAPITests: XCTestCase {
         XCTAssertEqual(profile.requirements, [
             GameBananaRequirement(name: "Trinity Mod Loader", isOptional: false),
             GameBananaRequirement(name: "Quick Flurry Rush", isOptional: true),
-            GameBananaRequirement(name: "Game versions 1.1.0-1.4.3", isOptional: false),
+            GameBananaRequirement(name: "Game versions 1.1.0-1.4.3", isOptional: false)
         ])
         let none = try decode(GameBananaModProfile.self, #"{"_idRow": 2, "_aRequirements": {}}"#)
         XCTAssertEqual(none.requirements, [])

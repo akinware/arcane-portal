@@ -1,14 +1,14 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class ControllerInputTests: XCTestCase {
     func testNintendoReportMapsEveryButtonBit() throws {
         let expected: [ControllerButton] = [
             .b, .a, .y, .x, .l, .r, .zl, .zr,
-            .view, .menu, .l3, .r3, .home, .capture,
+            .view, .menu, .l3, .r3, .home, .capture
         ]
         var decoder = NintendoHIDInput()
-        for bit in 0..<16 {
+        for bit in 0 ..< 16 {
             var bytes = report()
             bytes[bit / 8] = UInt8(1 << (bit % 8))
             let state = try XCTUnwrap(decoder.decode(reportID: 0x3f, bytes: bytes))
@@ -19,7 +19,7 @@ final class ControllerInputTests: XCTestCase {
     func testHatMovesClockwiseAndCentersOutsideItsRange() throws {
         let expected: [Set<ControllerButton>] = [
             [.up], [.up, .right], [.right], [.right, .down],
-            [.down], [.down, .left], [.left], [.left, .up], [],
+            [.down], [.down, .left], [.left], [.left, .up], []
         ]
         var decoder = NintendoHIDInput()
         for (hat, buttons) in expected.enumerated() {
@@ -72,7 +72,7 @@ final class ControllerInputTests: XCTestCase {
         XCTAssertEqual(upAndA.changes(from: upAndA), [])
         let right = try XCTUnwrap(decoder.decode(reportID: 0x3f, bytes: report(hat: 2, lx: .max)))
         XCTAssertEqual(right.changes(from: upAndA), [
-            .button(.up, false), .button(.right, true), .button(.a, false), .leftStick(SIMD2(1, 0)),
+            .button(.up, false), .button(.right, true), .button(.a, false), .leftStick(SIMD2(1, 0))
         ])
         XCTAssertEqual(ControllerInputState().changes(from: right), [.button(.right, false), .leftStick(.zero)])
     }
@@ -83,7 +83,7 @@ final class ControllerInputTests: XCTestCase {
         let fullBytes = fullReport(buttons: [0x08, 0, 0x04])
         let full = try XCTUnwrap(decoder.decode(reportID: 0x30, bytes: fullBytes))
         XCTAssertEqual(full.changes(from: simple), [
-            .button(.up, false), .button(.right, true), .button(.b, false), .leftStick(.zero),
+            .button(.up, false), .button(.right, true), .button(.b, false), .leftStick(.zero)
         ])
         XCTAssertEqual(decoder.decode(reportID: 0x30, bytes: [0x30] + fullBytes)?.changes(from: full), [])
         let neutral = try XCTUnwrap(decoder.decode(reportID: 0x3f, bytes: report()))
@@ -94,7 +94,7 @@ final class ControllerInputTests: XCTestCase {
         let expected: [ControllerButton?] = [
             .y, .x, .b, .a, nil, nil, .r, .zr,
             .view, .menu, .r3, .l3, .home, .capture, nil, nil,
-            .down, .up, .right, .left, nil, nil, .l, .zl,
+            .down, .up, .right, .left, nil, nil, .l, .zl
         ]
         var decoder = NintendoHIDInput()
         for (bit, button) in expected.enumerated() {

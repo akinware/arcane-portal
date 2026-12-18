@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class MoonlightFieldTests: XCTestCase {
     private let field = MoonlightField.particles()
@@ -21,8 +21,8 @@ final class MoonlightFieldTests: XCTestCase {
     func testParticlesStayInTheirRanges() {
         let depth = MoonlightField.depth
         for p in field {
-            XCTAssertTrue((0..<1).contains(p.start))
-            XCTAssertTrue((0..<1).contains(p.phase))
+            XCTAssertTrue((0 ..< 1).contains(p.start))
+            XCTAssertTrue((0 ..< 1).contains(p.phase))
             XCTAssertTrue(depth.contains(p.depth))
             XCTAssertLessThanOrEqual(abs(p.lane), MoonlightField.laneLimit)
             XCTAssertTrue(MoonlightField.size.contains(p.size))

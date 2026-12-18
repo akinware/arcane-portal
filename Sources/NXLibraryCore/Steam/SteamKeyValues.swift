@@ -139,7 +139,7 @@ private struct Reader {
             guard byte != 0, byte != 34 else { throw KeyValuesError.malformed }
             offset += 1
         }
-        return .scalar(String(decoding: bytes[start..<offset], as: UTF8.self))
+        return .scalar(String(decoding: bytes[start ..< offset], as: UTF8.self))
     }
 
     private mutating func quoted() throws -> String {
@@ -169,12 +169,11 @@ private struct Reader {
         offset + 1 < bytes.count && bytes[offset] == 47 && bytes[offset + 1] == 47
     }
 
-    private func isWhitespace(_ byte: UInt8) -> Bool { byte == 32 || (9...13).contains(byte) }
+    private func isWhitespace(_ byte: UInt8) -> Bool { byte == 32 || (9 ... 13).contains(byte) }
 
     private mutating func skipTrivia() {
         while offset < bytes.count {
-            if isWhitespace(bytes[offset]) { offset += 1 }
-            else if isComment {
+            if isWhitespace(bytes[offset]) { offset += 1 } else if isComment {
                 while offset < bytes.count && bytes[offset] != 10 && bytes[offset] != 13 { offset += 1 }
             } else { return }
         }

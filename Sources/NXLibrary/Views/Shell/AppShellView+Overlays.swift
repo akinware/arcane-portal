@@ -1,8 +1,8 @@
-import SwiftUI
 import AppKit
+import ArcanePorting
 import Combine
 import NXLibraryCore
-import ArcanePorting
+import SwiftUI
 
 /// The shell's dialogs and notices: settings notices, welcome, install failure, Close Game, removal and the update offer.
 extension AppShellView {
@@ -203,8 +203,8 @@ extension AppShellView {
                 .onTapGesture { updater.later() }
             AppUpdateDialog(updater: updater, requirementNotes: updater.dialogRelease.map {
                 AppUpdate.requirementNotes($0.requirements,
-                    installedXcode: setup.environmentStatus?.xcodeVersion,
-                    currentEngine: viewModel.pinnedEngineCommit)
+                                           installedXcode: setup.environmentStatus?.xcodeVersion,
+                                           currentEngine: viewModel.pinnedEngineCommit)
             } ?? [], blockedReason: updater.blockedReason())
         }
     }

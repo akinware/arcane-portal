@@ -127,7 +127,7 @@ public struct PortedGame: Identifiable, Codable, Equatable {
     public func canDeleteAppBundle() -> Bool {
         guard url.pathExtension.lowercased() == "app",
               FileManager.default.fileExists(
-                atPath: url.appendingPathComponent("Contents/Info.plist").path) else {
+                  atPath: url.appendingPathComponent("Contents/Info.plist").path) else {
             return false
         }
         let appPath = url.standardizedFileURL.path

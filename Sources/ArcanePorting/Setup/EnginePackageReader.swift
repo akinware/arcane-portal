@@ -92,38 +92,38 @@ public struct EnginePackageReader {
     public func contents(of packages: [(url: URL, alreadyIdentified: Bool)]) throws -> [URL: PackageReading] {
         guard !packages.isEmpty else { return [:] }
         let script = #"""
-import contextlib, importlib.util, io, json, os, sys
-from pathlib import Path
-repo, keys = Path(sys.argv[1]), Path(sys.argv[2])
-packages = [(Path(p), known) for p, known in json.loads(sys.argv[3])]
-spec = importlib.util.spec_from_file_location('nxlibrary_probe', repo / 'scripts/build_ipa_from_nsp.py')
-engine = importlib.util.module_from_spec(spec)
-try:
-    with contextlib.redirect_stdout(io.StringIO()):
-        spec.loader.exec_module(engine)
-        environment = dict(os.environ)
-        if hasattr(engine, 'configure_dotnet'):   # engines before nxnative 641636e2 (.NET tools)
-            engine.configure_dotnet(environment)
-        if hasattr(engine, 'package_reader'):
-            with engine.package_reader(repo, keys, environment) as reader:
-                found = reader.contents([p for p, _ in packages])
-            results = [found.get(p, 'not listed by the engine') for p, _ in packages]
-        else:
-            results = [[] for _ in packages]
-            todo = [i for i, (p, known) in enumerate(packages) if not known or engine.is_merged(p)]
-            if todo:
-                with engine.package_title_reader(repo, keys, environment) as reader:
-                    for i in todo: results[i] = reader.contents(packages[i][0]) or 'no content meta'
-except Exception as e:
-    sys.exit(' '.join(str(e).split()) or type(e).__name__)
-for i, rows in enumerate(results):
-    print(f'package {i}')
-    if isinstance(rows, str):
-        print('unreadable ' + ' '.join(rows.split()))
-        continue
-    for kind, title, version in rows:
-        print(f'content {kind} {title:016X} {version}')
-"""#
+        import contextlib, importlib.util, io, json, os, sys
+        from pathlib import Path
+        repo, keys = Path(sys.argv[1]), Path(sys.argv[2])
+        packages = [(Path(p), known) for p, known in json.loads(sys.argv[3])]
+        spec = importlib.util.spec_from_file_location('nxlibrary_probe', repo / 'scripts/build_ipa_from_nsp.py')
+        engine = importlib.util.module_from_spec(spec)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                spec.loader.exec_module(engine)
+                environment = dict(os.environ)
+                if hasattr(engine, 'configure_dotnet'):   # engines before nxnative 641636e2 (.NET tools)
+                    engine.configure_dotnet(environment)
+                if hasattr(engine, 'package_reader'):
+                    with engine.package_reader(repo, keys, environment) as reader:
+                        found = reader.contents([p for p, _ in packages])
+                    results = [found.get(p, 'not listed by the engine') for p, _ in packages]
+                else:
+                    results = [[] for _ in packages]
+                    todo = [i for i, (p, known) in enumerate(packages) if not known or engine.is_merged(p)]
+                    if todo:
+                        with engine.package_title_reader(repo, keys, environment) as reader:
+                            for i in todo: results[i] = reader.contents(packages[i][0]) or 'no content meta'
+        except Exception as e:
+            sys.exit(' '.join(str(e).split()) or type(e).__name__)
+        for i, rows in enumerate(results):
+            print(f'package {i}')
+            if isinstance(rows, str):
+                print('unreadable ' + ' '.join(rows.split()))
+                continue
+            for kind, title, version in rows:
+                print(f'content {kind} {title:016X} {version}')
+        """#
         let list = packages.map { [$0.url.path, $0.alreadyIdentified] as [Any] }
         let json = String(data: try JSONSerialization.data(withJSONObject: list), encoding: .utf8) ?? "[]"
         let environment = toolchain.environment(base: ProcessInfo.processInfo.environment, developerDir: developerDir)

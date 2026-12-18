@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// Same source-qualified personal picks as metadata; downloaded art never writes
 /// into Steam or its app bundles. Task identity includes locale-independent URL.
@@ -70,16 +70,14 @@ struct SteamArtwork: View {
             // installing the game), LaunchBox's Square, else nothing.
             else if remote == nil, request.wantsAutomaticIcon {
                 url = await AppViewModel.automaticIconArtwork.automaticSteamIcon(titleID: game.personalizationReference.key,
-                                                                                names: [game.name])
-            } else if role == .square { url = nil }
-            else { url = await SteamMetadataService.shared.image(appID: id, slot: slot, remote: remote) }
+                                                                                 names: [game.name])
+            } else if role == .square { url = nil } else { url = await SteamMetadataService.shared.image(appID: id, slot: slot, remote: remote) }
             guard !Task.isCancelled else { return }
             // Decoded off the main thread at the size its nxnative twin uses: a lazily decoded file cost the
             // first frame that drew it 40–60 ms.
             let decoded: NSImage? = if let url { await GameArtLoader.decode(at: url, maxPixelSize: slot.decodedSize) } else { nil }
             guard !Task.isCancelled else { return }
-            if let decoded { TileArtMemo.store(decoded, for: "steam|\(expected)" as NSString) }
-            else { TileArtMemo.shared.removeObject(forKey: "steam|\(expected)" as NSString) }
+            if let decoded { TileArtMemo.store(decoded, for: "steam|\(expected)" as NSString) } else { TileArtMemo.shared.removeObject(forKey: "steam|\(expected)" as NSString) }
             image = decoded; loadedKey = expected
         }
 

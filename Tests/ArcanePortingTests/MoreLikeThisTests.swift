@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class MoreLikeThisTests: XCTestCase {
     private func game(_ name: String, hidden: Bool = false) -> PortedGame {
@@ -29,7 +29,7 @@ final class MoreLikeThisTests: XCTestCase {
             genre2b.id: meta(publishers: ["Other"], genres: ["RPG", "Action"]),
             genre1.id: meta(genres: ["Action"]),
             hidden.id: meta(developers: ["Dev"], genres: ["Action", "RPG"]),
-            none.id: meta(genres: ["Puzzle"]),
+            none.id: meta(genres: ["Puzzle"])
         ]
         let picks = MoreLikeThis.pick(for: me, in: [me, sameDev, genre2, genre2b, genre1, hidden, none],
                                       metadata: { data[$0] })

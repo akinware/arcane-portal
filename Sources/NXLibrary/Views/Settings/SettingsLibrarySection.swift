@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 struct SettingsLibrarySection: View {
     @ObservedObject var viewModel: AppViewModel

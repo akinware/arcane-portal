@@ -8,7 +8,7 @@ public enum GridDirection: Equatable {
 /// last row's gap lands on its last tile.
 public enum GridNavigation {
     public static func move(_ index: Int, _ direction: GridDirection, count: Int, columns: Int) -> Int? {
-        guard count > 0, columns > 0, (0..<count).contains(index) else { return nil }
+        guard count > 0, columns > 0, (0 ..< count).contains(index) else { return nil }
         switch direction {
         case .left:
             return index % columns > 0 ? index - 1 : nil

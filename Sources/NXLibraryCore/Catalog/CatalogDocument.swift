@@ -20,7 +20,6 @@ public struct CatalogSourceConfiguration: Codable, Equatable, Sendable {
         generation = try c.decodeIfPresent(UUID.self, forKey: .generation)
             ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     }
-
 }
 
 /// Fingerprint of the legacy input at migration or the last explicit conflict
@@ -74,8 +73,7 @@ public struct CatalogDocument: Codable, Equatable {
         while !list.isAtEnd {
             let element = try list.superDecoder()
             let tag = try? element.container(keyedBy: IntegrationKey.self).decode(String.self, forKey: .integration)
-            if let tag, integrations.contains(CatalogIntegration(rawValue: tag)) { kept.append(try known(element)) }
-            else { preserved.append(try CatalogJSON(from: element)) }
+            if let tag, integrations.contains(CatalogIntegration(rawValue: tag)) { kept.append(try known(element)) } else { preserved.append(try CatalogJSON(from: element)) }
         }
         return (kept, preserved)
     }
@@ -109,7 +107,7 @@ public struct CatalogDocument: Codable, Equatable {
         case .absent: guard legacyOrigin.sha256 == nil else { throw CatalogModelError.invalidRecord }
         case .primary, .backup:
             guard let digest = legacyOrigin.sha256, digest.utf8.count == 64,
-                  digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw CatalogModelError.invalidRecord }
+                  digest.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 102).contains($0) }) else { throw CatalogModelError.invalidRecord }
         }
         for source in sources {
             if let root = source.rootURL, !root.isFileURL { throw CatalogModelError.invalidRecord }

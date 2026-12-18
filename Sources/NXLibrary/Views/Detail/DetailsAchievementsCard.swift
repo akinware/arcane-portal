@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// A Steam game's achievements at the top of the page's right column, above the source's panel and beside
 /// About this game (layout "A", maintainer's choice, 16 Nov 2026): the best crystal earned large on the left, beside it
@@ -46,7 +46,7 @@ struct DetailsAchievementsCard: View {
                         headline
                         ZStack(alignment: .leading) {
                             Text(complete ? L10n.text("All achievements")
-                                          : L10n.format("%d%% complete", [summary.percentComplete]))
+                                : L10n.format("%d%% complete", [summary.percentComplete]))
                                 .foregroundColor(SeleneTheme.ink60)
                                 .monospacedDigit()
                                 .opacity(active ? 0 : 1)

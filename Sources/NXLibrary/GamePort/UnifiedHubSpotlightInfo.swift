@@ -109,7 +109,7 @@ struct UnifiedHubSpotlightInfo: View {
     private var stats: [SeleneStat] {
         var items = [
             SeleneStat.text(L10n.text("PLAYTIME"), LibraryPresentation.duration(TimeInterval(game.playtimeMinutes * 60))),
-            SeleneStat.text(L10n.text("LAST PLAYED"), LibraryPresentation.relative(game.lastPlayed, now: Date())),
+            SeleneStat.text(L10n.text("LAST PLAYED"), LibraryPresentation.relative(game.lastPlayed, now: Date()))
         ]
         if game.kind.isSteam {
             items.append(.platform(SteamPlatformLogo.platformName))
@@ -451,8 +451,7 @@ struct UnifiedHubTileArtwork: View {
         let key = iconKey
         guard TileArtMemo.shared.object(forKey: key as NSString) == nil else { return }
         let url: URL?
-        if let picked = game.pickedArtwork(.icon) { url = picked }
-        else { url = await AppViewModel.automaticIconArtwork.automaticSteamIcon(titleID: game.artworkKey, names: [game.title]) }
+        if let picked = game.pickedArtwork(.icon) { url = picked } else { url = await AppViewModel.automaticIconArtwork.automaticSteamIcon(titleID: game.artworkKey, names: [game.title]) }
         guard !Task.isCancelled, let url,
               let decoded = await GameArtLoader.decode(at: url, maxPixelSize: 512), !Task.isCancelled else { return }
         TileArtMemo.store(decoded, for: key as NSString)

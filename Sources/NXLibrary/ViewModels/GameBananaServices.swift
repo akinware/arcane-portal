@@ -1,7 +1,7 @@
-import Foundation
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
 
 /// One GameBanana client, image cache and match store for the whole app (caches in
 /// `~/Library/Caches/ArcanePortal/gamebanana`, matches in `~/Library/Application Support/ArcanePortal/gamebanana`).

@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class GameOptionsPresentationTests: XCTestCase {
     func testRenderScaleVisibilityFollowsSupport() {
@@ -270,14 +270,14 @@ final class GameOptionsPresentationTests: XCTestCase {
             setting("DM_RUMBLE", "toggle", "1", extra: #","on":"1","off":"0""#),
             setting("DM_RUMBLE_GAIN", "range", "1.0", extra: #","needs":"DM_RUMBLE=1","min":0,"max":3,"step":0.1"#),
             setting("DM_PSO_MTL4", "toggle", "1", extra: #","on":"1","off":"0""#),
-            setting("DM_METAL_HUD", "toggle", "0", extra: #","on":"1","off":"0""#),
+            setting("DM_METAL_HUD", "toggle", "0", extra: #","on":"1","off":"0""#)
         ]
         if full {
             settings += [
                 setting("DM_FPS_TARGET", "choice", "60", extra: #","options":[["30","30 fps"],["60","60 fps"],["120","120 fps"]]"#),
                 setting("DM_UPSCALER", "choice", "game", extra: #","options":[["game","Game's own"],["metalfx","MetalFX"]]"#),
                 setting("DM_LANG", "choice", "en-US", extra: #","options":[["en-US","American English"]]"#),
-                setting("DM_RENDER_SCALE", "range", "1.0", extra: #","min":0.5,"max":1,"step":0.05"#),
+                setting("DM_RENDER_SCALE", "range", "1.0", extra: #","min":0.5,"max":1,"step":0.05"#)
             ]
         }
         var values = Dictionary(uniqueKeysWithValues: settings.map { ($0.env, $0.defaultValue ?? "") })

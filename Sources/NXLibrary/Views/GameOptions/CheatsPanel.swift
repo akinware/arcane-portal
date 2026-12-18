@@ -1,8 +1,8 @@
-import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// Game options → Cheats: this game's cheat files as the host reads them, switched here while the game is not running.
 /// Top to bottom: the header, notices, the master
@@ -110,8 +110,7 @@ struct CheatsPanel: View {
     private var notices: [String] {
         var notices: [String] = []
         if case .needsRebuild(let why)? = context?.status { notices.append(why + L10n.text(" Rebuild to use cheats.")) }
-        if running { notices.append(CheatCopy.running(gameName: game.name)) }
-        else if cheatState?.safeModePending == true { notices.append(CheatCopy.safeMode) }
+        if running { notices.append(CheatCopy.running(gameName: game.name)) } else if cheatState?.safeModePending == true { notices.append(CheatCopy.safeMode) }
         return notices
     }
 
@@ -492,7 +491,7 @@ struct CheatsPanel: View {
             refuse(CheatCopy.several)
         case .nothing(let decision):
             refuse(decision.flatMap { CheatCopy.refusal($0, gameName: game.name, buildID: context.buildID ?? "") }
-                   ?? CheatCopy.noFile)
+                ?? CheatCopy.noFile)
         }
     }
 

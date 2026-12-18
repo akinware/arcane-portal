@@ -26,7 +26,7 @@ public enum CheatLocator {
         let plist = appURL.appendingPathComponent("Contents/Info.plist")
         let info = (try? Data(contentsOf: plist))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-        guard let commit = info?["DMCommit"] as? String, (7...40).contains(commit.count),
+        guard let commit = info?["DMCommit"] as? String, (7 ... 40).contains(commit.count),
               commit.allSatisfy(\.isHexDigit) else { return nil }
         return commit
     }
@@ -62,7 +62,7 @@ public enum CheatLocator {
 
     private static func validTitleID(_ id: String) -> Bool {
         id.utf8.count == 16 && id.utf8.allSatisfy {
-            (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
+            (48 ... 57).contains($0) || (65 ... 70).contains($0) || (97 ... 102).contains($0)
         }
     }
 

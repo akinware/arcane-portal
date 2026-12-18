@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
 import Combine
 import NXLibraryCore
+import SwiftUI
 
 /// What the shell starts when it appears, and the first launch's choices and the last home screen.
 extension AppShellView {

@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 import NXLibraryCore
 
 public final class SaveTransaction {
@@ -27,7 +27,7 @@ public final class SaveTransaction {
             let allowed = Set(observedSlots)
             guard mutatedSlots?.isSubset(of: allowed) ?? true,
                   after.allSatisfy({ allowed.contains($0.slot) && ($0.path.isEmpty || SaveFiles.validRelative($0.path))
-                      && $0.byteCount >= 0 && ($0.slot != .users || (!$0.isDirectory && $0.path.isEmpty && $0.byteCount <= 65536)) })
+                          && $0.byteCount >= 0 && ($0.slot != .users || (!$0.isDirectory && $0.path.isEmpty && $0.byteCount <= 65536)) })
             else { return false }
             guard Set(after.map { $0.slot.rawValue + ":" + $0.path }).count == after.count else { return false }
             for (name, entries) in cleanupArtifacts ?? [:] {
@@ -58,7 +58,7 @@ public final class SaveTransaction {
         try check(location)
         try store.validate(preview, location: location)
         return try replace(location: location, identity: identity, reason: .beforeImport, slots: [preview.slot],
-            desired: { _ in preview.staging }, revalidate: { try self.store.validate(preview, location: location) })
+                           desired: { _ in preview.staging }, revalidate: { try self.store.validate(preview, location: location) })
     }
     @discardableResult
     public func restore(_ snapshot: SaveSnapshot, location: SaveLocation, identity: SaveIdentity) throws -> SaveSnapshot {
@@ -74,8 +74,8 @@ public final class SaveTransaction {
         try store.validateRestore(preview, location: location)
         let slots = preview.snapshot.schemaVersion == 1 ? SaveSlot.legacyCases : SaveSlot.allCases
         return try replace(location: location, identity: identity, reason: .beforeRestore, slots: slots,
-            desired: { preview.staging.appendingPathComponent($0.fileName) },
-            revalidate: { try self.store.validateRestore(preview, location: location) })
+                           desired: { preview.staging.appendingPathComponent($0.fileName) },
+                           revalidate: { try self.store.validateRestore(preview, location: location) })
     }
     private func replace(location: SaveLocation, identity: SaveIdentity, reason: SaveSnapshotReason, slots: [SaveSlot],
                          desired: (SaveSlot) -> URL, revalidate: () throws -> Void) throws -> SaveSnapshot {

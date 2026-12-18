@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 struct SettingsSoundSection: View {
     @ObservedObject var settings: AppSettingsStore
@@ -23,7 +23,7 @@ struct SettingsSoundSection: View {
             SeleneRow("Sound volume", subtitle: "How loud the interface sounds are.") {
                 let volumePercent = "\(Int((settings.settings.soundVolume * 100).rounded()))%"
                 HStack(spacing: canvas.u(12)) {
-                    Slider(value: $settings.settings.soundVolume, in: 0...1, step: 0.05)
+                    Slider(value: $settings.settings.soundVolume, in: 0 ... 1, step: 0.05)
                         .frame(width: canvas.u(220))
                         .accessibilityLabel(L10n.text("Sound volume", context: localization))
                         .accessibilityValue(volumePercent)

@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class GameFocusTests: XCTestCase {
     private let zelda = "org.nxnative.zelda"

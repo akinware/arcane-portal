@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class ModSupportTests: XCTestCase {
     private let tid = "0100000000010000"
@@ -94,7 +94,7 @@ final class ModSupportTests: XCTestCase {
             needs("ReShade (optional)"),
             needs("Game versions 1.1.0-1.4.3"),
             needs("Quick Flurry Rush"),
-            needs("TOTK"),
+            needs("TOTK")
         ]))
         XCTAssertFalse(ModRequirements.needsTool([]))
     }
@@ -104,7 +104,7 @@ final class ModSupportTests: XCTestCase {
         let shown = ModRequirements.shown([
             needs("Hacked switch"), needs("Or emulator"), needs("Computer"), needs("Have yuzu downloaded"),
             needs("Atmosphere or Ryujinx"), needs("Switch must be modded"), needs("Updated sdcard files for Nintendo Switch"),
-            needs("Super Mario Odyssey v1.3"), needs("Quick Flurry Rush", optional: true),
+            needs("Super Mario Odyssey v1.3"), needs("Quick Flurry Rush", optional: true)
         ])
         XCTAssertEqual(shown, [needs("Super Mario Odyssey v1.3"), needs("Quick Flurry Rush", optional: true)])
     }

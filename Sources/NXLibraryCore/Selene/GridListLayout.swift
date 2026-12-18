@@ -35,7 +35,7 @@ public struct GridListLayout: Equatable, Sendable {
     /// The row with `above` and `below` of room around it: what the window shows when the row has the focus.
     public func revealSpan(of index: Int, above: CGFloat, below: CGFloat) -> ClosedRange<CGFloat> {
         let top = top(of: index)
-        return (top - above)...(top + rowHeight + below)
+        return (top - above) ... (top + rowHeight + below)
     }
 
     /// The lines that touch the window, widened by `buffer` each side so a glide has its rows drawn already.
@@ -45,7 +45,7 @@ public struct GridListLayout: Equatable, Sendable {
         let low = offset - buffer, high = offset + visible + buffer
         let first = max(0, Int(((low - topPad - rowHeight) / pitch).rounded(.up)))
         let last = min(lines - 1, Int(((high - topPad) / pitch).rounded(.down)))
-        return first <= last ? first...last : nil
+        return first <= last ? first ... last : nil
     }
 
     /// After the wheel, the focused row may be out of view: the nearest line shown whole between the margins,
@@ -61,7 +61,7 @@ public struct GridListLayout: Equatable, Sendable {
         // A point of slack: an offset left by a reveal against a margin is not exact.
         let bandTop = offset + above - 1, bandBottom = offset + visible - below + 1
         func whole(_ line: Int) -> Bool { top(line: line) >= bandTop && top(line: line) + rowHeight <= bandBottom }
-        let shown = (0..<lines).filter(whole)
+        let shown = (0 ..< lines).filter(whole)
         guard let nearest = shown.min(by: { abs($0 - line) < abs($1 - line) }) else { return nil }
         return min(nearest * columns + index % columns, count - 1)
     }

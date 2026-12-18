@@ -1,6 +1,6 @@
+import ArcanePorting
 import Foundation
 import NXLibraryCore
-import ArcanePorting
 
 /// A game the launch screen and the session card show: an nxnative build, a Steam game or a Windows game
 /// (GamePort). They all read the same way; only where their art comes from differs (`GameArtLoader`).

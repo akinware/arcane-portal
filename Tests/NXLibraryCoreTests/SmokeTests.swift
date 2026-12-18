@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SmokeTests: XCTestCase {
     func testCoreVersion() {

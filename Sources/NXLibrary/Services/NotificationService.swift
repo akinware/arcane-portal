@@ -1,9 +1,9 @@
-import Foundation
-import UserNotifications
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import Foundation
+import NXLibraryCore
 import os
+import UserNotifications
 
 extension Notification.Name {
     /// A porting notification was clicked; userInfo carries "gameID" and "outcome" ("ready" or "failed").
@@ -29,7 +29,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func sendPortingEnded(gameID: UUID, gameName: String, success: Bool, reason: PortingFailureReason?,
-                                 held: Bool = false) {
+                          held: Bool = false) {
         let text = PortingNotice.text(game: gameName, success: success, reason: reason, held: held)
         let content = UNMutableNotificationContent()
         content.title = text.title
@@ -45,8 +45,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                       didReceive response: UNNotificationResponse,
-                                       withCompletionHandler completionHandler: @escaping () -> Void) {
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
         DispatchQueue.main.async {
             NSApp.activate(ignoringOtherApps: true)

@@ -1,14 +1,13 @@
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
 
 /// Builds that finished while their game was running (`PendingInstall`): installed once the game is no longer
 /// running, when a game quits, at launch of Arcane and before the game is played again.
 extension AppViewModel {
     @discardableResult
     func authorizeDevelopmentOperation(_ kind: DevelopmentOperationStore.Kind, game: PortedGame) -> Bool {
-        do { try developmentOperations.authorize(kind, gameID: game.id); return true }
-        catch {
+        do { try developmentOperations.authorize(kind, gameID: game.id); return true } catch {
             logs.append(LogEntry(level: .error, message: error.localizedDescription))
             showSettingsNotice(title: L10n.text("Options not saved"), message: L10n.text("Your changes could not be saved. Try again."))
             return false
@@ -64,8 +63,7 @@ extension AppViewModel {
                     portingProgress?.finish(success: true)
                 }
             } catch {
-                if let outcome { _ = persistBuildOutcome(outcome) }
-                else if let game = libraryGames.first(where: { $0.id == id }) {
+                if let outcome { _ = persistBuildOutcome(outcome) } else if let game = libraryGames.first(where: { $0.id == id }) {
                     presentInstallFailure(for: game, error: error.localizedDescription)
                 } else { reportCatalogFailure(error) }
             }

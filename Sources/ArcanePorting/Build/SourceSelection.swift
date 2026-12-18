@@ -17,8 +17,7 @@ public enum SourceSelection {
         for entry in next where entry.file.kind != .base {
             let matches = old.filter { $0.key.matches(entry.key) }
             guard matches.count == 1, let match = matches.first else { continue }
-            if selected.contains(match.file.id) { result.insert(entry.file.id) }
-            else { result.remove(entry.file.id) }
+            if selected.contains(match.file.id) { result.insert(entry.file.id) } else { result.remove(entry.file.id) }
         }
         if old.contains(where: { $0.file.kind == .update }) {
             result.subtract(current.filter { $0.kind == .update }.map(\.id))
@@ -63,7 +62,8 @@ public enum SourceSelection {
         }
         return files.allSatisfy { ($0.layout != .extracted || extractedFolders)
             && ($0.layout != .container || nupContainers)
-            && ($0.requiresTitleSelection != true || titleSelection) }
+            && ($0.requiresTitleSelection != true || titleSelection)
+        }
     }
 
     public static func matchesNUPProgram(_ files: [GameFileItem], titleID: String) -> Bool {
@@ -139,8 +139,8 @@ public enum SourceSelection {
         file.kind == .base
             || (file.kind == .update && selected.contains(file.id) && isUpdateOnly(files))
             || (file.kind == .dlc && files.contains {
-            selected.contains($0.id) && $0.kind != .dlc && path($0) == path(file)
-        })
+                selected.contains($0.id) && $0.kind != .dlc && path($0) == path(file)
+            })
     }
 
     public static func toggling(_ id: UUID, in files: [GameFileItem], selected: Set<UUID>) -> Set<UUID> {

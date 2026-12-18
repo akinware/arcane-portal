@@ -61,8 +61,7 @@ public enum SteamCatalogReconciler {
                 let installation = game.installations[i]
                 let key = InstallationKey(installation.libraryURL, installation.contentURL)
                 if seenByAppID[game.appID]?.contains(key) != true {
-                    if unreadable.contains(key.library) { game.installations[i].availability = .sourceUnavailable }
-                    else if snapshot.isComplete { game.installations[i].availability = .notDetected }
+                    if unreadable.contains(key.library) { game.installations[i].availability = .sourceUnavailable } else if snapshot.isComplete { game.installations[i].availability = .notDetected }
                 }
             }
             try result.games[index].updateSteam(game)
@@ -91,16 +90,13 @@ public enum SteamCatalogReconciler {
                 if ready && observations.count == 1 { game.hasBeenRecognized = true }
                 let installIndex = installs[key]
                 let installation = SteamCatalogInstallation(id: installIndex.map { game.installations[$0].id } ?? UUID(),
-                    libraryURL: key.library, contentURL: key.content, applications: apps, availability: availability,
-                    reportedSizeBytes: observed.reportedSizeBytes, buildID: observed.buildID, lastObservedAt: observedAt,
-                    isDownloading: observations.count == 1 && observed.state == .downloading)
-                if let installIndex { game.installations[installIndex] = installation }
-                else { installs[key] = game.installations.count; game.installations.append(installation) }
+                                                            libraryURL: key.library, contentURL: key.content, applications: apps, availability: availability,
+                                                            reportedSizeBytes: observed.reportedSizeBytes, buildID: observed.buildID, lastObservedAt: observedAt,
+                                                            isDownloading: observations.count == 1 && observed.state == .downloading)
+                if let installIndex { game.installations[installIndex] = installation } else { installs[key] = game.installations.count; game.installations.append(installation) }
             }
-            if observedAmbiguity { game.needsInstallationReview = true }
-            else if snapshot.isComplete { game.needsInstallationReview = false }
-            if let index { try result.games[index].updateSteam(game) }
-            else { indices[appID] = result.games.count; result.games.append(.init(steam: game)) }
+            if observedAmbiguity { game.needsInstallationReview = true } else if snapshot.isComplete { game.needsInstallationReview = false }
+            if let index { try result.games[index].updateSteam(game) } else { indices[appID] = result.games.count; result.games.append(.init(steam: game)) }
         }
         try result.validate()
         return result

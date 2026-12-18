@@ -15,7 +15,7 @@ public struct SteamGridDBKey {
     /// A key as SteamGridDB writes it: letters and digits only (its keys are 32 hex digits).
     public static func normalized(_ text: String) -> String? {
         let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (16...128).contains(key.count), key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        guard (16 ... 128).contains(key.count), key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
         return key
     }
 
@@ -86,7 +86,7 @@ public enum SteamGridDBArt {
         guard let url = searchURL("zelda") else { return .failure(.unreachable) }
         guard let (_, http) = try? await client.data(for: request(url, key: key)) else { return .failure(.unreachable) }
         switch http.statusCode {
-        case 200..<300: return .success(())
+        case 200 ..< 300: return .success(())
         case 401, 403: return .failure(.rejected)
         default: return .failure(.unreachable)
         }
@@ -144,7 +144,7 @@ public enum SteamGridDBArt {
         for name in names {
             guard let url = searchURL(name),
                   let (data, http) = try? await client.data(for: request(url, key: key)),
-                  (200..<300).contains(http.statusCode) else { continue }
+                  (200 ..< 300).contains(http.statusCode) else { continue }
             if let found = gameID(in: data, matching: names, loose: loose) { id = found; break }
         }
         guard let id else { return nil }
@@ -154,7 +154,7 @@ public enum SteamGridDBArt {
                 group.addTask {
                     guard let url = URL(string: listing.1, relativeTo: api)?.absoluteURL,
                           let (data, http) = try? await client.data(for: request(url, key: key)),
-                          (200..<300).contains(http.statusCode) else { return (index, []) }
+                          (200 ..< 300).contains(http.statusCode) else { return (index, []) }
                     return (index, candidates(in: data, slot: listing.0))
                 }
             }

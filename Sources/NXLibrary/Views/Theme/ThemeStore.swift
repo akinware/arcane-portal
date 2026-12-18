@@ -10,7 +10,7 @@ final class ThemeStore: ObservableObject {
     private(set) var palettes: [SelenePalette]
 
     init(palettesURL: URL? = Bundle.main.resourceURL?.appendingPathComponent("Selene/palettes.json"),
-                activeID: String = "selene") {
+         activeID: String = "selene") {
         let loaded = palettesURL.flatMap { try? SelenePaletteCatalog.load(from: $0) } ?? []
         palettes = SelenePaletteCatalog.pickerOrder(loaded)
         palette = SelenePaletteCatalog.resolve(activeID, in: loaded)

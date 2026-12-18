@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// One source's grid as the Theme screen browses it: the state, and its pages
 /// loading in the background. The screen never waits on the network.
@@ -204,7 +204,7 @@ struct OnlineBrowsePanel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(stride(from: 0, to: items.count, by: OnlineBrowseState.columns)), id: \.self) { first in
                         HStack(spacing: 0) {
-                            ForEach(first..<min(first + OnlineBrowseState.columns, items.count), id: \.self) { index in
+                            ForEach(first ..< min(first + OnlineBrowseState.columns, items.count), id: \.self) { index in
                                 OnlineTile(item: items[index], focused: index == focusedIndex,
                                            downloaded: downloaded.contains(OnlineDownload.wallpaperID(for: items[index])),
                                            progress: downloadingID == items[index].id ? progress : nil)

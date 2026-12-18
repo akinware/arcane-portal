@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class LauncherSettingsTests: XCTestCase {
     private func makeApp(_ body: (URL) throws -> Void) throws -> URL {

@@ -147,7 +147,7 @@ struct SettingsGamePortSection: View {
             entry.isInstalled ? L10n.text("Installed") : L10n.text("Available"),
             entry.isDefault ? L10n.text("Default") : nil,
             entry.manifest.arch.label,
-            "~\(entry.manifest.downloadSizeLabel)",
+            "~\(entry.manifest.downloadSizeLabel)"
         ].compactMap { $0 }.joined(separator: " · ")
 
         let canInstall = entry.isBundled
@@ -286,7 +286,7 @@ struct SettingsGamePortSection: View {
             id: "gp-epic",
             subtitle: gp.epicSignedIn
                 ? (gp.epicAccount.map { L10n.format("Connected as %@ · %lld Windows titles available.", [$0, Int64(gp.epicLibrary.count)]) }
-                   ?? L10n.format("Connected · %lld Windows titles available.", [Int64(gp.epicLibrary.count)]))
+                    ?? L10n.format("Connected · %lld Windows titles available.", [Int64(gp.epicLibrary.count)]))
                 : L10n.text("Native arm64 downloader & launcher — runs straight on CrossOver.app or PowerKit with zero Epic Launcher in RAM."),
             verbatimTitle: true,
             value: gp.epicInstalled ? (gp.epicSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
@@ -434,7 +434,7 @@ struct SettingsGamePortSection: View {
             String(gp.bridgeStatus.overlayInstalled),
             String(gp.bridgeStatus.isReadyToLaunch),
             steamAccounts,
-            String(gp.telemetryEnabled),
+            String(gp.telemetryEnabled)
         ].joined(separator: "|")
     }
 
@@ -446,7 +446,7 @@ struct SettingsGamePortSection: View {
             },
             .init(id: "gp-storage-move", title: "Move to Another Drive…", rowID: "gp-storage-move", isEnabled: idle) {
                 gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
-            },
+            }
         ]
 
         if gp.isMovingStorage {
@@ -544,13 +544,11 @@ struct SettingsGamePortSection: View {
         })
 
         actions.append(.init(id: "gp-obelisk", title: "Obelisk", rowID: "gp-obelisk") {
-            if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) }
-            else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
+            if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) } else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
         })
 
         actions.append(.init(id: "gp-siliconium", title: "Siliconium", rowID: "gp-siliconium") {
-            if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) }
-            else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
+            if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) } else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
         })
 
         actions.append(.init(id: "gp-crossover", title: "CrossOver (0 MB System Engine)", rowID: "gp-crossover") {

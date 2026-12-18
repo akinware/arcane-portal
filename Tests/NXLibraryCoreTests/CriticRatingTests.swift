@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class CriticRatingTests: XCTestCase {
     private let query = CriticRatingQuery(name: "Fixture", platform: .mac, steamAppID: 42)
@@ -20,7 +20,7 @@ final class CriticRatingTests: XCTestCase {
     }
     private func payload(_ scores: [[String: Any]], steam: String = "42", second: Bool = false) throws -> Data {
         let entity: [String: Any] = ["claims": ["P31": [claim(["id": "Q7889"])],
-                                               "P1733": [claim(steam)], "P444": scores]]
+                                                "P1733": [claim(steam)], "P444": scores]]
         var entities = ["Q10": entity]
         if second { entities["Q11"] = entity }
         return try JSONSerialization.data(withJSONObject: ["entities": entities])
@@ -46,7 +46,7 @@ final class CriticRatingTests: XCTestCase {
         XCTAssertNil(try WikidataRatings.rating(in: payload([multiple]), ids: ["Q10"], query: query))
         var unknownPlatform = score()
         unknownPlatform["qualifiers"] = ["P447": [item("Q21039459")], "P459": [item("Q114712322")],
-                                          "P400": [["snaktype": "somevalue"]]]
+                                         "P400": [["snaktype": "somevalue"]]]
         XCTAssertNil(try WikidataRatings.rating(in: payload([unknownPlatform]), ids: ["Q10"], query: query))
     }
     func testPlatformSpecificScoreWinsAndForeignPlatformsAreNeverBorrowed() throws {
@@ -68,7 +68,7 @@ final class CriticRatingTests: XCTestCase {
                                 score("92/100", platform: "Q19610114")])
         XCTAssertEqual(try WikidataRatings.rating(in: data, ids: ["Q10"], query: switch2)?.score, 81)
         XCTAssertNil(try WikidataRatings.rating(in: payload([score(platform: "Q19610114")]),
-                                              ids: ["Q10"], query: switch2))
+                                                ids: ["Q10"], query: switch2))
     }
     func testSearchRequiresExactTitleOrAliasNeverAnEditionOrSequel() throws {
         let data = Data("""
@@ -184,8 +184,7 @@ final class CriticRatingTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let service = CriticRatingService(directory: dir, transport: { _ in
             started.fulfill()
-            do { try await Task.sleep(nanoseconds: 10_000_000_000); return Data() }
-            catch { stopped.fulfill(); throw error }
+            do { try await Task.sleep(nanoseconds: 10_000_000_000); return Data() } catch { stopped.fulfill(); throw error }
         })
         let task = Task { await service.load(query) }
         await fulfillment(of: [started], timeout: 2)

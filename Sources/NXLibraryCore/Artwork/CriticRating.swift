@@ -103,9 +103,9 @@ public struct CriticRating: Equatable, Codable, Sendable {
         if isCommunity { return L10n.text("Users · IGDB", context: context) }
         return source == .igdb ? "IGDB" : "\(source.name) · Wikidata"
     }
-    public var starFills: [Double] { (0..<5).map { max(0, min(1, score / 20 - Double($0))) } }
+    public var starFills: [Double] { (0 ..< 5).map { max(0, min(1, score / 20 - Double($0))) } }
     public func number(locale: Locale = L10n.context.formatLocale) -> String {
-        score.formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + "/100"
+        score.formatted(.number.precision(.fractionLength(0 ... 1)).locale(locale)) + "/100"
     }
     public var sourceURL: URL {
         if source == .igdb { return igdbURL ?? URL(string: "https://www.igdb.com")! }
@@ -114,7 +114,7 @@ public struct CriticRating: Equatable, Codable, Sendable {
         return url.url!
     }
     var isValid: Bool {
-        guard score.isFinite, (0...100).contains(score), !isCommunity || source == .igdb else { return false }
+        guard score.isFinite, (0 ... 100).contains(score), !isCommunity || source == .igdb else { return false }
         if source == .igdb {
             let minimum = isCommunity ? 1 : IGDBRatings.minimumCriticReviews
             return (igdbID ?? 0) > 0 && (reviewCount ?? 0) >= minimum && igdbURL.flatMap(IGDBRatings.safeGameURL) != nil

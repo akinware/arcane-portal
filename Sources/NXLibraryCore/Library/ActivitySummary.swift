@@ -43,7 +43,7 @@ public enum Activity {
                 let sliceEnd = min(nextDay, end)
                 let index = calendar.dateComponents([.day], from: week.start, to: dayStart).day ?? 0
                 let slice = sliceEnd.timeIntervalSince(cursor)
-                if (0..<7).contains(index) { days[index] += slice }
+                if (0 ..< 7).contains(index) { days[index] += slice }
                 total += slice
                 cursor = sliceEnd
             }

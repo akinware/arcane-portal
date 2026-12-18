@@ -7,7 +7,7 @@ public enum SetupGrid {
     public static func rowCounts(_ count: Int, maxPerRow: Int = 6) -> [Int] {
         guard count > 0 else { return [] }
         let rows = (count + maxPerRow - 1) / maxPerRow
-        return (0..<rows).map { count / rows + ($0 < count % rows ? 1 : 0) }
+        return (0 ..< rows).map { count / rows + ($0 < count % rows ? 1 : 0) }
     }
 
     public static func row(of index: Int, rowCounts: [Int]) -> Int {
@@ -48,7 +48,7 @@ public enum SetupGrid {
     private static func nearest(in row: Int, to x: Double, tieRight: Bool, rowCounts: [Int]) -> Int {
         let first = start(of: row, rowCounts: rowCounts)
         var best = first
-        for i in first..<(first + rowCounts[row]) {
+        for i in first ..< (first + rowCounts[row]) {
             let d = abs(offset(of: i, rowCounts: rowCounts) - x)
             let b = abs(offset(of: best, rowCounts: rowCounts) - x)
             if tieRight ? d <= b + 0.001 : d < b - 0.001 { best = i }

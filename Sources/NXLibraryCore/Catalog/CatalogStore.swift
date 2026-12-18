@@ -1,6 +1,6 @@
-import Foundation
 import CryptoKit
 import Darwin
+import Foundation
 
 public enum CatalogStoreError: Error, Equatable {
     case invalidLegacy, invalidCatalog(backupAvailable: Bool), legacyChanged, staleRevision, busy, unsafeDirectory
@@ -183,8 +183,7 @@ public struct CatalogStore {
         }
         // Persist directory entries after both renames/links. File data was
         // fsynced before publication; a valid restore point precedes the main.
-        do { try publication.syncDirectory(directory) }
-        catch { throw CatalogStoreError.commitUncertain }
+        do { try publication.syncDirectory(directory) } catch { throw CatalogStoreError.commitUncertain }
     }
 
     private func locked<T>(_ operation: () throws -> T) throws -> T {
@@ -309,8 +308,7 @@ extension CatalogStore {
                 try CatalogPublication.atomic.publish(kept, archive, false, validate)
             }
             try publication.publish(staged, file("catalog.json"), main.data != nil, validate)
-            do { try publication.syncDirectory(directory) }
-            catch { throw CatalogStoreError.commitUncertain }
+            do { try publication.syncDirectory(directory) } catch { throw CatalogStoreError.commitUncertain }
             return restored
         }
     }

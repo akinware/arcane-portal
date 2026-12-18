@@ -1,6 +1,6 @@
+import Combine
 import Foundation
 import ImageIO
-import Combine
 
 /// The four artwork slots a player can change, and the cache kind each one replaces.
 public enum ArtworkSlot: String, CaseIterable, Codable, Sendable {
@@ -94,7 +94,7 @@ public struct TitleDBInfo: Equatable, Sendable {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
-        guard let (data, http) = try? await client.data(for: request), (200..<300).contains(http.statusCode) else {
+        guard let (data, http) = try? await client.data(for: request), (200 ..< 300).contains(http.statusCode) else {
             return nil
         }
         return try? decode(data)
@@ -166,7 +166,7 @@ public enum ArtworkCandidates {
         }
         if slot == .background {
             for shot in OnlineArtwork.screenshots(screenshots.map(\.absoluteString), source: "Steam screenshot", stripQuery: true)
-            where !list.contains(where: { $0.url == shot.url }) {
+                where !list.contains(where: { $0.url == shot.url }) {
                 list.append(shot)
             }
         }
@@ -196,7 +196,7 @@ public enum ArtworkCandidates {
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout
         request.setValue(AppIdentity.userAgent(), forHTTPHeaderField: "User-Agent")
-        guard let (data, http) = try? await client.data(for: request), (200..<300).contains(http.statusCode),
+        guard let (data, http) = try? await client.data(for: request), (200 ..< 300).contains(http.statusCode),
               let size = pixelSize(of: data) else { return nil }
         return LoadedArtwork(candidate: candidate, data: data, pixelWidth: size.width, pixelHeight: size.height)
     }

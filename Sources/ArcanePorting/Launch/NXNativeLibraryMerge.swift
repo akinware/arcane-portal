@@ -39,8 +39,8 @@ enum NXNativeLibraryMerge {
                 }
                 merged.workspacePath = explicitSources ? game.workspacePath ?? old.workspacePath : old.workspacePath ?? game.workspacePath
                 merged.buildCachePath = explicitSources ? game.buildCachePath ?? old.buildCachePath : old.buildCachePath ?? game.buildCachePath
-                if (old.status == .built || old.status == .builtSourcesMissing
-                    || old.status == .needsRebuild),
+                if old.status == .built || old.status == .builtSourcesMissing
+                    || old.status == .needsRebuild,
                    old.url.pathExtension.lowercased() == "app",
                    fm.fileExists(atPath: old.url.path) {
                     merged.url = old.url

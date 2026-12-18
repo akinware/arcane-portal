@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class ImportServiceTests: XCTestCase {
     func testDuplicateTitleKeepsTheInstalledPathAndItsOwnMetadata() throws {
@@ -12,11 +12,11 @@ final class ImportServiceTests: XCTestCase {
             try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         }
         let old = ImportedApp(name: "Installed", version: "1.0", titleId: "01007EF00011E000",
-            bundleId: "org.nxnative.old", appURL: oldURL, sizeBytes: 100,
-            modificationDate: Date(timeIntervalSince1970: 1))
+                              bundleId: "org.nxnative.old", appURL: oldURL, sizeBytes: 100,
+                              modificationDate: Date(timeIntervalSince1970: 1))
         let newer = ImportedApp(name: "Backup", version: "2.0", titleId: old.titleId,
-            bundleId: "org.nxnative.new", appURL: newURL, sizeBytes: 200,
-            modificationDate: Date(timeIntervalSince1970: 2))
+                                bundleId: "org.nxnative.new", appURL: newURL, sizeBytes: 200,
+                                modificationDate: Date(timeIntervalSince1970: 2))
         let service = ImportService()
         let store = CatalogRepository(store: CatalogStore(directory: root.appendingPathComponent("Catalog")))
         try store.configureSource(.nxnative, enabled: true, root: nil)
@@ -117,14 +117,14 @@ final class ImportServiceTests: XCTestCase {
             "CFBundleName": "The Legend of Zelda: Breath of the Wild",
             "CFBundleIdentifier": "org.nxnative.01007ef00011e000",
             "CFBundleShortVersionString": "1.9.0",
-            "DMTitleID": "01007EF00011E000",
+            "DMTitleID": "01007EF00011E000"
         ], format: .xml, options: 0)
     }
 
     private func otherPlist() -> Data {
         try! PropertyListSerialization.data(fromPropertyList: [
             "CFBundleName": "Other",
-            "CFBundleIdentifier": "com.example.other",
+            "CFBundleIdentifier": "com.example.other"
         ], format: .xml, options: 0)
     }
 
@@ -138,11 +138,11 @@ final class ImportServiceTests: XCTestCase {
         try PropertyListSerialization.data(fromPropertyList: [
             "CFBundleName": "Bad",
             "CFBundleIdentifier": "org.nxnative.app",
-            "DMTitleID": "../../../Documents/x",
+            "DMTitleID": "../../../Documents/x"
         ], format: .xml, options: 0).write(to: bad.appendingPathComponent("Info.plist"))
         try PropertyListSerialization.data(fromPropertyList: [
             "CFBundleName": "Suffix",
-            "CFBundleIdentifier": "org.nxnative.01007ef00011e000",
+            "CFBundleIdentifier": "org.nxnative.01007ef00011e000"
         ], format: .xml, options: 0).write(to: suffixOnly.appendingPathComponent("Info.plist"))
 
         let apps = ImportService().scan(directories: [root])

@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// One controller button as a prompt, everywhere prompts show: Apple's glyph for
 /// the connected controller (SF Symbols, filled, ink on the scrim colour) or,
@@ -22,8 +22,8 @@ struct SelenePromptBadge: View {
         if ButtonPrompts.usesKeyboard(style: style, connected: pad) {
             keycap(ButtonPrompts.keyboardKey(button))
         } else if let name = ButtonPrompts.symbol(button, style: style, connected: pad,
-                                           reported: controller.buttonSymbols),
-           let symbol = Self.filled(name) {
+                                                  reported: controller.buttonSymbols),
+            let symbol = Self.filled(name) {
             badgeImage(symbol)
         } else {
             let label = ButtonPrompts.label(button, style: style, connected: pad)

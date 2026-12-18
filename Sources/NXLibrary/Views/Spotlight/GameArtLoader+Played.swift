@@ -1,6 +1,6 @@
 import AppKit
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
 
 /// Art for a `PlayedGame`: an nxnative game's through the loader's own lookups, a Steam game's through the same
 /// picks and automatic choices its pages use, decoded at the same sizes. Steam art is cached under the player's
@@ -100,7 +100,7 @@ extension GameArtLoader {
         let order = SteamBackdropChoice.ordered(storeArt: store, screenshots: shots, libraryHero: banner)
         guard let chosen = await SteamBackdropChoice.choose(order, fallback: banner,
                                                             data: { await SteamBackdropChoice.download($0) }),
-              !Task.isCancelled else { return nil }
+            !Task.isCancelled else { return nil }
         return await artwork.fetch(titleID: titleKey, remoteURL: chosen, kind: .hero)
     }
 

@@ -1,7 +1,7 @@
 import AppKit
+import ArcanePorting
 import Combine
 import NXLibraryCore
-import ArcanePorting
 
 /// Arcane's own updates: the check against GitHub, the download, the checks of `AppUpdate`,
 /// the swap and the relaunch. Hidden entirely while `AppUpdate.repository()` is nil.
@@ -218,7 +218,7 @@ final class AppUpdater: ObservableObject {
     }
 
     nonisolated private static func prepare(zip: URL, release: AppUpdate.Release, folder: URL,
-                                           expectedID: String, runningOS: OperatingSystemVersion) -> Result<URL, PreparationError> {
+                                            expectedID: String, runningOS: OperatingSystemVersion) -> Result<URL, PreparationError> {
         guard AppUpdate.checkDigest(zip, expected: release.digest) == .match else {
             return .failure(.init(message: L10n.text("The download did not match the release; nothing was changed.")))
         }

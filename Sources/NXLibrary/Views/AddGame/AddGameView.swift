@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// Add game, in Game options' manner: the home stays behind, blurred and lightly
 /// shaded, and a centred column (1040u) holds the step's title and glass rows.
@@ -42,7 +42,7 @@ struct AddGameView: View {
     @FocusState var editing: String?
 
     init(viewModel: AppViewModel, router: AppRouter, artwork: ArtworkStore? = nil, showsHints: Bool = true,
-                reviewSelectionID: UUID? = nil) {
+         reviewSelectionID: UUID? = nil) {
         self.viewModel = viewModel
         self.porting = viewModel.porting
         self.setup = viewModel.setup

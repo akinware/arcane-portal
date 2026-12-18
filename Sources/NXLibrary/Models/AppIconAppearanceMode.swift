@@ -1,5 +1,5 @@
-import NXLibraryCore
 import Foundation
+import NXLibraryCore
 
 enum AppIconAppearanceMode: String, CaseIterable, Identifiable, Hashable {
     case auto = "Auto (System)"

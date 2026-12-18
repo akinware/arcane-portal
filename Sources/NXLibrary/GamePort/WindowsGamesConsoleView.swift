@@ -333,7 +333,7 @@ struct WindowsGamesConsoleView: View {
         [
             HintItem(.b, focusPane == .stage ? L10n.text("Catalog") : L10n.text("Back"), action: handleBack),
             HintItem(.lb, L10n.text("Prev tab"), action: { shiftTab(by: -1) }),
-            HintItem(.rb, L10n.text("Next tab"), action: { shiftTab(by: 1) }),
+            HintItem(.rb, L10n.text("Next tab"), action: { shiftTab(by: 1) })
         ]
     }
 
@@ -542,8 +542,8 @@ struct WindowsGamesConsoleView: View {
             case 125: handleGamepad(.navigateDown)
             case 123: handleGamepad(.navigateLeft)
             case 124: handleGamepad(.navigateRight)
-            case 12: handleGamepad(.tabPrevious)      // Q
-            case 14: handleGamepad(.tabNext)          // E
+            case 12: handleGamepad(.tabPrevious) // Q
+            case 14: handleGamepad(.tabNext) // E
             case 36, 76, 49: handleGamepad(.confirm)
             case 53: handleGamepad(.cancel)
             default: return event
@@ -633,14 +633,12 @@ struct WindowsGamesConsoleView: View {
 
         if ExternalEnvironment.suggestsObelisk(for: ac) {
             actions.append(StageAction(id: "ext-obelisk", label: gp.externalEnv.obeliskApp != nil ? "Run with Obelisk" : "Get Obelisk…", isMutating: false, isEnabled: true) {
-                if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) }
-                else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
+                if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) } else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
             })
         }
         if ExternalEnvironment.suggestsSiliconium(steamAppID: recipe.steamAppID) {
             actions.append(StageAction(id: "ext-siliconium", label: gp.externalEnv.siliconiumApp != nil ? "Run with Siliconium" : "Get Siliconium…", isMutating: false, isEnabled: true) {
-                if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) }
-                else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
+                if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) } else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
             })
         }
         if let macGame = recipe.steamAppID.flatMap({ gp.externalEnv.macSteamGame(appID: $0) }),
@@ -920,8 +918,8 @@ struct WindowsGamesConsoleView: View {
                         } else if tab == .crossOver && query.isEmpty {
                             if gp.crossOverGames.isEmpty {
                                 Text(gp.crossOverInstallation != nil
-                                     ? "CrossOver detected — no Steam/Battle.net/Epic/GOG bottle games found yet."
-                                     : "CrossOver.app not installed. PowerKit engines handle everything automatically.")
+                                    ? "CrossOver detected — no Steam/Battle.net/Epic/GOG bottle games found yet."
+                                    : "CrossOver.app not installed. PowerKit engines handle everything automatically.")
                                     .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(14)
                             } else {
                                 ForEach(Array(gp.crossOverGames.enumerated()), id: \.element.id) { index, item in
@@ -1440,9 +1438,9 @@ struct WindowsGamesConsoleView: View {
                 }
                 if case .allowed = vac {
                     Text(downloadedExe != nil
-                         ? "Depot ready (\(downloadedExe!.lastPathComponent)). \(gp.bridgeStatus.isReadyToLaunch ? "Connected to native Mac Steam." : "Install & run native Mac Steam.app to launch.")"
-                         : "Downloads the Windows game in-app (sign in once with the Steam Mobile App QR code) without running Windows Steam.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.72))
+                        ? "Depot ready (\(downloadedExe!.lastPathComponent)). \(gp.bridgeStatus.isReadyToLaunch ? "Connected to native Mac Steam." : "Install & run native Mac Steam.app to launch.")"
+                        : "Downloads the Windows game in-app (sign in once with the Steam Mobile App QR code) without running Windows Steam.")
+                        .font(.caption).foregroundStyle(.white.opacity(0.72))
                 }
             }
             .padding(12)
@@ -1584,8 +1582,7 @@ struct WindowsGamesConsoleView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     if let url = game.artworkURL {
                                         AsyncImage(url: url) { phase in
-                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                            else { Color.white.opacity(0.08) }
+                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) } else { Color.white.opacity(0.08) }
                                         }
                                         .frame(height: 120).clipped()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1665,8 +1662,7 @@ struct WindowsGamesConsoleView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     if case .steam(let appID) = item.kind, let url = GamePortConsoleModel.steamHeroURL(appID: appID) {
                                         AsyncImage(url: url) { phase in
-                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                                            else { Color.orange.opacity(0.12) }
+                                            if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) } else { Color.orange.opacity(0.12) }
                                         }
                                         .frame(height: 100).clipped()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))

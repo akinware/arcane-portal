@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class CatalogRepositoryTests: XCTestCase {
     private func mixed() throws -> (SteamTestFixture, CatalogStore, CatalogDocument) {
@@ -156,5 +156,4 @@ final class CatalogRepositoryTests: XCTestCase {
         XCTAssertEqual(refreshed.nxnativeGames[0].modificationDate, Date(timeIntervalSince1970: 1000))
         XCTAssertEqual(refreshed.nxnativeGames[0].lastBuild, outcome.lastBuild)
     }
-
 }

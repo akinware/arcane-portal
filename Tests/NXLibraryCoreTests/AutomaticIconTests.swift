@@ -1,6 +1,6 @@
-import XCTest
 import AppKit
 @testable import NXLibraryCore
+import XCTest
 
 final class AutomaticIconTests: XCTestCase {
     private let switch1 = "0100F2C0115B6000"
@@ -16,7 +16,7 @@ final class AutomaticIconTests: XCTestCase {
         XCTAssertEqual(SwitchIconShowdown.match(name: "Hollow Knight", titleID: switch1, results: results)?.id, 828)
         XCTAssertEqual(SwitchIconShowdown.match(name: "Hollow Knight - Nintendo Switch 2 Edition", titleID: switch2, results: results)?.id, 13932)
         XCTAssertNil(SwitchIconShowdown.match(name: "Hollow Knight", titleID: switch1,
-            results: [SwitchIconShowdown.Result(id: 1, title: "Hollow Knight"), SwitchIconShowdown.Result(id: 2, title: "Hollow Knight")]), "Duplicate titles with different IDs are ambiguous")
+                                              results: [SwitchIconShowdown.Result(id: 1, title: "Hollow Knight"), SwitchIconShowdown.Result(id: 2, title: "Hollow Knight")]), "Duplicate titles with different IDs are ambiguous")
         XCTAssertNil(SwitchIconShowdown.match(name: "Hollow Knight", titleID: switch2, results: results), "Switch 2 Title ID alone does not identify the edition")
         XCTAssertNil(SwitchIconShowdown.match(name: "Hollow Knight", titleID: switch1, results: Array(results.suffix(1))))
     }
@@ -46,10 +46,7 @@ final class AutomaticIconTests: XCTestCase {
             requests.append(url)
             if offline { throw URLError(.notConnectedToInternet) }
             let data: Data, status: Int
-            if url.host == "api.nlib.cc" { data = image; status = primaryStatus }
-            else if url.path == "/robots.txt" { data = Data(robots.utf8); status = 200 }
-            else if url.path == "/search.php" { data = Data(searchHTML.utf8); status = 200 }
-            else { data = image; status = 200 }
+            if url.host == "api.nlib.cc" { data = image; status = primaryStatus } else if url.path == "/robots.txt" { data = Data(robots.utf8); status = 200 } else if url.path == "/search.php" { data = Data(searchHTML.utf8); status = 200 } else { data = image; status = 200 }
             return (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
     }
@@ -62,7 +59,7 @@ final class AutomaticIconTests: XCTestCase {
 
     private func png() -> Data {
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8,
-                                  samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         return rep.representation(using: .png, properties: [:])!
     }
 

@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 /// One available link under the Details panel.
 struct DetailsLink: Identifiable {
@@ -102,8 +102,7 @@ struct DetailsPanel: View {
             guard let query = ratingQuery else { return }
             let revision = igdb.revision
             let credentials = igdb.credentials
-            do { try await Task.sleep(nanoseconds: 300_000_000) }
-            catch { return }
+            do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
             let result = await CriticRatingService.shared.preferred(query, credentials: credentials)
             guard !Task.isCancelled, revision == igdb.revision else { return }
             loadedRatingQuery = query
@@ -209,7 +208,7 @@ struct SeleneActionGrid: View {
         VStack(alignment: .leading, spacing: canvas.u(8)) {
             ForEach(Array(stride(from: 0, to: rows.count, by: Self.columns)), id: \.self) { first in
                 HStack(spacing: canvas.u(8)) {
-                    ForEach(first..<min(first + Self.columns, rows.count), id: \.self) { index in
+                    ForEach(first ..< min(first + Self.columns, rows.count), id: \.self) { index in
                         cell(rows[index], index: index)
                     }
                 }

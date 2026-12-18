@@ -37,7 +37,7 @@ extension GamePortConsoleModel {
         SoundEffectService.shared.play(.launch)
         highballStartTask?.cancel()
         say(url.query == nil ? "Asked Highball to start \(title). Confirm it in Highball."
-                             : "Asked Highball to start \(title)")
+            : "Asked Highball to start \(title)")
 
         let activates = url.query == nil
         let running = Self.runningHighballApplication(matching: app)

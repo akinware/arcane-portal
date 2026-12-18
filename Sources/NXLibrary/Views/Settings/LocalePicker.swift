@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import NXLibraryCore
+import SwiftUI
 
 enum LocalePickerMode { case language, region }
 
@@ -52,11 +52,11 @@ struct LocalePicker: View {
                     Text(formatPreview).seleneFont(16).foregroundColor(SeleneTheme.ink)
                 }
                 if mode == .region {
-                TextField(L10n.text("Find a region"), text: $query)
-                    .textFieldStyle(.plain).seleneFont(20).focused($searchFocused)
-                    .onSubmit { choose() }
-                    .padding(canvas.u(14)).background(SeleneTheme.glass)
-                    .clipShape(RoundedRectangle(cornerRadius: canvas.u(12)))
+                    TextField(L10n.text("Find a region"), text: $query)
+                        .textFieldStyle(.plain).seleneFont(20).focused($searchFocused)
+                        .onSubmit { choose() }
+                        .padding(canvas.u(14)).background(SeleneTheme.glass)
+                        .clipShape(RoundedRectangle(cornerRadius: canvas.u(12)))
                 }
                 ScrollViewReader { proxy in
                     ScrollView {

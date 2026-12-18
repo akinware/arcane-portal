@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 public enum BuildInstallError: Error, LocalizedError {
     case invalidApp(String)

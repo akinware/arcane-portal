@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamDiscoveryConsistencyTests: XCTestCase {
     func testManifestAddedAfterInventoryInvalidatesTheSource() throws {
@@ -60,7 +60,7 @@ final class SteamDiscoveryConsistencyTests: XCTestCase {
 
     func testDirectoryReadEnforcesTheEntryBudget() throws {
         let f = try SteamTestFixture.temporary(in: self)
-        for i in 0..<12 { try Data().write(to: f.root.appendingPathComponent("item\(i)")) }
+        for i in 0 ..< 12 { try Data().write(to: f.root.appendingPathComponent("item\(i)")) }
         let result = try InstallationDirectorySnapshot.read(at: f.root, maximumEntries: 3, cancelled: { false })
         XCTAssertEqual(result.entries.count, 3)
         XCTAssertFalse(result.isComplete)
@@ -68,7 +68,7 @@ final class SteamDiscoveryConsistencyTests: XCTestCase {
 
     func testDirectoryReadHonorsCancellationWhileCollectingEntries() throws {
         let f = try SteamTestFixture.temporary(in: self)
-        for i in 0..<12 { try Data().write(to: f.root.appendingPathComponent("item\(i)")) }
+        for i in 0 ..< 12 { try Data().write(to: f.root.appendingPathComponent("item\(i)")) }
         var checkpoints = 0
         XCTAssertThrowsError(try InstallationDirectorySnapshot.read(at: f.root, maximumEntries: 100, cancelled: {
             checkpoints += 1
@@ -78,7 +78,7 @@ final class SteamDiscoveryConsistencyTests: XCTestCase {
 
     func testHiddenEntriesAlsoConsumeTheDirectoryReadBudget() throws {
         let f = try SteamTestFixture.temporary(in: self)
-        for i in 0..<12 { try Data().write(to: f.root.appendingPathComponent(".hidden\(i)")) }
+        for i in 0 ..< 12 { try Data().write(to: f.root.appendingPathComponent(".hidden\(i)")) }
         let result = try InstallationDirectorySnapshot.read(at: f.root, maximumEntries: 3, cancelled: { false })
         XCTAssertTrue(result.entries.isEmpty)
         XCTAssertFalse(result.isComplete)
@@ -89,7 +89,7 @@ final class SteamDiscoveryConsistencyTests: XCTestCase {
         let root = try f.library()
         try f.manifest(in: root)
         try f.app(at: "Steam/steamapps/common/First/Game.app")
-        for i in 0..<12 {
+        for i in 0 ..< 12 {
             try Data().write(to: root.appendingPathComponent("steamapps/common/First/item\(i)"))
         }
         var limits = SteamScanLimits.standard

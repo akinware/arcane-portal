@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// The frame Spotlight and Collection share, so what stays put between them sits
 /// in the same place: the art (and any dimming) full bleed, the bottom fade, the

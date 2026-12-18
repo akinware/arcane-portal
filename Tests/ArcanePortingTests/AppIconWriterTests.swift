@@ -1,7 +1,7 @@
-import XCTest
 import AppKit
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class AppIconWriterTests: XCTestCase {
     private final class Runner: CommandRunning {
@@ -181,7 +181,7 @@ final class AppIconWriterTests: XCTestCase {
     func testFailedSigningLeavesTheAppAsItWas() throws {
         let app = try makeApp(icon: "original")
         let before = try Data(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
-        runner.codesignStatus = [0, 1]   // signs, then the verification fails
+        runner.codesignStatus = [0, 1] // signs, then the verification fails
 
         XCTAssertThrowsError(try writer.apply(image: png, to: app, key: "0100")) { error in
             XCTAssertEqual(error as? AppIconWriter.Failure, .signingFailed("boom: invalid"))

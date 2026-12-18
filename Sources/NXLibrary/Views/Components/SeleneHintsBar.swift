@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 struct HintItem: Identifiable {
     /// Stable across renders: the button (or glyph) and the label.
@@ -74,7 +74,7 @@ struct SeleneHintsBar: View {
     }
 
     private var rightSlots: [HintItem?] {
-        (0..<max(right.count, rightReserve.count)).map { $0 < right.count ? right[$0] : nil }
+        (0 ..< max(right.count, rightReserve.count)).map { $0 < right.count ? right[$0] : nil }
     }
 
     private func reserve(_ slot: Int) -> [String] {

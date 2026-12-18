@@ -403,8 +403,7 @@ struct WindowsOptionsView: View {
                 enabled: !isBusy
             ) {
                 onClose()
-                if activeRoute == .storesSetup { onOpenCatalog() }
-                else { gp.perform(activeRoute, for: current) }
+                if activeRoute == .storesSetup { onOpenCatalog() } else { gp.perform(activeRoute, for: current) }
             }
         ]
 
@@ -417,8 +416,7 @@ struct WindowsOptionsView: View {
                 enabled: !isBusy
             ) {
                 onClose()
-                if other == .storesSetup { onOpenCatalog() }
-                else { gp.perform(other, for: current) }
+                if other == .storesSetup { onOpenCatalog() } else { gp.perform(other, for: current) }
             })
         }
 
@@ -900,7 +898,7 @@ struct WindowsOptionsView: View {
                         title: playsWindowsSteam ? "Play uses Windows Steam for now" : "Windows Steam worked better",
                         detail: "The Steam Bridge did not work the last time it was tried, and Windows Steam did. "
                             + (playsWindowsSteam ? "The Bridge is still under Other ways to play."
-                                                 : "To play that way, pick Windows Steam under Other ways to play.")
+                                : "To play that way, pick Windows Steam under Other ways to play.")
                     )
                 }
                 if recentSessions.isEmpty {
@@ -942,8 +940,8 @@ struct WindowsOptionsView: View {
                     }
                 }
                 Text(gp.telemetryEnabled
-                     ? "Each session is also shared anonymously (the game, its setup, the Mac model and FPS; never your name, account or files), so every player gets better defaults. You can turn this off in Setup."
-                     : "Sharing is off: sessions stay on this Mac.")
+                    ? "Each session is also shared anonymously (the game, its setup, the Mac model and FPS; never your name, account or files), so every player gets better defaults. You can turn this off in Setup."
+                    : "Sharing is off: sessions stay on this Mac.")
                     .seleneFont(13)
                     .foregroundColor(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)

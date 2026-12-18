@@ -1,7 +1,7 @@
 import AppKit
+import ArcanePorting
 import Foundation
 import NXLibraryCore
-import ArcanePorting
 
 /// The Switch Setup's state: the engine (folder, commit, upstream, newest engine), the keys, the environment check
 /// and the Metal gate. The screens that show any of it observe it on their own: Settings, Add Game, Game options, the
@@ -12,6 +12,7 @@ final class SetupModel: ObservableObject {
     unowned let app: AppViewModel
 
     // MARK: - Engine
+
     @Published var nxnativePath: String = ""
     @Published var isNxnativeValid: Bool = false
     @Published var currentEngineCommit: String? = nil
@@ -40,6 +41,7 @@ final class SetupModel: ObservableObject {
     }
 
     // MARK: - Keys
+
     @Published var prodKeysPath: String = "" {
         didSet {
             if !prodKeysPath.isEmpty {
@@ -53,6 +55,7 @@ final class SetupModel: ObservableObject {
     lazy var keyStore = KeyStore(directory: app.core.appendingPathComponent("keys"))
 
     // MARK: - Environment and the Metal gate
+
     @Published var environmentStatus: EnvironmentStatus? = nil
     @Published var compatibilityReport: CompatibilityReport? = nil
     @Published var isCheckingEnvironment = false
@@ -80,6 +83,7 @@ final class SetupModel: ObservableObject {
     }
 
     // MARK: - Engine folder and upstream
+
     func checkUpstreamChangelog() {
         if case .checking = upstreamState { return }
         // Always against the tested pin, so the newest engine stays measurable from the engine Arcane tested.
@@ -144,6 +148,7 @@ final class SetupModel: ObservableObject {
     }
 
     // MARK: - Keys import
+
     func ensureKeysImported(customRyujinxDir: String? = nil) {
         let fm = FileManager.default
         if fm.fileExists(atPath: keyStore.keyURL.path) {
@@ -158,7 +163,7 @@ final class SetupModel: ObservableObject {
                 isProdKeysValid = false
                 prodKeysSource = "Invalid stored copy"
                 app.logs.append(LogEntry(level: .error,
-                                     message: L10n.format("Stored prod.keys is invalid: %@", [String(describing: error.localizedDescription)])))
+                                         message: L10n.format("Stored prod.keys is invalid: %@", [String(describing: error.localizedDescription)])))
             }
             return
         }
@@ -204,7 +209,7 @@ final class SetupModel: ObservableObject {
                 ? L10n.text("The key file could not be imported. Your previous copy is kept.")
                 : L10n.text("The key file could not be imported. Choose a valid prod.keys file."))
             app.logs.append(LogEntry(level: .error,
-                                 message: L10n.format("Could not import prod.keys: %@", [String(describing: error.localizedDescription)])))
+                                     message: L10n.format("Could not import prod.keys: %@", [String(describing: error.localizedDescription)])))
         }
     }
 
@@ -224,6 +229,7 @@ final class SetupModel: ObservableObject {
     }
 
     // MARK: - Environment check and the gate
+
     /// The Python and PATH every engine process runs with (bundled runtime, else the venv).
     var engineToolchain: EngineToolchain {
         .resolve(runtime: .locate(), repo: URL(fileURLWithPath: self.nxnativePath))
@@ -287,7 +293,7 @@ final class SetupModel: ObservableObject {
                 self.compatibilityReport = report
                 self.currentEngineCommit = (currentCommit?.isEmpty == false) ? currentCommit : nil
                 if let choice, !NewestEngine.keeps(choice, head: self.currentEngineCommit, pinned: pinned,
-                                                    includedInPin: includedInPin) {
+                                                   includedInPin: includedInPin) {
                     // The checkout moved (Setup, Back to tested, by hand) or an Arcane update tested this
                     // commit: the tested engine is in charge again.
                     self.forgetNewestEngine()
@@ -327,7 +333,7 @@ final class SetupModel: ObservableObject {
         let candidates = [
             "/Applications/Xcode.app/Contents/Developer",
             "/Applications/Xcode-beta.app/Contents/Developer",
-            "/Library/Developer/CommandLineTools",
+            "/Library/Developer/CommandLineTools"
         ]
         for path in candidates where fm.fileExists(atPath: path) {
             return URL(fileURLWithPath: path)

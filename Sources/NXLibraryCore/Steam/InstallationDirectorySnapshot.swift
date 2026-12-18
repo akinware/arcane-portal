@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 typealias InstallationDirectoryReader = @Sendable (URL, Int, () -> Bool) throws -> InstallationDirectorySnapshot
 

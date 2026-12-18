@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 struct SettingsStorageSection: View {
     @ObservedObject var viewModel: AppViewModel
@@ -83,7 +83,6 @@ struct SettingsStorageSection: View {
                             buttonTitle: "Open folder") {
                 viewModel.showAllSaveBackups()
             }
-
         }
         .task {
             viewModel.refreshStorageUsage()
@@ -107,7 +106,7 @@ struct SettingsStorageSection: View {
         let amount = seleneBytes(viewModel.storageUsage?.logsBytes ?? 0)
         let message = L10n.format("Remove %@ of logs for all games? Your games, sources and saves will be kept.", [String(describing: amount)])
         viewModel.showSettingsNotice(title: L10n.text("Delete logs?"),
-            message: message, actionTitle: L10n.text("Delete"), cancelTitle: L10n.text("Cancel")) {
+                                     message: message, actionTitle: L10n.text("Delete"), cancelTitle: L10n.text("Cancel")) {
             viewModel.deleteLogs()
         }
     }

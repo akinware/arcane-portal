@@ -71,8 +71,7 @@ public struct SteamLibrarySource: Sendable {
 
     public func scan(cancelled: @escaping () -> Bool = { false }) throws -> SteamLibrarySnapshot {
         var scan = Scan(root: root, limits: limits, cancelled: cancelled, directoryReader: directoryReader)
-        do { return try scan.run() }
-        catch InstallationFileReadError.sourceChanged { throw SteamSourceError.sourceChanged }
+        do { return try scan.run() } catch InstallationFileReadError.sourceChanged { throw SteamSourceError.sourceChanged }
     }
 }
 
@@ -108,10 +107,7 @@ private struct Scan {
                 continue
             }
             let files: [URL]
-            do { files = try readDirectory(steamapps) }
-            catch is CancellationError { throw CancellationError() }
-            catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged }
-            catch {
+            do { files = try readDirectory(steamapps) } catch is CancellationError { throw CancellationError() } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged } catch {
                 issue(.unavailableLibrary, at: library)
                 libraries.append(.init(root: library, isReadable: false, isComplete: false))
                 continue
@@ -175,13 +171,9 @@ private struct Scan {
                         paths.append(url)
                     }
                 }
-            } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged }
-            catch InstallationFileReadError.tooLarge { issue(.oversizedIndex, at: index) }
-            catch { issue(.invalidIndex, at: index) }
+            } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged } catch InstallationFileReadError.tooLarge { issue(.oversizedIndex, at: index) } catch { issue(.invalidIndex, at: index) }
         } else {
-            do { observations.append(try InstallationFileObservation.absent(at: index)) }
-            catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged }
-            catch { issue(.invalidIndex, at: index) }
+            do { observations.append(try InstallationFileObservation.absent(at: index)) } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged } catch { issue(.invalidIndex, at: index) }
         }
         return paths
     }
@@ -222,10 +214,7 @@ private struct Scan {
                 : (apps.isEmpty && issues.count == before ? .unavailable : .requiresReview)
             games.append(.init(appID: id, name: name, installationURL: install, libraryURL: library,
                                reportedSizeBytes: size, buildID: build, nativeApps: apps, state: state))
-        } catch is CancellationError { throw CancellationError() }
-        catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged }
-        catch InstallationFileReadError.tooLarge { issue(.oversizedManifest, at: file, appID: filenameID) }
-        catch { issue(.invalidManifest, at: file, appID: filenameID) }
+        } catch is CancellationError { throw CancellationError() } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged } catch InstallationFileReadError.tooLarge { issue(.oversizedManifest, at: file, appID: filenameID) } catch { issue(.invalidManifest, at: file, appID: filenameID) }
     }
 
     private mutating func nativeApps(in install: URL, appID: UInt32) throws -> [NativeMacApplication] {
@@ -243,10 +232,7 @@ private struct Scan {
             let remaining = max(0, max(1, limits.maximumDirectoriesPerInstall) - visited - level.count)
             for directory in level {
                 let files: [URL]
-                do { files = try readDirectory(directory, appID: appID) }
-                catch is CancellationError { throw CancellationError() }
-                catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged }
-                catch { issue(.unreadableAppMetadata, at: directory, appID: appID); continue }
+                do { files = try readDirectory(directory, appID: appID) } catch is CancellationError { throw CancellationError() } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged } catch { issue(.unreadableAppMetadata, at: directory, appID: appID); continue }
                 for file in files.sorted(by: { $0.path < $1.path }) {
                     try checkCancellation()
                     if file.pathExtension.lowercased() == "app" {
@@ -254,16 +240,13 @@ private struct Scan {
                             let app = try NativeMacApplication.inspect(at: file, within: install)
                             observations.append(contentsOf: app.fileObservations)
                             if seen.insert(app.url.path).inserted { apps.append(app) }
-                        } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged }
-                        catch { issue(.unreadableAppMetadata, at: file, appID: appID) }
+                        } catch InstallationFileReadError.sourceChanged { throw InstallationFileReadError.sourceChanged } catch { issue(.unreadableAppMetadata, at: file, appID: appID) }
                         continue // Every bundle is a boundary, including an invalid one.
                     }
                     let values: URLResourceValues
-                    do { values = try file.resourceValues(forKeys: keys) }
-                    catch { issue(.unreadableAppMetadata, at: file, appID: appID); continue }
+                    do { values = try file.resourceValues(forKeys: keys) } catch { issue(.unreadableAppMetadata, at: file, appID: appID); continue }
                     guard values.isDirectory == true, values.isSymbolicLink != true, values.isPackage != true else { continue }
-                    if nextLevel.count < remaining { nextLevel.append(file) }
-                    else { truncated = true }
+                    if nextLevel.count < remaining { nextLevel.append(file) } else { truncated = true }
                 }
             }
             visited += level.count
@@ -301,12 +284,12 @@ private struct Scan {
     private func checkCancellation() throws { if cancelled() { throw CancellationError() } }
 
     private static func numeric(_ text: String) -> UInt32? {
-        guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }), let value = UInt32(text), value > 0 else { return nil }
+        guard !text.isEmpty, text.utf8.allSatisfy({ (48 ... 57).contains($0) }), let value = UInt32(text), value > 0 else { return nil }
         return value
     }
 
     private static func nonnegativeSize(_ text: String) -> Int64? {
-        guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }), let value = Int64(text) else { return nil }
+        guard !text.isEmpty, text.utf8.allSatisfy({ (48 ... 57).contains($0) }), let value = Int64(text) else { return nil }
         return value
     }
 }

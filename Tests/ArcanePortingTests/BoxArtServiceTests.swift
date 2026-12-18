@@ -1,7 +1,7 @@
-import XCTest
 import AppKit
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 /// Serves fixed chunks and optional Content-Length without the network, for testing URLSessionArtworkClient.
 private final class StubHTTPProtocol: URLProtocol {

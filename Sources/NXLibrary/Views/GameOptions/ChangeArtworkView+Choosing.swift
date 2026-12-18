@@ -1,8 +1,8 @@
-import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// Choosing a tile, a browsed image or a file, and saving it as the player's pick.
 extension ChangeArtworkView {

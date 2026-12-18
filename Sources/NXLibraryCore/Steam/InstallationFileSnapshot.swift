@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 enum InstallationFileReadError: Error { case tooLarge, unsafeFile, sourceChanged, invalidText }
 

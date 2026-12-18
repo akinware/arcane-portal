@@ -28,7 +28,7 @@ final class LaunchReadinessProbe {
 
     static func hasVisibleWindow(bundleID: String) -> Bool {
         hasVisibleWindow(pids: Set(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .map(\.processIdentifier)))
+                .map(\.processIdentifier)))
     }
 
     static func hasVisibleWindow(pids: Set<pid_t>) -> Bool {

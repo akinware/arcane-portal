@@ -1,5 +1,5 @@
-import SwiftUI
 import NXLibraryCore
+import SwiftUI
 
 /// About this game in the player's language, with no step from the player: when the store's text is in another
 /// language (or missing), the page asks `WikipediaDescriptionService` for the game's Wikipedia introduction in the
@@ -12,8 +12,8 @@ struct WikipediaAboutLookup: Hashable {
     /// the app language has not arrived yet (`descriptionSettled`).
     init?(presentation: GameDetailPresentation, query: CriticRatingQuery?, language: AppLanguage = L10n.context.language) {
         guard let query, presentation.descriptionSettled, WikipediaDescriptions.wanted(description: presentation.description,
-                                                      descriptionLanguage: presentation.descriptionLanguage,
-                                                      language: language) else { return nil }
+                                                                                       descriptionLanguage: presentation.descriptionLanguage,
+                                                                                       language: language) else { return nil }
         self.query = query
         self.language = language
     }

@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 /// The details a player can choose, field by field, in Change metadata.
 public enum MetadataField: String, CaseIterable, Codable, Sendable {

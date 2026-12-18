@@ -1,6 +1,6 @@
-import XCTest
 import Darwin
 @testable import NXLibraryCore
+import XCTest
 
 final class SteamPlaytimeReaderTests: XCTestCase {
     private static let base: UInt64 = 76_561_197_960_265_728
@@ -28,19 +28,19 @@ final class SteamPlaytimeReaderTests: XCTestCase {
 
     func testEntriesReadOnlyPlaytimeAndLastPlayed() throws {
         let text = Self.localConfig(apps: """
-            "7" { "cloud" { "last_sync_state" "synchronized" } }
-            "440" { "LastPlayed" "1729257000" "Playtime" "75" "Playtime2wks" "3" }
-            """)
+        "7" { "cloud" { "last_sync_state" "synchronized" } }
+        "440" { "LastPlayed" "1729257000" "Playtime" "75" "Playtime2wks" "3" }
+        """)
         XCTAssertEqual(try SteamPlaytimeReader.entries(localConfig: text),
                        [440: SteamPlaytimeEntry(minutes: 75, lastPlayed: Date(timeIntervalSince1970: 1_729_257_000))])
     }
 
     func testZeroOrMissingLastPlayedIsNone() throws {
         let text = Self.localConfig(apps: """
-            "10" { "LastPlayed" "0" "Playtime" "5" }
-            "20" { "Playtime" "6" }
-            "30" { "LastPlayed" "1729257000" }
-            """)
+        "10" { "LastPlayed" "0" "Playtime" "5" }
+        "20" { "Playtime" "6" }
+        "30" { "LastPlayed" "1729257000" }
+        """)
         XCTAssertEqual(try SteamPlaytimeReader.entries(localConfig: text),
                        [10: SteamPlaytimeEntry(minutes: 5, lastPlayed: nil),
                         20: SteamPlaytimeEntry(minutes: 6, lastPlayed: nil)])
@@ -73,7 +73,7 @@ final class SteamPlaytimeReaderTests: XCTestCase {
     }
 
     func testLargeConfigWithManyEntriesIsRead() throws {
-        let filler = "\"WebStorage\" {\n" + (0..<30_000).map { "\"k\($0)\" \"v\"" }.joined(separator: "\n") + "\n}"
+        let filler = "\"WebStorage\" {\n" + (0 ..< 30_000).map { "\"k\($0)\" \"v\"" }.joined(separator: "\n") + "\n}"
         let text = Self.localConfig(apps: "\"440\" { \"Playtime\" \"1\" }", before: filler)
         XCTAssertEqual(try SteamPlaytimeReader.entries(localConfig: text)[440]?.minutes, 1)
     }
@@ -103,11 +103,11 @@ final class SteamPlaytimeReaderTests: XCTestCase {
 
     func testDuplicatePathKeysUseTheFirst() throws {
         let text = """
-            "UserLocalConfigStore" {
-                "Software" { "Valve" { "Steam" { "apps" { "440" { "Playtime" "3" } } } } }
-                "software" { "Other" "x" }
-            }
-            """
+        "UserLocalConfigStore" {
+            "Software" { "Valve" { "Steam" { "apps" { "440" { "Playtime" "3" } } } } }
+            "software" { "Other" "x" }
+        }
+        """
         XCTAssertEqual(try SteamPlaytimeReader.entries(localConfig: text)[440]?.minutes, 3)
     }
 
@@ -122,12 +122,12 @@ final class SteamPlaytimeReaderTests: XCTestCase {
 
     func testDuplicateOrWrongTypedScalarsDoNotReplacePlaytimeOrInventDates() throws {
         let text = Self.localConfig(apps: """
-            "440" { "Playtime" "3" "PLAYTIME" "9" }
-            "441" { "Playtime" "7" "LastPlayed" "10" "LASTPLAYED" "20" }
-            "442" { "Playtime" {} "PLAYTIME" "9" }
-            "443" { "Playtime" "4" "LastPlayed" {} }
-            "444" { "Playtime" {} }
-            """)
+        "440" { "Playtime" "3" "PLAYTIME" "9" }
+        "441" { "Playtime" "7" "LastPlayed" "10" "LASTPLAYED" "20" }
+        "442" { "Playtime" {} "PLAYTIME" "9" }
+        "443" { "Playtime" "4" "LastPlayed" {} }
+        "444" { "Playtime" {} }
+        """)
         XCTAssertEqual(try SteamPlaytimeReader.entries(localConfig: text),
                        [441: SteamPlaytimeEntry(minutes: 7, lastPlayed: nil),
                         443: SteamPlaytimeEntry(minutes: 4, lastPlayed: nil)])
@@ -135,11 +135,11 @@ final class SteamPlaytimeReaderTests: XCTestCase {
 
     func testDuplicateMostRecentMarkerDoesNotTakeAnotherAccountsPriority() throws {
         let text = """
-            "users" {
-                "\(Self.base + 42)" { "MostRecent" "1" "MOSTRECENT" "1" "timestamp" "900" }
-                "\(Self.base + 43)" { "MostRecent" "1" "timestamp" "100" }
-            }
-            """
+        "users" {
+            "\(Self.base + 42)" { "MostRecent" "1" "MOSTRECENT" "1" "timestamp" "900" }
+            "\(Self.base + 43)" { "MostRecent" "1" "timestamp" "100" }
+        }
+        """
         XCTAssertEqual(try SteamPlaytimeReader.accountID(loginUsers: text), 43)
     }
 
@@ -169,7 +169,7 @@ final class SteamPlaytimeReaderTests: XCTestCase {
         try write(Self.loginUsers([(Self.base + 42, true, 1)]), to: "target.vdf", in: fixture.root)
         try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent("config"), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: fixture.root.appendingPathComponent("config/loginusers.vdf"),
-                                                  withDestinationURL: fixture.root.appendingPathComponent("target.vdf"))
+                                                   withDestinationURL: fixture.root.appendingPathComponent("target.vdf"))
         XCTAssertThrowsError(try SteamPlaytimeReader.accountID(root: fixture.root))
     }
 

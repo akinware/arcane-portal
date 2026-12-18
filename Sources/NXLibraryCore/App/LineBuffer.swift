@@ -10,8 +10,8 @@ public struct LineBuffer {
         pending.append(data)
         var lines: [String] = []
         while let index = pending.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
-            let line = String(decoding: pending[pending.startIndex..<index], as: UTF8.self)
-            pending.removeSubrange(pending.startIndex...index)
+            let line = String(decoding: pending[pending.startIndex ..< index], as: UTF8.self)
+            pending.removeSubrange(pending.startIndex ... index)
             if !line.isEmpty { lines.append(line) }
         }
         return lines

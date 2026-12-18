@@ -1,8 +1,8 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class AchievementsScreenStateTests: XCTestCase {
-    private func ids(_ count: Int) -> [String] { (0..<count).map { "A\($0)" } }
+    private func ids(_ count: Int) -> [String] { (0 ..< count).map { "A\($0)" } }
 
     func testMovesInOneColumn() {
         var state = AchievementsScreenState(ids: ids(3))

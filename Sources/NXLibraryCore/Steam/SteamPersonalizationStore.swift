@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 /// One manifest publishes a complete title draft. New image files are prepared
 /// first; a failed manifest commit leaves every previous reference untouched.

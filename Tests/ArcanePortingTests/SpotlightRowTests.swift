@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 private struct SplitMix64: RandomNumberGenerator {
     var state: UInt64
@@ -97,7 +97,7 @@ final class SpotlightRowTests: XCTestCase {
         let a = game("a"), b = game("b"), c = game("c", playable: false), h = game("h", hidden: true)
         let hist = FakeHistory(played: [a.id: Date()])
         var rng = SplitMix64(state: 42)
-        for _ in 0..<50 {
+        for _ in 0 ..< 50 {
             XCTAssertEqual(Surprise.pick(from: [a, b, c, h], pool: .installed, history: hist,
                                          excluding: a.id, random: &rng), b.id)
             let p = Surprise.pick(from: [a, b, c, h], pool: .notPlayed, history: hist,

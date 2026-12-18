@@ -1,15 +1,15 @@
-import XCTest
+@testable import ArcanePorting
 import Darwin
 @testable import NXLibraryCore
-@testable import ArcanePorting
+import XCTest
 
 final class SaveLocationTests: XCTestCase {
     func testOwnCloudPreferenceBlocksDespiteLibraryOff() throws {
         let h = try SaveTestHome(); defer { h.remove() }
         XCTAssertThrowsError(try SaveLocation.resolve(titleID: h.tid, appURL: h.app,
-            home: h.home, environment: [:], gameCloudFolder: "/cloud", libraryCloudFolder: nil))
+                                                      home: h.home, environment: [:], gameCloudFolder: "/cloud", libraryCloudFolder: nil))
         let context = try SaveLocation.inspect(titleID: h.tid, appURL: h.app,
-            home: h.home, environment: [:], gameCloudFolder: "/cloud", libraryCloudFolder: nil)
+                                               home: h.home, environment: [:], gameCloudFolder: "/cloud", libraryCloudFolder: nil)
         XCTAssertNotNil(context.cloudReason)
     }
     func testIDsAndDefaultPath() throws {

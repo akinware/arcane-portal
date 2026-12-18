@@ -1,6 +1,6 @@
-import XCTest
-@testable import NXLibraryCore
 @testable import ArcanePorting
+@testable import NXLibraryCore
+import XCTest
 
 final class BuildScratchTests: XCTestCase {
     private let core = URL(fileURLWithPath: "/Users/me/Library/Application Support/ArcanePortal")
@@ -84,7 +84,7 @@ final class BuildScratchTests: XCTestCase {
         XCTAssertEqual(folders.map(\.path), [
             core.path + "/Temp",
             "/Volumes/NVMe/Games/.nxlibrary-build/Temp",
-            "/Users/me/Applications/.nxlibrary-build/Temp",
+            "/Users/me/Applications/.nxlibrary-build/Temp"
         ])
     }
 

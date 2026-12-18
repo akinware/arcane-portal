@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class TileMotionTests: XCTestCase {
     func testGlowPulsesBetweenItsLowAndHighOver3Point6Seconds() {

@@ -1,6 +1,6 @@
-import XCTest
 import CoreGraphics
 @testable import NXLibraryCore
+import XCTest
 
 final class SeleneCanvasTests: XCTestCase {
     func testScaleIsMinOfAxes() {

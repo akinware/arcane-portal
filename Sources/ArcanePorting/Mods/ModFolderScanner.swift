@@ -43,7 +43,7 @@ public enum ModFolderScanner {
     public static func files(under romfs: URL) -> Set<String> {
         let base = romfs.resolvingSymlinksInPath().standardizedFileURL.path
         guard let walker = FileManager.default.enumerator(at: romfs, includingPropertiesForKeys: [.isRegularFileKey],
-                                                             options: .skipsHiddenFiles) else { return [] }
+                                                          options: .skipsHiddenFiles) else { return [] }
         var found: Set<String> = []
         for case let url as URL in walker {
             guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }

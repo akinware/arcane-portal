@@ -1,6 +1,6 @@
-import SwiftUI
-import NXLibraryCore
 import ArcanePorting
+import NXLibraryCore
+import SwiftUI
 
 /// Porting → Storage: the build caches of each game and of all games, largest first.
 struct SettingsPortingStorageSection: View {
@@ -74,7 +74,7 @@ struct SettingsPortingStorageSection: View {
             message += L10n.format(" This cache is also used by %@; their next rebuilds may take longer too.", [String(describing: usage.sharedCacheWith.joined(separator: ", "))])
         }
         viewModel.showSettingsNotice(title: L10n.text("Delete this game's cache?"), message: message,
-                                    actionTitle: L10n.text("Delete cache"), cancelTitle: L10n.text("Cancel")) {
+                                     actionTitle: L10n.text("Delete cache"), cancelTitle: L10n.text("Cancel")) {
             viewModel.deleteCaches(for: game)
         }
     }
@@ -83,7 +83,7 @@ struct SettingsPortingStorageSection: View {
         let amount = seleneBytes(viewModel.storageUsage?.cacheBytes ?? 0)
         let message = L10n.format("Permanently remove %@ of build caches for all games? Future rebuilds may take longer. Your games, original game files, saves and logs will be kept. Unavailable folders will be left alone.", [String(describing: amount)])
         viewModel.showSettingsNotice(title: L10n.text("Delete build caches?"), message: message,
-                                    actionTitle: L10n.text("Delete"), cancelTitle: L10n.text("Cancel")) {
+                                     actionTitle: L10n.text("Delete"), cancelTitle: L10n.text("Cancel")) {
             viewModel.deleteCaches()
         }
     }
@@ -97,8 +97,8 @@ struct SettingsPortingStorageSection: View {
         }
         actions.append(.init(id: "deleteCaches", title: "Build caches",
                              isEnabled: viewModel.canCleanStorage && (viewModel.storageUsage?.cacheBytes ?? 0) > 0) {
-            confirmAllCachesCleanup()
-        })
+                confirmAllCachesCleanup()
+            })
         onActions(actions)
     }
 }

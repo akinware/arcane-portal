@@ -1,5 +1,5 @@
-import XCTest
 @testable import NXLibraryCore
+import XCTest
 
 final class OnlineBackgroundsTests: XCTestCase {
     // Trimmed from real responses: metadata only, no images.
@@ -183,7 +183,7 @@ final class OnlineBackgroundsTests: XCTestCase {
                            String(DanbooruAPI.pageSize))
         }
         XCTAssertEqual(tags(DanbooruAPI.postsURL(DanbooruAPI.categories[0], query: nil, page: 1))
-                        .filter { !$0.contains(":") }, ["scenery", "no_humans"])
+            .filter { !$0.contains(":") }, ["scenery", "no_humans"])
     }
 
     func testDanbooruSearchIsOneTagOfScenery() {
@@ -208,7 +208,7 @@ final class OnlineBackgroundsTests: XCTestCase {
             danbooruPost(id: 6, width: 2000, height: 1125),
             danbooruPost(id: 7, width: 3840, height: 3000),
             danbooruPost(id: 8, ext: "mp4"),
-            danbooruPost(id: 9, ext: "png", artist: "", copyright: "genshin_impact honkai:_star_rail"),
+            danbooruPost(id: 9, ext: "png", artist: "", copyright: "genshin_impact honkai:_star_rail")
         ]
         let page = try DanbooruAPI.parsePosts(Data("[\(posts.joined(separator: ","))]".utf8))
         XCTAssertEqual(page.items.map(\.id), ["danbooru-1", "danbooru-9"])
@@ -224,7 +224,7 @@ final class OnlineBackgroundsTests: XCTestCase {
     }
 
     func testDanbooruFullPageHasMore() throws {
-        let posts = (1...DanbooruAPI.pageSize).map { danbooruPost(id: $0, rating: $0 == 1 ? "q" : "g") }
+        let posts = (1 ... DanbooruAPI.pageSize).map { danbooruPost(id: $0, rating: $0 == 1 ? "q" : "g") }
         let page = try DanbooruAPI.parsePosts(Data("[\(posts.joined(separator: ","))]".utf8))
         XCTAssertTrue(page.hasMore, "a full page, even after filtering, means there may be more")
         XCTAssertEqual(page.items.count, DanbooruAPI.pageSize - 1)
@@ -293,8 +293,8 @@ final class OnlineBackgroundsTests: XCTestCase {
         let file = URL(string: "https://example.invalid/wallpaper.jpg")!
         for id in ["x/../../escaped", "../escape", "/absolute", "a\\b", "", String(repeating: "x", count: 400)] {
             let item = OnlineBackground(source: .wallhaven, sourceID: id, kind: .image,
-                title: "Fixture", author: nil, width: 2560, height: 1440,
-                thumbnailURL: file, pageURL: file, fileURL: file)
+                                        title: "Fixture", author: nil, width: 2560, height: 1440,
+                                        thumbnailURL: file, pageURL: file, fileURL: file)
             let name = OnlineDownload.fileName(for: item, fileURL: file)
             let destination = folder.appendingPathComponent(name).standardizedFileURL
             XCTAssertEqual(destination.deletingLastPathComponent().path, folder.path, id)
@@ -348,7 +348,7 @@ final class OnlineBackgroundsTests: XCTestCase {
                                                       width: 3840, height: 2160),
             "online/danbooru-mismatch": BackgroundCredit(source: .danbooru, title: "Bad", author: nil,
                                                          pageURL: URL(string: "https://wallhaven.cc/w/qrppoq")!,
-                                                         width: 3840, height: 2160),
+                                                         width: 3840, height: 2160)
         ]
         try BackgroundCredits.save(credits, to: file)
         XCTAssertEqual(BackgroundCredits.load(from: file), ["online/wallhaven-ok": trusted])
@@ -357,7 +357,7 @@ final class OnlineBackgroundsTests: XCTestCase {
     // MARK: - Browsing a source
 
     private func items(_ count: Int, from start: Int = 0) -> [OnlineBackground] {
-        (start..<start + count).map {
+        (start ..< start + count).map {
             OnlineBackground(source: .danbooru, sourceID: "\($0)", kind: .image, title: "t", author: nil,
                              width: 3840, height: 2160,
                              thumbnailURL: URL(string: "https://x.test/\($0).jpg")!,
