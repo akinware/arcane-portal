@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import Combine
 import NXLibraryCore
 import ArcanePorting
 
