@@ -70,7 +70,7 @@ extension AddGameView {
         if !hasEngine {
             rows.append(AddGameRow(id: "windowsEngineSetup", kind: .action {
                 close {
-                    porting.addGameDidLeave()
+                    leave()
                     router.openSettings(.gamePort)
                 }
             }, icon: .settings,

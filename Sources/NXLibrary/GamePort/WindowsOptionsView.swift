@@ -10,7 +10,7 @@ import SwiftUI
 /// B (or Esc) steps back from submenus then closes, X and Menu close. Mouse clicks and tooltips remain active.
 struct WindowsOptionsView: View {
     @ObservedObject var viewModel: AppViewModel
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let game: UnifiedHubGame
     let origin: GameOptionsOrigin
     let onClose: () -> Void

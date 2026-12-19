@@ -45,7 +45,7 @@ struct AddGameView: View {
     @State var steamSearch = ""
     @State var steamResults: [SteamStore.SearchResult] = []
     @State var searchingSteam = false
-    @ObservedObject var hub = GamePortConsoleModel.shared
+    var hub = GamePortConsoleModel.shared
     @State var focusedID: String?
     @State private var keyMonitor: Any?
     @State private var dropTargeted = false
@@ -314,7 +314,7 @@ struct AddGameView: View {
             SeleneActionButton(
                 accessibilityLabel: rowAccessibilityLabel(row),
                 accessibilityValue: rowAccessibilityValue(row),
-                disabled: !row.enabled || confirmDiscard,
+                disabled: !row.enabled || confirmDiscard || showAddSteam,
                 action: { click(row) }
             ) {
                 AddGameRowView(row: row, focused: focused, editing: $editing)
@@ -342,7 +342,7 @@ struct AddGameView: View {
     }
 
     private func click(_ row: AddGameRow) {
-        guard row.focusable, !confirmDiscard else { return }
+        guard row.focusable, !confirmDiscard, !showAddSteam else { return }
         focusedID = row.id
         activate(row)
     }
@@ -397,7 +397,6 @@ struct AddGameView: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard router.route == .addGame,
-                  !showAddSteam,
                   !NativeMenuCommands.shared.isTracking,
                   viewModel.allowsScreenInput,
                   !router.isMenuPresented,
@@ -405,6 +404,14 @@ struct AddGameView: View {
                   !window.isSheet,
                   window.attachedSheet == nil,
                   NSApp.modalWindow == nil else { return event }
+            if showAddSteam {
+                if event.keyCode == 53 {
+                    SoundEffectService.shared.play(.back)
+                    showAddSteam = false
+                    return nil
+                }
+                return event
+            }
             // Typing in a field: Return, Tab and Esc end the editing; everything else types.
             if window.firstResponder is NSText {
                 guard [36, 76, 48, 53].contains(event.keyCode) else { return event }
@@ -474,6 +481,11 @@ struct AddGameView: View {
     }
 
     private func handleBack() {
+        if showAddSteam {
+            SoundEffectService.shared.play(.back)
+            showAddSteam = false
+            return
+        }
         if confirmDiscard { return dismissDiscard() }
         if let step = PortingModel.stepBack(from: porting.buildWizardStep, isBuilding: viewModel.isBuilding,
                                             succeeded: porting.buildSuccessPath != nil,

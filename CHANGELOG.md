@@ -12,6 +12,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Changed
 
+- **Responsive library browsing during Windows downloads and background jobs.** `GamePortConsoleModel` now uses Swift `@Observable` with equality-guarded refreshes and tracked preference state (`hubFavorites`, `hubHidden`, `hubRunners`), so high-frequency console logs, Steam download ticks, storage-move progress, and unchanged refreshes no longer redraw Spotlight, Collection, or other unrelated screens.
 - **Faster library and playtime lookups.** `PlaySessionStore` now indexes per-game session aggregates so browsing Spotlight, Collection, Search, Game Details, and the Windows hub no longer linearly scans recent sessions on every refresh.
 
 ### Fixed
