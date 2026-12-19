@@ -204,6 +204,64 @@ final class UpstreamCheckerTests: XCTestCase {
         } catch {
             XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
         }
+
+        // Per-call maxBytes enforces a tighter cap than the client default.
+        UpstreamClientStub.reset()
+        UpstreamClientStub.chunks = [Data(repeating: 0x43, count: 8), Data(repeating: 0x44, count: 8)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url), maxBytes: 12)
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum) for per-call maxBytes cap")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+
+        UpstreamClientStub.reset()
+        UpstreamClientStub.chunks = [Data(repeating: 0x45, count: 12)]
+        let (cappedData, cappedResponse) = try await client.data(for: URLRequest(url: url), maxBytes: 12)
+        XCTAssertEqual(cappedResponse.statusCode, 200)
+        XCTAssertEqual(cappedData, Data(repeating: 0x45, count: 12))
+    }
+
+    func testURLSessionUpstreamClientEnforcesRedirectLimit() async throws {
+        let hop0 = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...hop0")!
+        let hop1 = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...hop1")!
+        let hop2 = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...hop2")!
+        let hop3 = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...hop3")!
+        let hop4 = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...hop4")!
+
+        let twoHopClient = URLSessionUpstreamClient(session: stubbedSession(), maxBytes: 1024, maxRedirects: 2)
+        UpstreamClientStub.reset()
+        UpstreamClientStub.redirects = [hop0: hop1, hop1: hop2]
+        UpstreamClientStub.chunks = [Data("ok".utf8)]
+        let (data, response) = try await twoHopClient.data(for: URLRequest(url: hop0))
+        XCTAssertEqual(response.statusCode, 200)
+        XCTAssertEqual(response.url, hop2)
+        XCTAssertEqual(data, Data("ok".utf8))
+
+        UpstreamClientStub.reset()
+        UpstreamClientStub.redirects = [hop0: hop1, hop1: hop2, hop2: hop3]
+        UpstreamClientStub.chunks = [Data("ok".utf8)]
+        do {
+            _ = try await twoHopClient.data(for: URLRequest(url: hop0))
+            XCTFail("Expected URLError(.httpTooManyRedirects) when redirect chain exceeds maxRedirects: 2")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .httpTooManyRedirects)
+        }
+        XCTAssertFalse(UpstreamClientStub.snapshotRequested().contains(hop3.absoluteString),
+                       "Redirect target past hop limit must not be requested")
+
+        let defaultClient = URLSessionUpstreamClient(session: stubbedSession(), maxBytes: 1024)
+        UpstreamClientStub.reset()
+        UpstreamClientStub.redirects = [hop0: hop1, hop1: hop2, hop2: hop3, hop3: hop4]
+        UpstreamClientStub.chunks = [Data("ok".utf8)]
+        do {
+            _ = try await defaultClient.data(for: URLRequest(url: hop0))
+            XCTFail("Expected URLError(.httpTooManyRedirects) when 4-hop chain exceeds defaultMaxRedirects (3)")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .httpTooManyRedirects)
+        }
+        XCTAssertFalse(UpstreamClientStub.snapshotRequested().contains(hop4.absoluteString),
+                       "Redirect target past defaultMaxRedirects must not be requested")
     }
 }
 
@@ -212,6 +270,7 @@ private final class UpstreamClientStub: URLProtocol {
     nonisolated(unsafe) static var chunks: [Data] = []
     nonisolated(unsafe) static var declaredLength: Int?
     nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) static var redirects: [URL: URL] = [:]
     nonisolated(unsafe) private static var requested: [String] = []
 
     static func reset() {
@@ -219,6 +278,7 @@ private final class UpstreamClientStub: URLProtocol {
         chunks = []
         declaredLength = nil
         redirect = nil
+        redirects = [:]
         requested = []
         lock.unlock()
     }
@@ -236,12 +296,13 @@ private final class UpstreamClientStub: URLProtocol {
         let url = request.url!
         Self.lock.lock()
         Self.requested.append(url.absoluteString)
-        let redirectTarget = Self.redirect
+        let mappedRedirect = Self.redirects[url]
+        let singleRedirect = Self.redirect
         let declared = Self.declaredLength
         let payloadChunks = Self.chunks
         Self.lock.unlock()
 
-        if let target = redirectTarget, url != target {
+        if let target = mappedRedirect ?? ((singleRedirect != nil && url != singleRedirect) ? singleRedirect : nil) {
             let response = HTTPURLResponse(
                 url: url, statusCode: 302, httpVersion: nil,
                 headerFields: ["Location": target.absoluteString]
