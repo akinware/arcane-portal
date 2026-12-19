@@ -28,7 +28,7 @@ struct SpotlightTopBar: View {
                     TimelineView(.everyMinute) { context in
                         Text(context.date, format: .dateTime.hour().minute())
                             .seleneFont(30)
-                            .foregroundStyle(SeleneTheme.ink)
+                            .foregroundColor(SeleneTheme.ink)
                             .monospacedDigit()
                     }
                 }
@@ -43,7 +43,7 @@ struct SpotlightTopBar: View {
         let on = item == filter
         return Text(L10n.text(item.rawValue))
             .seleneFont(19, on ? .semibold : .regular)
-            .foregroundStyle(on ? SeleneTheme.onFocus : SeleneTheme.ink.opacity(0.7))
+            .foregroundColor(on ? SeleneTheme.onFocus : SeleneTheme.ink.opacity(0.7))
             .padding(EdgeInsets(top: canvas.u(5), leading: canvas.u(18),
                                 bottom: canvas.u(7), trailing: canvas.u(20)))
             .background(

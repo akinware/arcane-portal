@@ -24,7 +24,7 @@ extension ChangeArtworkView {
                         .clipShape(face)
                     if isCurrent(tile) {
                         MaterialIconView(.check, size: 26)
-                            .foregroundStyle(SeleneTheme.focus)
+                            .foregroundColor(SeleneTheme.focus)
                             .padding(canvas.u(4))
                             .background(Circle().fill(SeleneTheme.glassSolid))
                             .padding(canvas.u(8))
@@ -36,10 +36,10 @@ extension ChangeArtworkView {
                 VStack(alignment: .leading, spacing: canvas.u(2)) {
                     Text(caption(tile).title)
                         .seleneFont(14, .semibold)
-                        .foregroundStyle(SeleneTheme.ink)
+                        .foregroundColor(SeleneTheme.ink)
                     Text(caption(tile).detail)
                         .seleneFont(13)
-                        .foregroundStyle(SeleneTheme.ink60)
+                        .foregroundColor(SeleneTheme.ink60)
                 }
                 .lineLimit(1)
                 .frame(width: size.width, alignment: .leading)
@@ -85,7 +85,7 @@ extension ChangeArtworkView {
 
         private func glyphFace(_ icon: MaterialIcon) -> some View {
         MaterialIconView(icon, size: 44)
-            .foregroundStyle(SeleneTheme.ink60)
+            .foregroundColor(SeleneTheme.ink60)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

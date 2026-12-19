@@ -153,7 +153,7 @@ struct SteamQRDownloadSheet: View {
                 Label(L10n.text("This game uses VAC. Without Windows Steam it is for offline and local matches only."),
                       systemImage: "shield.lefthalf.filled")
                     .seleneFont(13)
-                    .foregroundStyle(SeleneTheme.untested)
+                    .foregroundColor(SeleneTheme.untested)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -165,18 +165,18 @@ struct SteamQRDownloadSheet: View {
         HStack(spacing: canvas.u(14)) {
             Image(systemName: "arrow.down.circle.fill")
                 .seleneFont(28, .semibold)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
             VStack(alignment: .leading, spacing: canvas.u(2)) {
                 Text(session.isUpdate
                      ? L10n.format("Update %@", [session.title])
                      : L10n.format("Download %@", [session.title]))
                     .seleneFont(24, .semibold)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
                 Text(session.account.map { L10n.format("Windows version · Steam account %@", [$0]) }
                      ?? L10n.text("Windows version · no Windows Steam needed"))
                     .seleneFont(14, .medium)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
             }
             Spacer()
         }
@@ -194,17 +194,17 @@ struct SteamQRDownloadSheet: View {
             VStack(alignment: .leading, spacing: canvas.u(10)) {
                 Text(L10n.text("Scan with the Steam Mobile App to sign in once — no password needed"))
                     .seleneFont(17, .semibold)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.text("In the Steam app, tap the shield (Steam Guard) and choose Scan a QR code. Arcane Portal remembers the sign-in, so later downloads start straight away."))
                     .seleneFont(14)
-                    .foregroundStyle(SeleneTheme.ink75)
+                    .foregroundColor(SeleneTheme.ink75)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .top, spacing: canvas.u(8)) {
                     ProgressView().controlSize(.small)
                     Text(status ?? L10n.text("Waiting for approval in the Steam Mobile App…"))
                         .seleneFont(14, .medium)
-                        .foregroundStyle(SeleneTheme.ink82)
+                        .foregroundColor(SeleneTheme.ink82)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -216,7 +216,7 @@ struct SteamQRDownloadSheet: View {
             ProgressView().controlSize(.small)
             Text(message)
                 .seleneFont(16, .medium)
-                .foregroundStyle(SeleneTheme.ink90)
+                .foregroundColor(SeleneTheme.ink90)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, minHeight: canvas.u(64), alignment: .leading)
@@ -228,18 +228,18 @@ struct SteamQRDownloadSheet: View {
                 Text(String(format: "%.1f%%", percent))
                     .seleneFont(32, .bold)
                     .monospacedDigit()
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                 Spacer()
                 Text(status ?? L10n.text("Downloading"))
                     .seleneFont(14, .medium)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
                     .lineLimit(1)
             }
             GlassProgressBar(fraction: percent / 100)
                 .frame(height: canvas.u(10))
             Text(detail)
                 .seleneFont(13, .regular, design: .monospaced)
-                .foregroundStyle(SeleneTheme.ink75)
+                .foregroundColor(SeleneTheme.ink75)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -256,14 +256,14 @@ struct SteamQRDownloadSheet: View {
             GlassProgressBar(fraction: 1).frame(height: canvas.u(10))
             Label(text, systemImage: "checkmark.circle.fill")
                 .seleneFont(16, .semibold)
-                .foregroundStyle(SeleneTheme.success)
+                .foregroundColor(SeleneTheme.success)
         }
     }
 
     private func failed(_ message: String) -> some View {
         Label(message, systemImage: "exclamationmark.triangle.fill")
             .seleneFont(14, .medium)
-            .foregroundStyle(SeleneTheme.untested)
+            .foregroundColor(SeleneTheme.untested)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
     }
@@ -278,7 +278,7 @@ struct SteamQRDownloadSheet: View {
                 }
                 .buttonStyle(.plain)
                 .seleneFont(14, .semibold)
-                .foregroundStyle(SeleneTheme.focus)
+                .foregroundColor(SeleneTheme.focus)
             }
             Spacer()
             if session.isActive {
@@ -477,20 +477,20 @@ struct SteamDownloadMiniStatus: View {
             HStack(spacing: canvas.u(10)) {
                 Image(systemName: s.isActive ? "arrow.down.circle" : "exclamationmark.triangle.fill")
                     .seleneFont(14)
-                    .foregroundStyle(s.isActive ? SeleneTheme.ink82 : SeleneTheme.untested)
-                Text(s.title).seleneFont(13, .semibold).foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(s.isActive ? SeleneTheme.ink82 : SeleneTheme.untested)
+                Text(s.title).seleneFont(13, .semibold).foregroundColor(SeleneTheme.ink)
                 if let pct = s.progress {
                     GlassProgressBar(fraction: pct / 100).frame(width: canvas.u(160), height: canvas.u(6))
-                    Text(String(format: "%.0f%%", pct)).seleneFont(12).monospacedDigit().foregroundStyle(SeleneTheme.ink75)
+                    Text(String(format: "%.0f%%", pct)).seleneFont(12).monospacedDigit().foregroundColor(SeleneTheme.ink75)
                 } else if case .failed = s.phase {
-                    Text(L10n.text("Failed")).seleneFont(12).foregroundStyle(SeleneTheme.untested)
+                    Text(L10n.text("Failed")).seleneFont(12).foregroundColor(SeleneTheme.untested)
                 } else {
                     ProgressView().controlSize(.mini)
                 }
                 Button(L10n.text("Show")) { gp.steamDownloadPresented = true }
                     .buttonStyle(.plain)
                     .seleneFont(12, .semibold)
-                    .foregroundStyle(SeleneTheme.focus)
+                    .foregroundColor(SeleneTheme.focus)
             }
             .padding(.horizontal, canvas.u(12))
             .padding(.vertical, canvas.u(6))

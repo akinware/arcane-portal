@@ -69,7 +69,7 @@ struct CatalogSteamInfo: View {
             if let note = playNote {
                 Text(note)
                     .seleneFont(19, .semibold)
-                    .foregroundStyle(SeleneTheme.ink75)
+                    .foregroundColor(SeleneTheme.ink75)
                     .padding(.leading, canvas.u(collection ? 0 : 4))
                     .padding(.top, canvas.u(20))
             }

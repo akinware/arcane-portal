@@ -163,7 +163,7 @@ struct SettingsGamePortSection: View {
                     }
                     .buttonStyle(.plain)
                     .seleneFont(15, .semibold)
-                    .foregroundStyle(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
+                    .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .overlay {
@@ -181,7 +181,7 @@ struct SettingsGamePortSection: View {
                     }
                     .buttonStyle(.plain)
                     .seleneFont(15, .semibold)
-                    .foregroundStyle(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
+                    .foregroundColor(gp.busy == nil ? SeleneTheme.glyph : SeleneTheme.ink60)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .overlay {
@@ -906,13 +906,13 @@ struct StorageMoveConfirmOverlay: View {
                 VStack(alignment: .leading, spacing: canvas.u(10)) {
                     Text(pending.plan.destination.path)
                         .seleneFont(14, .regular, design: .monospaced)
-                        .foregroundStyle(SeleneTheme.ink75)
+                        .foregroundColor(SeleneTheme.ink75)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if let warning = pending.nonAPFSWarning {
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .seleneFont(15, .medium)
-                            .foregroundStyle(SeleneTheme.untested)
+                            .foregroundColor(SeleneTheme.untested)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

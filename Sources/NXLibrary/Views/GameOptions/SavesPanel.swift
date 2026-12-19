@@ -41,9 +41,9 @@ struct SavesPanel: View {
             SeleneTheme.scrim65.ignoresSafeArea().contentShape(Rectangle()).onTapGesture { close() }
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(L10n.text("SAVES")).seleneFont(15, .semibold).foregroundStyle(SeleneTheme.ink60)
+                    Text(L10n.text("SAVES")).seleneFont(15, .semibold).foregroundColor(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(8))
-                    Text(game.name).seleneFont(40).foregroundStyle(SeleneTheme.ink).lineLimit(1)
+                    Text(game.name).seleneFont(40).foregroundColor(SeleneTheme.ink).lineLimit(1)
                         .padding(.leading, canvas.u(6))
                     summary
                     saveList
@@ -115,7 +115,7 @@ struct SavesPanel: View {
     private var summary: some View {
         HStack(spacing: canvas.u(12)) {
             Text([game.versionString.map { "v" + $0 }, model.running ? L10n.text("Game running") : SavePresentation.size(model.currentBytes)].compactMap { $0 }.joined(separator: " · "))
-                .seleneFont(15).foregroundStyle(SeleneTheme.ink60).lineLimit(1)
+                .seleneFont(15).foregroundColor(SeleneTheme.ink60).lineLimit(1)
             Spacer()
             // Always occupies the same space: refresh never changes header/list geometry.
             ProgressView().controlSize(.small).tint(SeleneTheme.ink60)
@@ -157,7 +157,7 @@ struct SavesPanel: View {
 
     private var statusLine: some View {
         Text(model.message ?? " ")
-            .seleneFont(15).foregroundStyle(SeleneTheme.ink60)
+            .seleneFont(15).foregroundColor(SeleneTheme.ink60)
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: canvas.u(24))
             .padding(.horizontal, canvas.u(8))
@@ -192,7 +192,7 @@ struct SavesPanel: View {
         return SeleneOptionRow(icon: row.icon, title: text.title, about: subtitle(row), focused: focused, enabled: text.enabled) {
             HStack(spacing: canvas.u(16)) {
                 if let value = text.value {
-                    Text(value).seleneFont(17).foregroundStyle(SeleneTheme.ink60).lineLimit(1)
+                    Text(value).seleneFont(17).foregroundColor(SeleneTheme.ink60).lineLimit(1)
                 }
                 if row == .target {
                     MaterialIconView(.chevronLeft, size: 18)
@@ -200,7 +200,7 @@ struct SavesPanel: View {
                 } else if row == .add {
                     MaterialIconView(.chevron, size: 20)
                 }
-            }.foregroundStyle(SeleneTheme.ink60)
+            }.foregroundColor(SeleneTheme.ink60)
         }
     }
 

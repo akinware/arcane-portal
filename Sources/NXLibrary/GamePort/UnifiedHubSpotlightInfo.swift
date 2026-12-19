@@ -129,11 +129,11 @@ struct UnifiedHubSpotlightInfo: View {
                 Image(systemName: route.isPlayable ? "checkmark.seal.fill" : "info.circle")
             }
             .seleneFont(15, .medium)
-            .foregroundStyle(SeleneTheme.ink75)
+            .foregroundColor(SeleneTheme.ink75)
             if let ac = game.antiCheat, ac.risk != .caution {
                 Label { Text(ac.summary) } icon: { Image(systemName: "exclamationmark.shield.fill") }
                     .seleneFont(15, .medium)
-                    .foregroundStyle(SeleneTheme.untested)
+                    .foregroundColor(SeleneTheme.untested)
                     .lineLimit(2)
             }
         }
@@ -196,14 +196,14 @@ struct UnifiedHubSpotlightInfo: View {
             HStack(spacing: canvas.u(10)) {
                 if !start.running { ProgressView().controlSize(.small) }
                 Text(start.running ? L10n.text("Running · started by Mac Steam") : L10n.text("Waiting for Mac Steam to start it"))
-                    .seleneFont(15, .medium).foregroundStyle(SeleneTheme.ink90)
+                    .seleneFont(15, .medium).foregroundColor(SeleneTheme.ink90)
             }
         } else if let busy = gp.busy {
             HStack(spacing: canvas.u(10)) {
                 ProgressView().controlSize(.small)
-                Text(busy).seleneFont(15, .medium).foregroundStyle(SeleneTheme.ink90)
+                Text(busy).seleneFont(15, .medium).foregroundColor(SeleneTheme.ink90)
                 if let last = gp.statusLog.last, !last.hasPrefix("✗") {
-                    Text("· \(last)").seleneFont(14).foregroundStyle(SeleneTheme.ink60).lineLimit(1)
+                    Text("· \(last)").seleneFont(14).foregroundColor(SeleneTheme.ink60).lineLimit(1)
                 }
             }
         } else if let gameError = gp.gameError(for: game) {
@@ -215,10 +215,10 @@ struct UnifiedHubSpotlightInfo: View {
         VStack(alignment: .leading, spacing: canvas.u(10)) {
             Label(error.title, systemImage: "exclamationmark.triangle.fill")
                 .seleneFont(16, .semibold)
-                .foregroundStyle(SeleneTheme.untested)
+                .foregroundColor(SeleneTheme.untested)
             Text(error.message)
                 .seleneFont(13)
-                .foregroundStyle(SeleneTheme.ink82)
+                .foregroundColor(SeleneTheme.ink82)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: canvas.u(10)) {
                 if let retry = error.retry {
@@ -247,7 +247,7 @@ struct UnifiedHubSpotlightInfo: View {
                 Image(systemName: icon).seleneFont(12, .semibold)
                 Text(title).seleneFont(13, .semibold)
             }
-            .foregroundStyle(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)
+            .foregroundColor(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)
             .padding(.horizontal, canvas.u(14))
             .padding(.vertical, canvas.u(7))
             .background(Capsule().fill(prominent ? SeleneTheme.focus : SeleneTheme.glassLight))
@@ -401,7 +401,7 @@ struct UnifiedHubTileArtwork: View {
                         .frame(width: max(5, side * 0.045), height: max(5, side * 0.045))
                     Text(game.supportsMacOS ? "Mac" : (game.storeBadge == "Steam" ? game.runnerBadge : game.storeBadge))
                         .font(.system(size: max(9, side * 0.068), weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundColor(.white.opacity(0.92))
                         .lineLimit(1)
                 }
                 .padding(.horizontal, max(6, side * 0.05))
@@ -464,7 +464,7 @@ struct UnifiedHubTileArtwork: View {
             )
             Text(game.title)
                 .font(.system(size: max(12, side * 0.095), weight: .bold))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundColor(.white.opacity(0.88))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .padding(max(10, side * 0.08))

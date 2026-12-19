@@ -21,21 +21,21 @@ struct SettingsEngineSection: View {
                 HStack(spacing: 10) {
                     Text(setup.nxnativePath.isEmpty ? L10n.text("Not selected") : setup.nxnativePath)
                         .seleneFont(15, .medium)
-                        .foregroundStyle(SeleneTheme.ink.opacity(0.62))
+                        .foregroundColor(SeleneTheme.ink.opacity(0.62))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: 300, alignment: .trailing)
                     Button(L10n.text("Change")) { setup.selectNxnativeFolder() }
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundStyle(SeleneTheme.glyph)
+                        .foregroundColor(SeleneTheme.glyph)
                         .disabled(configurationLocked)
                     Button(L10n.text("Reveal")) {
                         viewModel.revealInFinder(url: URL(fileURLWithPath: setup.nxnativePath))
                     }
                     .buttonStyle(.plain)
                     .seleneFont(14, .semibold)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
                     .disabled(!setup.isNxnativeValid)
                 }
             }
@@ -51,19 +51,19 @@ struct SettingsEngineSection: View {
                         .frame(width: 8, height: 8)
                     Text(statusText)
                         .seleneFont(15, .semibold)
-                        .foregroundStyle(statusColor)
+                        .foregroundColor(statusColor)
                     Spacer()
                     Button(L10n.text("Re-check")) { setup.detectEnvironment() }
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundStyle(SeleneTheme.glyph)
+                        .foregroundColor(SeleneTheme.glyph)
                         .disabled(configurationLocked)
                 }
 
                 if let message = setup.toolchainGateSummary?.message {
                     Text(message)
                         .seleneFont(14)
-                        .foregroundStyle(statusColor)
+                        .foregroundColor(statusColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -77,7 +77,7 @@ struct SettingsEngineSection: View {
                         ProgressView().controlSize(.small)
                         Text(L10n.text("Running the compatibility check..."))
                             .seleneFont(15)
-                            .foregroundStyle(SeleneTheme.ink60)
+                            .foregroundColor(SeleneTheme.ink60)
                     }
                 }
 
@@ -96,7 +96,7 @@ struct SettingsEngineSection: View {
                     if !environment.issues.isEmpty {
                         Text(environment.issues.joined(separator: " · "))
                             .seleneFont(13, .regular, design: .monospaced)
-                            .foregroundStyle(SeleneTheme.untested)
+                            .foregroundColor(SeleneTheme.untested)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -245,12 +245,12 @@ struct SettingsEngineSection: View {
                         .accessibilityHidden(true)
                     Text(L10n.text("In use"))
                         .seleneFont(14, .semibold)
-                        .foregroundStyle(SeleneTheme.untested)
+                        .foregroundColor(SeleneTheme.untested)
                 }
                 if setup.isSwitchingEngine {
                     Text(L10n.text("Switching…"))
                         .seleneFont(15, .semibold)
-                        .foregroundStyle(SeleneTheme.ink60)
+                        .foregroundColor(SeleneTheme.ink60)
                 } else {
                     let actions = setup.newestEngineActions
                     ForEach(Array(actions.enumerated()), id: \.element) { index, action in
@@ -260,7 +260,7 @@ struct SettingsEngineSection: View {
                         Button(newestTitle(action)) { newestAction(action) }
                             .buttonStyle(.plain)
                             .seleneFont(15, .semibold)
-                            .foregroundStyle(setup.canSwitchEngine ? SeleneTheme.glyph : SeleneTheme.ink60)
+                            .foregroundColor(setup.canSwitchEngine ? SeleneTheme.glyph : SeleneTheme.ink60)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .overlay {
@@ -332,7 +332,7 @@ struct SettingsEngineSection: View {
         let color = mark == .inUse ? SeleneTheme.success : SeleneTheme.untested
         return Text(mark == .inUse ? "In use" : L10n.text("New"))
             .seleneFont(12, .bold)
-            .foregroundStyle(color)
+            .foregroundColor(color)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(color.opacity(0.16))
@@ -351,7 +351,7 @@ struct SettingsEngineSection: View {
                         HStack(alignment: .top, spacing: 10) {
                             Text(commit.shortSha)
                                 .seleneFont(14, .bold, design: .monospaced)
-                                .foregroundStyle(SeleneTheme.glyph)
+                                .foregroundColor(SeleneTheme.glyph)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(SeleneTheme.glyph.opacity(0.12))
@@ -363,21 +363,21 @@ struct SettingsEngineSection: View {
                                 }
                                 Text(commit.subject)
                                     .seleneFont(15, .medium)
-                                    .foregroundStyle(SeleneTheme.ink)
+                                    .foregroundColor(SeleneTheme.ink)
                                     .lineLimit(2)
                                     .fixedSize(horizontal: false, vertical: true)
 
                                 HStack(spacing: 6) {
                                     Text(commit.author)
                                         .seleneFont(13)
-                                        .foregroundStyle(SeleneTheme.ink60)
+                                        .foregroundColor(SeleneTheme.ink60)
                                     if !commit.date.isEmpty {
                                         Text("·")
                                             .seleneFont(13)
-                                            .foregroundStyle(SeleneTheme.ink60.opacity(0.5))
+                                            .foregroundColor(SeleneTheme.ink60.opacity(0.5))
                                         Text(formattedCommitDate(commit.date))
                                             .seleneFont(13)
-                                            .foregroundStyle(SeleneTheme.ink60)
+                                            .foregroundColor(SeleneTheme.ink60)
                                     }
                                 }
                             }
@@ -393,14 +393,14 @@ struct SettingsEngineSection: View {
                         HStack {
                             Text(L10n.format("+ %@ more commits upstream", [String(describing: status.commits.count - shown)]))
                                 .seleneFont(14, .medium)
-                                .foregroundStyle(SeleneTheme.ink60)
+                                .foregroundColor(SeleneTheme.ink60)
                             Spacer()
                             Button(L10n.text("View all on GitHub")) {
                                 setup.openUpstreamCompare()
                             }
                             .buttonStyle(.plain)
                             .seleneFont(14, .semibold)
-                            .foregroundStyle(SeleneTheme.glyph)
+                            .foregroundColor(SeleneTheme.glyph)
                         }
                         .padding(.top, 4)
                     }
@@ -433,21 +433,21 @@ struct SettingsEngineSection: View {
         return HStack(alignment: .top, spacing: 8) {
             Image(systemName: look.icon)
                 .seleneFont(15, .bold)
-                .foregroundStyle(look.color)
+                .foregroundColor(look.color)
                 .frame(width: 14)
             Text(title)
                 .seleneFont(15, .semibold)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
                 .frame(width: 96, alignment: .leading)
             Text(detail)
                 .seleneFont(13, .regular, design: .monospaced)
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
                 .lineLimit(2)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
             Text(look.badge)
                 .seleneFont(11, .bold, design: .monospaced)
-                .foregroundStyle(look.color)
+                .foregroundColor(look.color)
         }
     }
 
@@ -471,15 +471,15 @@ struct SettingsEngineSection: View {
         HStack(spacing: 8) {
             Image(systemName: ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                 .seleneFont(13, .bold)
-                .foregroundStyle(ok ? SeleneTheme.success : SeleneTheme.danger)
+                .foregroundColor(ok ? SeleneTheme.success : SeleneTheme.danger)
                 .frame(width: 13)
             Text(title)
                 .seleneFont(14, .semibold)
-                .foregroundStyle(SeleneTheme.ink.opacity(0.9))
+                .foregroundColor(SeleneTheme.ink.opacity(0.9))
                 .frame(width: 116, alignment: .leading)
             Text(detail)
                 .seleneFont(13, .regular, design: .monospaced)
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)

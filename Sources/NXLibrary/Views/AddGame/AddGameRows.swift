@@ -51,7 +51,7 @@ struct AddGameRowView: View {
             Text(row.title.uppercased())
                 .seleneFont(13, .semibold)
                 .tracking(1.2)
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, canvas.u(10))
                 .padding(.top, canvas.u(18))
@@ -59,7 +59,7 @@ struct AddGameRowView: View {
         case .note:
             Text(row.title)
                 .seleneFont(14)
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, canvas.u(10))
@@ -77,19 +77,19 @@ struct AddGameRowView: View {
         return HStack(spacing: canvas.u(row.compact ? 14 : 18)) {
             if let icon = row.icon {
                 MaterialIconView(icon, size: row.compact ? 19 : 22)
-                    .foregroundStyle(iconColor)
+                    .foregroundColor(iconColor)
                     .frame(width: canvas.u(row.compact ? 22 : 26))
             }
             VStack(alignment: .leading, spacing: canvas.u(2)) {
                 Text(row.title)
                     .seleneFont(row.compact ? 16 : 19, .medium)
-                    .foregroundStyle(ink)
+                    .foregroundColor(ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let about = row.about, !about.isEmpty {
                     Text(about)
                         .seleneFont(row.compact ? 13 : 14)
-                        .foregroundStyle(SeleneTheme.ink60)
+                        .foregroundColor(SeleneTheme.ink60)
                         .lineLimit(2)
                         .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
@@ -125,14 +125,14 @@ struct AddGameRowView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .seleneFont(14, .regular, design: .monospaced)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
                 .multilineTextAlignment(.trailing)
                 .focused(editing, equals: row.id)
                 .frame(width: canvas.u(320))
                 .accessibilityLabel(row.title)
         case .action where row.checked:
             MaterialIconView(.check, size: 20)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
         default:
             EmptyView()
         }
@@ -142,15 +142,15 @@ struct AddGameRowView: View {
         HStack(alignment: .top, spacing: canvas.u(12)) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .seleneFont(14)
-                .foregroundStyle(SeleneTheme.untested.opacity(0.9))
+                .foregroundColor(SeleneTheme.untested.opacity(0.9))
             VStack(alignment: .leading, spacing: canvas.u(2)) {
                 Text(row.title)
                     .seleneFont(15, .medium)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                 if let about = row.about {
                     Text(about)
                         .seleneFont(13)
-                        .foregroundStyle(SeleneTheme.ink60)
+                        .foregroundColor(SeleneTheme.ink60)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -93,7 +93,7 @@ struct GameLaunchStatusPanel: View {
                     ProgressView().controlSize(.small)
                     Text(L10n.text("Game closed — shutting down Windows Steam (finishing Steam Cloud sync)…"))
                         .seleneFont(14, .medium)
-                        .foregroundStyle(SeleneTheme.ink82)
+                        .foregroundColor(SeleneTheme.ink82)
                 }
                 .padding(.horizontal, canvas.u(16))
                 .padding(.vertical, canvas.u(10))
@@ -126,17 +126,17 @@ struct GameLaunchStatusPanel: View {
                 if p.looksStuck {
                     SeleneDecorativeIcon("exclamationmark.triangle.fill")
                         .seleneFont(16, .semibold)
-                        .foregroundStyle(SeleneTheme.untested)
+                        .foregroundColor(SeleneTheme.untested)
                 } else {
                     ProgressView().controlSize(.small)
                 }
                 Text("\(p.bridgeStep ?? p.stage.title)…")
                     .seleneFont(17, .semibold)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                 Text(Self.clock(p.seconds))
                     .seleneFont(14, .medium)
                     .monospacedDigit()
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
                 Spacer(minLength: 0)
             }
 
@@ -150,7 +150,7 @@ struct GameLaunchStatusPanel: View {
                     ? L10n.format("Steam has been on this step for %lld seconds. Its window is hidden — open it to see what it is doing.", [Int64(p.secondsWithoutProgress)])
                     : p.stage.hint))
                 .seleneFont(13)
-                .foregroundStyle(p.looksStuck ? SeleneTheme.untested : SeleneTheme.ink75)
+                .foregroundColor(p.looksStuck ? SeleneTheme.untested : SeleneTheme.ink75)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: canvas.u(10)) {
@@ -185,7 +185,7 @@ struct GameLaunchStatusPanel: View {
                         .frame(width: canvas.u(8), height: canvas.u(8))
                     Text(step.shortTitle)
                         .seleneFont(12, active ? .semibold : .regular)
-                        .foregroundStyle(active ? SeleneTheme.ink : (done ? SeleneTheme.ink75 : SeleneTheme.ink60))
+                        .foregroundColor(active ? SeleneTheme.ink : (done ? SeleneTheme.ink75 : SeleneTheme.ink60))
                 }
                 if index < shown.count - 1 {
                     Rectangle()
@@ -202,14 +202,14 @@ struct GameLaunchStatusPanel: View {
         HStack(spacing: canvas.u(10)) {
             SeleneDecorativeIcon("play.circle.fill")
                 .seleneFont(18)
-                .foregroundStyle(SeleneTheme.success)
+                .foregroundColor(SeleneTheme.success)
             Text(L10n.text("Running"))
                 .seleneFont(16, .semibold)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
             Text(Self.clock(seconds) + (fps.map { L10n.format(" · %lld FPS", [Int64($0.rounded())]) } ?? ""))
                 .seleneFont(14)
                 .monospacedDigit()
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
             Spacer(minLength: canvas.u(12))
             actionButton(L10n.text("Stop"), icon: "stop.fill", prominent: false) { stop() }
         }
@@ -223,10 +223,10 @@ struct GameLaunchStatusPanel: View {
         VStack(alignment: .leading, spacing: canvas.u(10)) {
             Label(diagnosis.headline, systemImage: "wrench.and.screwdriver.fill")
                 .seleneFont(16, .semibold)
-                .foregroundStyle(SeleneTheme.untested)
+                .foregroundColor(SeleneTheme.untested)
             Text(diagnosis.explanation)
                 .seleneFont(13)
-                .foregroundStyle(SeleneTheme.ink82)
+                .foregroundColor(SeleneTheme.ink82)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: canvas.u(10)) {
                 if diagnosis.viaBridge {
@@ -277,7 +277,7 @@ struct GameLaunchStatusPanel: View {
                 SeleneDecorativeIcon(icon).seleneFont(12, .semibold)
                 Text(title).seleneFont(13, .semibold)
             }
-            .foregroundStyle(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)
+            .foregroundColor(prominent ? SeleneTheme.onFocus : SeleneTheme.ink)
             .padding(.horizontal, canvas.u(14))
             .padding(.vertical, canvas.u(7))
             .background(Capsule().fill(prominent ? SeleneTheme.focus : SeleneTheme.glassLight))

@@ -20,17 +20,17 @@ struct GameBananaFindPanel: View {
             VStack(alignment: .leading, spacing: canvas.u(14)) {
                 Text(L10n.text("GAMEBANANA"))
                     .seleneFont(15, .semibold)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
                 Text(L10n.format("Which game is %@?", [String(describing: gameName)]))
                     .seleneFont(32)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                     .lineLimit(2)
                 HStack(spacing: canvas.u(10)) {
-                    MaterialIconView(.search, size: 22).foregroundStyle(SeleneTheme.ink60)
-                    TextField("", text: $model.query, prompt: Text(L10n.text("Game name")).foregroundStyle(SeleneTheme.ink60))
+                    MaterialIconView(.search, size: 22).foregroundColor(SeleneTheme.ink60)
+                    TextField("", text: $model.query, prompt: Text(L10n.text("Game name")).foregroundColor(SeleneTheme.ink60))
                         .textFieldStyle(.plain)
                         .seleneFont(18)
-                        .foregroundStyle(SeleneTheme.ink)
+                        .foregroundColor(SeleneTheme.ink)
                         .focused($fieldFocused)
                         .onSubmit {
                             model.editing = true
@@ -46,9 +46,9 @@ struct GameBananaFindPanel: View {
                 .onChange(of: fieldFocused) { if model.editing != $1 { model.editing = $1 } }
 
                 if model.searching {
-                    Text(L10n.text("Searching GameBanana…")).seleneFont(16).foregroundStyle(SeleneTheme.ink60)
+                    Text(L10n.text("Searching GameBanana…")).seleneFont(16).foregroundColor(SeleneTheme.ink60)
                 } else if model.searched && model.results.isEmpty {
-                    Text(L10n.text("No games found. Try another name.")).seleneFont(16).foregroundStyle(SeleneTheme.ink60)
+                    Text(L10n.text("No games found. Try another name.")).seleneFont(16).foregroundColor(SeleneTheme.ink60)
                 }
                 VStack(alignment: .leading, spacing: canvas.u(8)) {
                     ForEach(Array(model.results.enumerated()), id: \.element.id) { index, game in
@@ -59,7 +59,7 @@ struct GameBananaFindPanel: View {
                 }
                 Text(L10n.text("Mod data provided by GameBanana"))
                     .seleneFont(14)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
             }
             .padding(canvas.u(36))
             .frame(width: canvas.u(820), alignment: .leading)
@@ -75,12 +75,12 @@ struct GameBananaFindPanel: View {
                     .frame(width: canvas.u(40), height: canvas.u(40))
                     .clipShape(RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous))
             } else {
-                MaterialIconView(.close, size: 22).foregroundStyle(SeleneTheme.ink60)
+                MaterialIconView(.close, size: 22).foregroundColor(SeleneTheme.ink60)
                     .frame(width: canvas.u(40), height: canvas.u(40))
             }
             Text(title)
                 .seleneFont(18, .medium)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }

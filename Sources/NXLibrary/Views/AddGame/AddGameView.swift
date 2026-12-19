@@ -113,11 +113,11 @@ struct AddGameView: View {
             Text(L10n.text("ADD A GAME"))
                 .seleneFont(15, .semibold)
                 .tracking(1.2)
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
                 .padding(.leading, canvas.u(8))
             Text(stepTitle)
                 .seleneFont(40)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
                 .lineLimit(1)
                 .padding(.leading, canvas.u(6))
                 .accessibilityAddTraits(.isHeader)
@@ -170,7 +170,7 @@ struct AddGameView: View {
             if dropTargeted {
                 Text(L10n.text("Drop to add these files"))
                     .seleneFont(15, .semibold)
-                    .foregroundStyle(SeleneTheme.onFocus)
+                    .foregroundColor(SeleneTheme.onFocus)
                     .padding(.horizontal, canvas.u(18))
                     .frame(height: canvas.u(34))
                     .background(Capsule().fill(SeleneTheme.focus))
@@ -206,7 +206,7 @@ struct AddGameView: View {
                 }
                 Text(title)
                     .seleneFont(15, index + 1 == step ? .semibold : .regular)
-                    .foregroundStyle(index + 1 == step ? SeleneTheme.ink : SeleneTheme.ink60)
+                    .foregroundColor(index + 1 == step ? SeleneTheme.ink : SeleneTheme.ink60)
             }
         }
         .accessibilityElement(children: .ignore)

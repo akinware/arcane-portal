@@ -191,16 +191,16 @@ struct CollectionView: View {
         } else if hasAnyGame {
             Text(L10n.format("No games in %@", [L10n.text(filter.rawValue)]))
                 .seleneFont(34)
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
                 .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
                 .allowsHitTesting(false)
                 .accessibilityAddTraits(.isHeader)
         } else {
             VStack(spacing: canvas.u(14)) {
-                Text(L10n.text("Add your first game")).seleneFont(34).foregroundStyle(SeleneTheme.ink)
+                Text(L10n.text("Add your first game")).seleneFont(34).foregroundColor(SeleneTheme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(L10n.text("Choose game files or find your existing apps."))
-                    .seleneFont(19).foregroundStyle(SeleneTheme.ink60)
+                    .seleneFont(19).foregroundColor(SeleneTheme.ink60)
                 HStack(spacing: canvas.u(14)) {
                     SelenePillButton(title: L10n.text("Add game"), focused: true) { router.openAddGame() }
                     SelenePillButton(title: L10n.text("Import existing builds"), minWidth: 0, focused: false) {
@@ -312,16 +312,16 @@ struct CollectionInfoView: View {
             if let reason = GameResourceState.unavailableReason(for: game) {
                 Text(reason.title)
                     .seleneFont(19, .semibold)
-                    .foregroundStyle(SeleneTheme.ink75)
+                    .foregroundColor(SeleneTheme.ink75)
                     .padding(.top, canvas.u(20))
                 Text(reason.detail)
                     .seleneFont(15)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
                     .padding(.top, canvas.u(6))
             } else if !game.isPlayableLocally, game.status != .building, game.portingFailure == nil {
                 Text(L10n.text("Not built yet"))
                     .seleneFont(17)
-                    .foregroundStyle(SeleneTheme.ink75)
+                    .foregroundColor(SeleneTheme.ink75)
                     .padding(.top, canvas.u(20))
             }
             SeleneStatsRow(presentation: presentation)

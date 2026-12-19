@@ -29,7 +29,7 @@ extension ThemePickerView {
                         .padding(.bottom, canvas.u(18))
                     Text(ThemeBackgrounds.group(focused, tab: state.tab))
                         .seleneFont(13, .semibold)
-                        .foregroundStyle(SeleneTheme.ink.opacity(0.55))
+                        .foregroundColor(SeleneTheme.ink.opacity(0.55))
                         .padding(.leading, canvas.u(10))
                         .padding(.bottom, canvas.u(10))
                     ScrollViewReader { proxy in
@@ -70,7 +70,7 @@ extension ThemePickerView {
                                  animated: settings.settings.animatedBackground)
                     Text(creditLine(focused) ?? " ")
                         .seleneFont(17)
-                        .foregroundStyle(SeleneTheme.ink75)
+                        .foregroundColor(SeleneTheme.ink75)
                         .lineLimit(1)
                         .padding(.top, canvas.u(16))
                         .padding(.leading, canvas.u(4))
@@ -104,7 +104,7 @@ extension ThemePickerView {
             ForEach(BackgroundTab.allCases, id: \.self) { tab in
                 Text(tab == .wallpapers ? L10n.text("Wallpapers") : L10n.text("Live"))
                     .seleneFont(17, .semibold)
-                    .foregroundStyle(tab == state.tab ? SeleneTheme.ink : SeleneTheme.ink60)
+                    .foregroundColor(tab == state.tab ? SeleneTheme.ink : SeleneTheme.ink60)
                     .padding(.horizontal, canvas.u(20))
                     .padding(.vertical, canvas.u(9))
                     .background(Capsule().fill(tab == state.tab ? SeleneTheme.glassSolid : Color.clear))
@@ -181,15 +181,15 @@ extension ThemePickerView {
             case .add:
                 SeleneTheme.glassSolid
                 VStack(spacing: canvas.u(6)) {
-                    MaterialIconView(.add, size: 34).foregroundStyle(SeleneTheme.ink)
-                    Text(state.tab == .live ? L10n.text("Add your video…") : L10n.text("Add your own…")).seleneFont(15).foregroundStyle(SeleneTheme.ink90)
+                    MaterialIconView(.add, size: 34).foregroundColor(SeleneTheme.ink)
+                    Text(state.tab == .live ? L10n.text("Add your video…") : L10n.text("Add your own…")).seleneFont(15).foregroundColor(SeleneTheme.ink90)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .wallpaper(let id):
                 if let url = theme.wallpaper(for: id)?.url { WallpaperThumb(url: url) }
                 if state.tab == .live {
                     MaterialIconView(.play, size: 22)
-                        .foregroundStyle(.white)
+                        .foregroundColor(.white)
                         .padding(canvas.u(8))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .shadow(color: .black.opacity(0.6), radius: canvas.u(4))
@@ -200,7 +200,7 @@ extension ThemePickerView {
             if inUse {
                 // The theme's accent: a thin inner border and a check in the corner.
                 MaterialIconView(.check, size: 18)
-                    .foregroundStyle(SeleneTheme.glyph)
+                    .foregroundColor(SeleneTheme.glyph)
                     .padding(canvas.u(3))
                     .background(Circle().fill(Color.black.opacity(0.55)))
                     .padding(canvas.u(8))
@@ -221,9 +221,9 @@ extension ThemePickerView {
         ZStack {
             SeleneTheme.glassSolid
             VStack(spacing: canvas.u(6)) {
-                MaterialIconView(.language, size: 30).foregroundStyle(SeleneTheme.ink)
-                Text(source.title).seleneFont(18, .semibold).foregroundStyle(SeleneTheme.ink)
-                Text(L10n.text("Browse online")).seleneFont(13).foregroundStyle(SeleneTheme.ink60)
+                MaterialIconView(.language, size: 30).foregroundColor(SeleneTheme.ink)
+                Text(source.title).seleneFont(18, .semibold).foregroundColor(SeleneTheme.ink)
+                Text(L10n.text("Browse online")).seleneFont(13).foregroundColor(SeleneTheme.ink60)
             }
         }
     }
@@ -231,7 +231,7 @@ extension ThemePickerView {
     private func tileLabel(_ text: String) -> some View {
         Text(text)
             .seleneFont(15)
-            .foregroundStyle(.white)
+            .foregroundColor(.white)
             .padding(.horizontal, canvas.u(10))
             .padding(.top, canvas.u(5))
             .padding(.bottom, canvas.u(6))

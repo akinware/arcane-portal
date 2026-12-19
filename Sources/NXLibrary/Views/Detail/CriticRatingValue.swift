@@ -16,10 +16,10 @@ struct CriticRatingValue: View {
                     HStack(spacing: canvas.u(2)) {
                         ForEach(Array(rating.starFills.enumerated()), id: \.offset) { _, fill in
                             Image(systemName: "star")
-                                .foregroundStyle(SeleneTheme.ink60)
+                                .foregroundColor(SeleneTheme.ink60)
                                 .overlay(alignment: .leading) {
                                     Image(systemName: "star.fill")
-                                        .foregroundStyle(SeleneTheme.ink90)
+                                        .foregroundColor(SeleneTheme.ink90)
                                         .mask(alignment: .leading) {
                                             GeometryReader { geometry in
                                                 Rectangle().frame(width: geometry.size.width * fill)
@@ -33,12 +33,12 @@ struct CriticRatingValue: View {
                     .accessibilityHidden(true)
                     Text(rating.number(locale: localization.formatLocale))
                         .seleneFont(15, .semibold)
-                        .foregroundStyle(SeleneTheme.ink90)
+                        .foregroundColor(SeleneTheme.ink90)
                         .monospacedDigit()
                         .fixedSize()
                     Text(rating.attribution(context: localization))
                         .seleneFont(11)
-                        .foregroundStyle(SeleneTheme.ink60)
+                        .foregroundColor(SeleneTheme.ink60)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -48,7 +48,7 @@ struct CriticRatingValue: View {
             } else {
                 Text(result == nil ? L10n.text("Loading…") : L10n.text("Rating unavailable"))
                     .seleneFont(15)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
             }
         }
     }

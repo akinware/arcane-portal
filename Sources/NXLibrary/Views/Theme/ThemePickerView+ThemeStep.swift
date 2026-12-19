@@ -28,7 +28,7 @@ extension ThemePickerView {
                         .padding(.leading, canvas.u(4))
                     Text(palette.name + (palette.mode == .light ? L10n.text("  ·  light") : ""))
                         .seleneFont(26)
-                        .foregroundStyle(SeleneTheme.ink)
+                        .foregroundColor(SeleneTheme.ink)
                         .padding(.top, canvas.u(12))
                         .padding(.leading, canvas.u(4))
                 }
@@ -52,7 +52,7 @@ extension ThemePickerView {
                                        .init(color: background.opacity(0), location: 1)],
                                startPoint: .leading, endPoint: .trailing)
                 HStack {
-                    Text(L10n.text("Aa")).seleneFont(22).foregroundStyle(Color(hex: palette.ink))
+                    Text(L10n.text("Aa")).seleneFont(22).foregroundColor(Color(hex: palette.ink))
                     Spacer(minLength: 0)
                     Circle()
                         .fill(Color(hex: palette.glyph))
@@ -67,7 +67,7 @@ extension ThemePickerView {
             .modifier(TileFocus(focused: focused, radius: 14, scale: 1.08))
             Text(palette.name)
                 .seleneFont(14)
-                .foregroundStyle(SeleneTheme.ink75)
+                .foregroundColor(SeleneTheme.ink75)
                 .lineLimit(1)
                 .frame(maxWidth: canvas.u(140))
         }

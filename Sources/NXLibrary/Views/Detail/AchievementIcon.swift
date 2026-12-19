@@ -53,7 +53,7 @@ struct AchievementIcon: View {
         .overlay {
             if secret {
                 MaterialIconView(.lock, size: max(16, size * 0.36))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundColor(.white.opacity(0.9))
                     .shadow(color: .black.opacity(0.55), radius: canvas.u(size * 0.05))
             }
         }

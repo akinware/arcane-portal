@@ -38,7 +38,7 @@ struct SettingsSidebar: View {
                 if let heading = group.title(in: context) {
                     Text(heading)
                         .seleneFont(15, .semibold)
-                        .foregroundStyle(SeleneTheme.ink60)
+                        .foregroundColor(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(20))
                         .padding(.top, canvas.u(18))
                         .padding(.bottom, canvas.u(2))
@@ -59,10 +59,10 @@ struct SettingsSidebar: View {
             VStack(alignment: .leading, spacing: canvas.u(2)) {
                 Text(AppIdentity.name)
                     .seleneFont(28, .semibold)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                 Text(version)
                     .seleneFont(16)
-                    .foregroundStyle(SeleneTheme.ink.opacity(0.55))
+                    .foregroundColor(SeleneTheme.ink.opacity(0.55))
             }
         }
     }
@@ -76,10 +76,10 @@ struct SettingsSidebar: View {
             HStack(spacing: canvas.u(16)) {
                 // Selene's section icons take the row's ink, like the title.
                 MaterialIconView(section.icon, size: 24)
-                    .foregroundStyle(lit ? SeleneTheme.onFocus : SeleneTheme.ink)
+                    .foregroundColor(lit ? SeleneTheme.onFocus : SeleneTheme.ink)
                 Text(section.title(in: context))
                     .seleneFont(21, .medium)
-                    .foregroundStyle(lit ? SeleneTheme.onFocus : SeleneTheme.ink)
+                    .foregroundColor(lit ? SeleneTheme.onFocus : SeleneTheme.ink)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, canvas.u(20))

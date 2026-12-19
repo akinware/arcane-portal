@@ -33,10 +33,10 @@ struct SaveImportDetails: View {
             VStack(spacing: canvas.u(8)) {
                 Text(L10n.text("Your current save is backed up before replacement."))
                     .seleneFont(17, .medium)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                 Text(SavePresentation.importWarning)
                     .seleneFont(15)
-                    .foregroundStyle(SeleneTheme.ink60)
+                    .foregroundColor(SeleneTheme.ink60)
                     .lineSpacing(canvas.u(3))
             }
             .padding(.horizontal, canvas.u(12))
@@ -51,12 +51,12 @@ struct SaveImportDetails: View {
             Text(verbatim: label.uppercased())
                 .seleneFont(13, .semibold)
                 .tracking(canvas.u(1.2))
-                .foregroundStyle(SeleneTheme.ink60)
+                .foregroundColor(SeleneTheme.ink60)
             // Give long directory names a natural wrap point after each slash.
             Text(verbatim: path.replacingOccurrences(of: "/", with: "/\u{200B}"))
                 .seleneFont(17)
                 .lineSpacing(canvas.u(2))
-                .foregroundStyle(SeleneTheme.ink)
+                .foregroundColor(SeleneTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, canvas.u(12))
                 .padding(.vertical, canvas.u(10))

@@ -76,7 +76,7 @@ struct SettingsSubheading: View {
     var body: some View {
         Text(L10n.text(title))
             .seleneFont(17, .semibold)
-            .foregroundStyle(SeleneTheme.glyph)
+            .foregroundColor(SeleneTheme.glyph)
             .padding(.top, canvas.u(18))
             .padding(.bottom, canvas.u(4))
             .frame(maxWidth: .infinity, alignment: .leading)

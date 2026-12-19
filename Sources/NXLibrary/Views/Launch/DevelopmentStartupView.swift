@@ -133,7 +133,7 @@ struct DevelopmentStartupView: View {
                             .keyboardShortcut(.defaultAction)
                     }.disabled(startup.working)
                 }
-                .foregroundStyle(.white)
+                .foregroundColor(.white)
                 .padding(48).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(red: 0.08, green: 0.09, blue: 0.12))
                 .onAppear { LaunchReveal.show() }

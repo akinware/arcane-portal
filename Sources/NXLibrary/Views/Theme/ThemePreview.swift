@@ -31,7 +31,7 @@ struct ThemePreview: View {
         return VStack(alignment: .leading, spacing: canvas.u(10)) {
             Text(L10n.text("PREVIEW"))
                 .seleneFont(13, .semibold)
-                .foregroundStyle(SeleneTheme.ink.opacity(0.55))
+                .foregroundColor(SeleneTheme.ink.opacity(0.55))
                 .padding(.leading, canvas.u(2))
             ZStack(alignment: .topLeading) {
                 // The home's own layers (SeleneBackdrop): scrim, base gradient at 0.6, the wallpaper.
@@ -77,8 +77,8 @@ struct ThemePreview: View {
         let tile = w * 0.085
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: w * 0.02) {
-                Text(L10n.text("Spotlight")).foregroundStyle(ink)
-                Text(L10n.text("Collection")).foregroundStyle(ink.opacity(0.6))
+                Text(L10n.text("Spotlight")).foregroundColor(ink)
+                Text(L10n.text("Collection")).foregroundColor(ink.opacity(0.6))
             }
             .font(.system(size: w * 0.018, weight: .semibold))
             HStack(spacing: w * 0.016) {
@@ -103,17 +103,17 @@ struct ThemePreview: View {
             .padding(.top, h * 0.12)
             Text(games.first?.name ?? L10n.text("Your games"))
                 .font(.system(size: w * 0.034, weight: .semibold))
-                .foregroundStyle(ink)
+                .foregroundColor(ink)
                 .lineLimit(1)
                 .padding(.top, h * 0.2)
             HStack(spacing: w * 0.012) {
                 Text(L10n.text("Play"))
-                    .foregroundStyle(Color(hex: palette.onFocus))
+                    .foregroundColor(Color(hex: palette.onFocus))
                     .padding(.horizontal, w * 0.04)
                     .padding(.vertical, w * 0.01)
                     .background(Capsule().fill(focus))
                 Text(L10n.text("Details"))
-                    .foregroundStyle(ink)
+                    .foregroundColor(ink)
                     .padding(.horizontal, w * 0.032)
                     .padding(.vertical, w * 0.01)
                     .background(Capsule().fill(glass))

@@ -35,9 +35,9 @@ struct YourGamesSetupView: View {
             SeleneBackdrop()
             VStack(spacing: 0) {
                 SetupStepIndicator(page: .games).padding(.bottom, canvas.u(18))
-                Text(title).seleneFont(46, .semibold).foregroundStyle(SeleneTheme.ink)
+                Text(title).seleneFont(46, .semibold).foregroundColor(SeleneTheme.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(subtitle).seleneFont(19).foregroundStyle(SeleneTheme.ink75)
+                Text(subtitle).seleneFont(19).foregroundColor(SeleneTheme.ink75)
                     .padding(.top, canvas.u(10))
 
                 row(.apps, title: GameFoldersCopy.appsTitle,
@@ -49,7 +49,7 @@ struct YourGamesSetupView: View {
                 .padding(.top, canvas.u(32))
 
                 if !viewModel.isScanningLibrary, let warning = viewModel.libraryScanWarnings.first {
-                    Text(warning).seleneFont(15).foregroundStyle(SeleneTheme.ink75)
+                    Text(warning).seleneFont(15).foregroundColor(SeleneTheme.ink75)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, canvas.u(12))
@@ -68,7 +68,7 @@ struct YourGamesSetupView: View {
                 .padding(.top, canvas.u(18))
 
                 if let folderProblem {
-                    Text(folderProblem).seleneFont(15).foregroundStyle(SeleneTheme.ink75)
+                    Text(folderProblem).seleneFont(15).foregroundColor(SeleneTheme.ink75)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, canvas.u(12))
@@ -174,10 +174,10 @@ struct SetupStepIndicator: View {
     private func step(_ number: Int, _ title: String, active: Bool) -> some View {
         HStack(spacing: canvas.u(8)) {
             Text(String(number)).seleneFont(13, .semibold)
-                .foregroundStyle(active ? SeleneTheme.onFocus : SeleneTheme.ink60)
+                .foregroundColor(active ? SeleneTheme.onFocus : SeleneTheme.ink60)
                 .frame(width: canvas.u(24), height: canvas.u(24))
                 .background(Circle().fill(active ? SeleneTheme.focus : SeleneTheme.glass))
-            Text(title).seleneFont(14, .semibold).foregroundStyle(active ? SeleneTheme.ink : SeleneTheme.ink60)
+            Text(title).seleneFont(14, .semibold).foregroundColor(active ? SeleneTheme.ink : SeleneTheme.ink60)
         }
     }
 }
@@ -205,10 +205,10 @@ struct SetupCardRow: View {
                 MaterialIconView(icon, size: 30).frame(width: canvas.u(40))
                 VStack(alignment: .leading, spacing: canvas.u(5)) {
                     Text(title).seleneFont(22, .semibold)
-                    Text(detail).seleneFont(15).foregroundStyle(SeleneTheme.ink75)
+                    Text(detail).seleneFont(15).foregroundColor(SeleneTheme.ink75)
                         .lineLimit(2).truncationMode(.middle)
                     if let note {
-                        Text(note).seleneFont(13).foregroundStyle(SeleneTheme.ink60).padding(.top, canvas.u(1))
+                        Text(note).seleneFont(13).foregroundColor(SeleneTheme.ink60).padding(.top, canvas.u(1))
                     }
                 }
                 Spacer(minLength: canvas.u(12))
@@ -219,7 +219,7 @@ struct SetupCardRow: View {
                 case .none: EmptyView()
                 }
             }
-            .foregroundStyle(SeleneTheme.ink)
+            .foregroundColor(SeleneTheme.ink)
             .padding(.horizontal, canvas.u(24))
             .frame(width: canvas.u(960), height: canvas.u(height))
             .background(RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.cardRadius), style: .continuous)

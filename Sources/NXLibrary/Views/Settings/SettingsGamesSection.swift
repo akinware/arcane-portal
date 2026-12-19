@@ -70,7 +70,7 @@ struct SettingsGamesSection: View {
                         .accessibilityValue(renderScalePercent)
                     Text(renderScalePercent)
                         .seleneFont(13, .semibold, design: .monospaced)
-                        .foregroundStyle(SeleneTheme.glyph)
+                        .foregroundColor(SeleneTheme.glyph)
                         .frame(width: 36, alignment: .trailing)
                 }
             }
@@ -85,7 +85,7 @@ struct SettingsGamesSection: View {
                 Stepper(value: $settings.settings.gameDefaults.rumbleGain, in: 0...3) {
                     Text("\(settings.settings.gameDefaults.rumbleGain)")
                         .seleneFont(15, .semibold, design: .monospaced)
-                        .foregroundStyle(SeleneTheme.glyph)
+                        .foregroundColor(SeleneTheme.glyph)
                         .frame(width: 20, alignment: .trailing)
                 }
                 .fixedSize()

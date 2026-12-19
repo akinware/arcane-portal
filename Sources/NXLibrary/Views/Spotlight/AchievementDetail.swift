@@ -29,7 +29,7 @@ struct AchievementDetail: View {
                 medal(unlocked: unlocked)
                 Text(row.name)
                     .seleneFont(32, .semibold)
-                    .foregroundStyle(SeleneTheme.ink)
+                    .foregroundColor(SeleneTheme.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -37,7 +37,7 @@ struct AchievementDetail: View {
                 if !row.description.isEmpty {
                     Text(row.description)
                         .seleneFont(19)
-                        .foregroundStyle(SeleneTheme.ink82)
+                        .foregroundColor(SeleneTheme.ink82)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, canvas.u(10))
@@ -50,10 +50,10 @@ struct AchievementDetail: View {
                     if let tier = row.tier, let percent = row.percent {
                         HStack(spacing: canvas.u(10)) {
                             Text(tier.displayName())
-                                .foregroundStyle(SeleneTheme.ink)
-                            Text("·").foregroundStyle(SeleneTheme.ink60)
+                                .foregroundColor(SeleneTheme.ink)
+                            Text("·").foregroundColor(SeleneTheme.ink60)
                             Text(L10n.format("%@ of players", [AchievementsScreen.percent(percent)]))
-                                .foregroundStyle(SeleneTheme.ink75)
+                                .foregroundColor(SeleneTheme.ink75)
                                 .monospacedDigit()
                         }
                     }
@@ -64,10 +64,10 @@ struct AchievementDetail: View {
                             Image(systemName: "checkmark.circle.fill")
                         }
                         .labelStyle(.titleAndIcon)
-                        .foregroundStyle(SeleneTheme.ink82)
+                        .foregroundColor(SeleneTheme.ink82)
                     } else {
                         Text(L10n.text("Not unlocked"))
-                            .foregroundStyle(SeleneTheme.ink.opacity(0.5))
+                            .foregroundColor(SeleneTheme.ink.opacity(0.5))
                     }
                 }
                 .seleneFont(18, .semibold)
