@@ -643,10 +643,18 @@ final class DownloadQueueTests: XCTestCase {
         try Data("resumeA".utf8).write(to: epicTmp.appendingPathComponent("AppA.resume"))
         try Data("resumeB".utf8).write(to: epicTmp.appendingPathComponent("AppB.resume"))
 
-        // Attempting to claim stagingB with ownerA must fail and leave stagingB untouched.
+        // Attempting to claim or clean stagingB with ownerA must fail and leave both stagingB and AppB.resume untouched.
         XCTAssertFalse(try DownloadPartialInstallCleaner.preparePartialDirectory(stagingB, ownerKey: ownerA))
         XCTAssertFalse(DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(stagingB, ownerKey: ownerA))
+        let unownedRemoved = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
+            appID: "AppB",
+            ownerKey: ownerA,
+            stagingDir: stagingB,
+            configDir: epicConfig
+        )
+        XCTAssertTrue(unownedRemoved.isEmpty)
         XCTAssertTrue(fm.fileExists(atPath: stagingB.path))
+        XCTAssertTrue(fm.fileExists(atPath: epicTmp.appendingPathComponent("AppB.resume").path))
 
         // Cancel AppA (no in-memory baseline needed; dedicated staging path is deterministic from entryID).
         let removed = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(

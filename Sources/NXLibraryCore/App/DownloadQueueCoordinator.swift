@@ -481,14 +481,15 @@ public enum DownloadPartialInstallCleaner {
         }
         var removed: [URL] = []
 
-        if removePartialDirectoryIfOwned(stagingDir, ownerKey: ownerKey, fileManager: fileManager) {
-            removed.append(stagingDir)
-            let stagingRoot = stagingDir.deletingLastPathComponent()
-            if stagingRoot.lastPathComponent == epicStagingRootName,
-               let remaining = try? fileManager.contentsOfDirectory(atPath: stagingRoot.path),
-               remaining.isEmpty {
-                try? fileManager.removeItem(at: stagingRoot)
-            }
+        guard removePartialDirectoryIfOwned(stagingDir, ownerKey: ownerKey, fileManager: fileManager) else {
+            return []
+        }
+        removed.append(stagingDir)
+        let stagingRoot = stagingDir.deletingLastPathComponent()
+        if stagingRoot.lastPathComponent == epicStagingRootName,
+           let remaining = try? fileManager.contentsOfDirectory(atPath: stagingRoot.path),
+           remaining.isEmpty {
+            try? fileManager.removeItem(at: stagingRoot)
         }
 
         let resumeFile = configDir
