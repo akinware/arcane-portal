@@ -13,6 +13,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 ### Changed
 
 - **Focused Windows settings and distinct sidebar labels.** Split `Windows (GamePort)` settings into three focused pages (`Engines & tools`, `Storefronts & bridge`, and `Windows storage`) with per-page controller/keyboard navigation, renamed colliding Porting sections to `Folders & scans` and `Build caches` while preserving persisted section identifiers, indexed every Windows control in Settings Search, and surfaced non-default Windows storage, D3DMetal licence, and telemetry preferences in Settings Changed.
+- **Responsive library browsing during Windows downloads and background jobs.** `GamePortConsoleModel` now uses Swift `@Observable` with equality-guarded refreshes and tracked preference state (`hubFavorites`, `hubHidden`, `hubRunners`), so high-frequency console logs, Steam download ticks, storage-move progress, and unchanged refreshes no longer redraw Spotlight, Collection, or other unrelated screens.
 - **Faster library and playtime lookups.** `PlaySessionStore` now indexes per-game session aggregates so browsing Spotlight, Collection, Search, Game Details, and the Windows hub no longer linearly scans recent sessions on every refresh.
 
 ### Fixed

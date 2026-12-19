@@ -87,7 +87,7 @@ struct SettingsChangedSection: View {
     /// The engine folder (`SetupModel`), so the Changed list follows it.
     @ObservedObject var setup: SetupModel
     @ObservedObject private var controller = GameControllerService.shared
-    @ObservedObject private var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let onOpenGroup: (SettingsSection) -> Void
     let onActions: ([SettingsRowAction]) -> Void
     @Environment(\.seleneCanvas) private var canvas

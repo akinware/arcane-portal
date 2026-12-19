@@ -16,7 +16,7 @@ enum GamePortSettingsPage: Equatable {
 struct SettingsGamePortSection: View {
     let page: GamePortSettingsPage
     @ObservedObject var viewModel: AppViewModel
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let onActions: ([SettingsRowAction]) -> Void
     @Environment(\.seleneFocusedRowID) private var focusedRowID
     @Environment(\.seleneFocusedButton) private var focusedButton
@@ -910,7 +910,7 @@ struct SettingsGamePortSection: View {
 /// Controller-navigable Selene confirmation overlay for moving GamePort's data folder.
 /// Hosted by `SettingsView` so it covers the full screen and intercepts Settings gamepad and keyboard input.
 struct StorageMoveConfirmOverlay: View {
-    @ObservedObject var gp: GamePortConsoleModel
+    let gp: GamePortConsoleModel
     let pending: PendingStorageMove
     @Binding var focus: SeleneConfirmButton
     var onError: GamePortSettingsErrorHandler? = nil
