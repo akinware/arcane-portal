@@ -23,7 +23,7 @@ struct GamePortGameError: Identifiable {
 }
 
 /// Cached `plays.json` records for one profile, populated off `@MainActor`.
-struct PlaySessionCacheEntry: @unchecked Sendable, Equatable {
+struct PlaySessionCacheEntry: @unchecked Sendable {
     let modified: Date
     let sessions: [PlayRecord]
 }
