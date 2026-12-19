@@ -463,6 +463,14 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
+    func signOutGOG() {
+        gameport.gog.signOut()
+        gameport.gog.clearLibraryCache()
+        gogAccount = nil
+        gogLibrary = []
+        refresh()
+    }
+
     func downloadEpicGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil) {
         if let hubGame { clearGameError(for: hubGame) }
         job(

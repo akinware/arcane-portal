@@ -319,8 +319,7 @@ struct SettingsGamePortSection: View {
                 NSWorkspace.shared.open(GOGStorefront.loginURL)
                 gp.authPrompt = .gog
             } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             }
         }
     }
@@ -578,8 +577,7 @@ struct SettingsGamePortSection: View {
                 NSWorkspace.shared.open(GOGStorefront.loginURL)
                 gp.authPrompt = .gog
             } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             }
         })
 

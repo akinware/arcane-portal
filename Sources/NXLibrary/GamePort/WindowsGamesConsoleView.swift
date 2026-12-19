@@ -793,8 +793,7 @@ struct WindowsGamesConsoleView: View {
                 gp.refreshGOGLibrary()
             })
             actions.append(StageAction(id: "gog-signout", label: "Sign Out GOG", isMutating: true, isEnabled: gp.busy == nil) {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             })
         }
 
@@ -1602,7 +1601,7 @@ struct WindowsGamesConsoleView: View {
                                         .buttonStyle(.bordered)
                                         .overlay(stageFocusOverlay("gog-refresh"))
                                         .id("stage-gog-refresh")
-                                    Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }
+                                    Button("Sign Out") { gp.signOutGOG() }
                                         .buttonStyle(.bordered)
                                         .overlay(stageFocusOverlay("gog-signout"))
                                         .id("stage-gog-signout")
