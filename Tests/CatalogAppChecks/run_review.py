@@ -130,10 +130,21 @@ enum PlayedGame: Equatable {
     var launchDismissRequests = 0
     var isBuilding = false
     var catalogBuildRecoveries: [Int] = []
+    var libraryGames: [PortedGame] = []
+    var visibleCatalogGames: [CatalogGame] = []
+    var visibleWindowsGames: [UUID: UnifiedHubGame] = [:]
+    var librarySelection = LibrarySelectionState()
+    var playSessionStore: (any PlayHistory)? = nil
+    var router: Router? = nil
+    var usesFocusedGameLookup = false
     var currentFocusedCatalogGame: CatalogGame?
     var currentFocusedWindowsGame: UnifiedHubGame?
     var currentFocusedGame: PortedGame? { currentFocusedCatalogGame?.nxnativeGame }
+    // ACTUAL_FOCUSED_GAME
     var currentFocusedPlayedGame: PlayedGame? {
+        if usesFocusedGameLookup {
+            return focusedGame(for: router?.route, windowsGames: visibleWindowsGames)
+        }
         if let catalog = currentFocusedCatalogGame {
             if let native = catalog.nxnativeGame { return .nxnative(native) }
             if catalog.integration == .steam { return .steam(catalog) }
@@ -388,6 +399,50 @@ final class NativeMenus { var isTracking = false }
                 "Unplayable Windows games must disable Play while keeping Details and Game Options enabled")
         menu.viewModel.currentFocusedWindowsGame = nil
 
+        let collectionMenu = MenuHost()
+        collectionMenu.viewModel.router = collectionMenu.router
+        collectionMenu.viewModel.usesFocusedGameLookup = true
+        let nxFixture = PortedGame(name: "Switch Fixture", url: root.appendingPathComponent("Switch.app"),
+                                   platform: .macApp, sizeBytes: 1, modificationDate: Date())
+        let steamFixture = CatalogGame(steam: .init(appID: 99, name: "Steam Fixture"))
+        collectionMenu.viewModel.libraryGames = [nxFixture]
+        collectionMenu.viewModel.visibleCatalogGames = [.init(nxnative: nxFixture), steamFixture]
+        collectionMenu.router.route = .collection
+        collectionMenu.viewModel.librarySelection = LibrarySelectionState(selectedGameID: steamFixture.id)
+        _ = collectionMenu.viewModel.librarySelection.reconcileCatalog(
+            with: collectionMenu.viewModel.visibleCatalogGames, history: NoPlayHistory())
+        let activeCollection = collectionMenu.availability()
+        require(activeCollection.play && activeCollection.details && activeCollection.options,
+                "Active Collection selection must enable Play, Details, and Game Options")
+        collectionMenu.viewModel.librarySelection.query.filter = .favorites
+        let preReconcileEmpty = collectionMenu.availability()
+        require(!preReconcileEmpty.play && !preReconcileEmpty.details && !preReconcileEmpty.options,
+                "Filtering an active Collection selection to zero must disable Play, Details, and Game Options immediately")
+        _ = collectionMenu.viewModel.librarySelection.reconcileCatalog(
+            with: collectionMenu.viewModel.visibleCatalogGames, history: NoPlayHistory())
+        let emptyCollection = collectionMenu.availability()
+        require(collectionMenu.viewModel.librarySelection.selectedGameID == nil
+                && !emptyCollection.play && !emptyCollection.details && !emptyCollection.options,
+                "Empty Collection filter must clear selection and keep Play, Details, and Game Options disabled")
+        collectionMenu.viewModel.librarySelection.query.filter = .all
+        _ = collectionMenu.viewModel.librarySelection.reconcileCatalog(
+            with: collectionMenu.viewModel.visibleCatalogGames, history: NoPlayHistory(), preferredGameID: nil)
+        let restoredCollection = collectionMenu.availability()
+        require(collectionMenu.viewModel.librarySelection.selectedGameID == steamFixture.id
+                && restoredCollection.play && restoredCollection.details && restoredCollection.options,
+                "Clearing the Collection filter must return to the previous selection and re-enable Play, Details, and Game Options")
+        let winFixture = UnifiedHubGame(id: UUID(), title: "Windows Filter Fixture", playable: true)
+        collectionMenu.viewModel.visibleWindowsGames = [winFixture.id: winFixture]
+        collectionMenu.viewModel.librarySelection = LibrarySelectionState(selectedGameID: winFixture.id)
+        let activeWinCollection = collectionMenu.availability()
+        require(activeWinCollection.play && activeWinCollection.details && activeWinCollection.options,
+                "Active Windows Collection selection must enable Play, Details, and Game Options")
+        collectionMenu.viewModel.librarySelection.query.filter = .favorites
+        collectionMenu.viewModel.visibleWindowsGames = [:]
+        let emptyWinCollection = collectionMenu.availability()
+        require(!emptyWinCollection.play && !emptyWinCollection.details && !emptyWinCollection.options,
+                "Filtering an active Windows Collection selection to zero must disable Play, Details, and Game Options")
+
         let input = MenuHost()
         input.connectController()
         let received = InputRecorder()
@@ -480,6 +535,8 @@ for marker, signature in (
     host = host.replace(marker, declaration(coordinator, signature))
 host = host.replace('// ACTUAL_AVAILABILITY_TYPE', declaration(
     'Sources/NXLibrary/Services/NativeMenuCommands.swift', 'struct NativeMenuAvailability'))
+host = host.replace('// ACTUAL_FOCUSED_GAME', declaration(
+    'Sources/NXLibrary/ViewModels/AppViewModel+Controller.swift', '    func focusedGame('))
 host = host.replace('// ACTUAL_MENU', declaration(
     'Sources/NXLibrary/Views/Shell/AppShellView.swift', '    private var nativeMenuAvailability:'))
 host = host.replace('// ACTUAL_DIALOG', declaration(
