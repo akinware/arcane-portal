@@ -812,14 +812,16 @@ struct WindowsOptionsView: View {
                 })
             }
 
+            let isLaunchingThisProfile = gp.launchState.profileID == profile.id
             list.append(OptionItem(
                 id: .stopProfile,
                 icon: .close,
                 title: "Stop",
                 about: "Stops Wine processes running inside this game's Windows environment.",
-                enabled: !isBusy
+                enabled: !isBusy || isLaunchingThisProfile
             ) {
-                gp.job("Stopping") { k, _ in try k.stop(profile.id); return "Stopped" }
+                onClose()
+                gp.stopLaunch(profileID: profile.id)
             })
 
             if recipe == nil {
@@ -1067,6 +1069,18 @@ struct WindowsOptionsView: View {
                         Label(verdict.summary, systemImage: verdict.works > 0 ? "person.2.fill" : "person.2")
                             .seleneFont(15)
                             .foregroundColor(SeleneTheme.ink75)
+                    }
+                }
+                if !gp.statusLog.isEmpty {
+                    Text("Recent log")
+                        .seleneFont(15, .semibold)
+                        .foregroundColor(SeleneTheme.ink75)
+                        .padding(.top, canvas.u(4))
+                    ForEach(Array(gp.statusLog.suffix(6).enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .seleneFont(13, .regular, design: .monospaced)
+                            .foregroundColor(line.hasPrefix("✗") ? SeleneTheme.untested : SeleneTheme.ink60)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Text(gp.telemetryEnabled

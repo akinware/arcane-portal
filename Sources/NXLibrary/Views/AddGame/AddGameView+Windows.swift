@@ -169,6 +169,11 @@ extension AddGameView {
             return rows
         }
         let busy = hub.busy
+        if let busy {
+            let detail = hub.statusLog.last?.trimmingCharacters(in: .whitespaces)
+            let statusText = (detail.map { !$0.isEmpty } == true) ? "\(busy) · \(detail!)" : busy
+            rows.append(AddGameRow(id: "windowsCatalogBusy", kind: .note, title: statusText))
+        }
         for recipe in matches {
             let existingProfile = hub.profile(for: recipe)
             let fps = recipe.steamAppID.flatMap { hub.communityVerdicts[$0]?.first?.avgFPS }
