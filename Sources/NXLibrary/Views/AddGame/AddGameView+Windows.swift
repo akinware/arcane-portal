@@ -1,8 +1,18 @@
 import SwiftUI
+import GamePortKit
 import NXLibraryCore
 
-/// Add a Windows game, on Add game's first step: an installer (`.exe`, `.msi`) or a game's own `.exe` gets a
-/// Windows environment of its own (`GamePortConsoleModel.addWindowsGame`) and lands in the library.
+/// Store and verification filters for browsing GamePort's Windows recipe catalog inside Add Game.
+enum WindowsCatalogFilter: String, CaseIterable {
+    case all = "All"
+    case verified = "Verified"
+    case mySteam = "My Steam"
+    case battlenet = "Battle.net"
+    case ready = "Ready"
+}
+
+/// Add a Windows game, on Add game's first step: an installer (`.exe`, `.msi`) or a game's own `.exe`,
+/// browsing GamePort's Windows recipe catalog, or searching the Steam Store to add any Windows Steam title.
 extension AddGameView {
     /// The add is under way: its job is the one GamePort is running.
     private var windowsAdding: Bool { windowsJob != nil && hub.busy == windowsJob }
@@ -13,15 +23,78 @@ extension AddGameView {
         return String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
     }
 
+    private var filteredWindowsRecipes: [Recipe] {
+        let base: [Recipe]
+        switch windowsCatalogFilter {
+        case .all:
+            base = hub.recipes
+        case .verified:
+            base = hub.recipes.filter { $0.status == .verified }
+        case .mySteam:
+            base = hub.matchedOwnedSteamRecipes
+        case .battlenet:
+            base = hub.recipes.filter { $0.launch == .battlenet }
+        case .ready:
+            let installedIDs = Set(hub.profiles.compactMap(\.recipeID))
+            base = hub.recipes.filter { installedIDs.contains($0.id) }
+        }
+        let q = windowsCatalogQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return Array(base.prefix(40)) }
+        let words = q.lowercased().split(separator: " ").map(String.init)
+        return Array(base.filter { recipe in
+            let hay = "\(recipe.title) \(recipe.id) \(recipe.steamAppID.map(String.init) ?? "")".lowercased()
+            return words.allSatisfy { hay.contains($0) }
+        }.prefix(40))
+    }
+
     var windowsRows: [AddGameRow] {
         let hasEngine = hub.preferredWindowsEngineID() != nil
-        guard let draft = windowsDraft else {
-            return [AddGameRow(id: "windowsGame", kind: .action(chooseWindowsFile), icon: .monitor,
-                               title: L10n.text("Add a Windows game"),
-                               about: hasEngine ? L10n.text("Its installer (.exe or .msi) or the game’s own .exe. It gets a Windows environment of its own.")
-                                   : L10n.text("Set up Windows games first, in Windows Games."),
-                               enabled: hasEngine)]
+        if let draft = windowsDraft {
+            return windowsDraftRows(draft: draft, hasEngine: hasEngine)
         }
+        var rows: [AddGameRow] = [
+            AddGameRow(id: "windowsGame", kind: .action(chooseWindowsFile), icon: .monitor,
+                       title: L10n.text("Add a Windows game"),
+                       about: hasEngine
+                           ? L10n.text("Its installer (.exe or .msi) or the game’s own .exe. It gets a Windows environment of its own.")
+                           : "Set up a Windows engine first in Settings → Windows (GamePort).",
+                       enabled: hasEngine),
+            AddGameRow(id: "windowsSteamSearch", kind: .action {
+                editing = nil
+                showAddSteam = true
+            }, icon: .search,
+                       title: "Search Steam for a Windows game…",
+                       about: "Search the Steam Store or paste an App ID / URL to add any Windows Steam title.",
+                       enabled: hub.busy == nil),
+        ]
+        if !hasEngine {
+            rows.append(AddGameRow(id: "windowsEngineSetup", kind: .action {
+                close {
+                    porting.addGameDidLeave()
+                    router.openSettings(.gamePort)
+                }
+            }, icon: .settings,
+                                   title: "Set up Windows engines…",
+                                   about: "Opens Settings → Windows (GamePort) for 1-Click Guided Setup, Epic, and GOG.",
+                                   compact: true))
+        }
+        let catalogAbout = windowsCatalogOpen
+            ? "Hide the Windows recipe catalog."
+            : "Browse \(hub.recipes.count) supported Windows recipes by store or verification status."
+        rows.append(AddGameRow(id: "windowsCatalogToggle", kind: .action {
+            windowsCatalogOpen.toggle()
+            if windowsCatalogOpen { hub.refresh() }
+        }, icon: .collections,
+                               title: windowsCatalogOpen ? "Hide Windows recipe catalog" : "Browse Windows recipe catalog",
+                               about: catalogAbout,
+                               compact: true))
+        if windowsCatalogOpen {
+            rows += windowsCatalogRows(hasEngine: hasEngine)
+        }
+        return rows
+    }
+
+    private func windowsDraftRows(draft: WindowsGameDraft, hasEngine: Bool) -> [AddGameRow] {
         var rows = [AddGameRow(id: "windowsHeading", kind: .heading, title: L10n.text("Windows game"))]
         let file = draft.file.lastPathComponent
         if windowsAdding {
@@ -62,6 +135,127 @@ extension AddGameView {
                                about: (draft.file.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath,
                                compact: true))
         return rows
+    }
+
+    private func windowsCatalogRows(hasEngine: Bool) -> [AddGameRow] {
+        var rows: [AddGameRow] = [
+            AddGameRow(id: "windowsCatalogHeading", kind: .heading, title: "Windows recipe catalog"),
+        ]
+        let filters = WindowsCatalogFilter.allCases
+        let filterIndex = filters.firstIndex(of: windowsCatalogFilter) ?? 0
+        rows.append(AddGameRow(
+            id: "windowsCatalogFilter",
+            kind: .choice(values: filters.map(\.rawValue), index: filterIndex, select: { index in
+                guard filters.indices.contains(index) else { return }
+                windowsCatalogFilter = filters[index]
+            }),
+            title: "Filter",
+            about: "Filter recipes by store or verification status.",
+            compact: true
+        ))
+        rows.append(AddGameRow(
+            id: "windowsCatalogSearch",
+            kind: .field($windowsCatalogQuery, placeholder: "Title, recipe ID, or Steam App ID"),
+            title: "Search catalog",
+            compact: true
+        ))
+        let matches = filteredWindowsRecipes
+        if matches.isEmpty {
+            rows.append(AddGameRow(
+                id: "windowsCatalogEmpty",
+                kind: .note,
+                title: "No Windows recipes match this filter. Try another filter or search the Steam Store above."
+            ))
+            return rows
+        }
+        let busy = hub.busy
+        if let busy {
+            let detail = hub.statusLog.last?.trimmingCharacters(in: .whitespaces)
+            let statusText = (detail.map { !$0.isEmpty } == true) ? "\(busy) · \(detail!)" : busy
+            rows.append(AddGameRow(id: "windowsCatalogBusy", kind: .note, title: statusText))
+        }
+        for recipe in matches {
+            let existingProfile = hub.profile(for: recipe)
+            let fps = recipe.steamAppID.flatMap { hub.communityVerdicts[$0]?.first?.avgFPS }
+            var parts: [String] = []
+            if existingProfile != nil { parts.append("Ready") }
+            else if recipe.status == .verified { parts.append("Verified") }
+            if recipe.launch == .battlenet { parts.append("Battle.net") }
+            else if let appID = recipe.steamAppID { parts.append("Steam \(appID)") }
+            parts.append(recipe.renderer.rawValue.uppercased())
+            if let fps { parts.append("\(Int(fps.rounded())) FPS") }
+            rows.append(AddGameRow(
+                id: "windowsRecipe:\(recipe.id)",
+                kind: .action { addOrOpenWindowsRecipe(recipe) },
+                icon: existingProfile != nil ? .check : .add,
+                title: recipe.title,
+                about: parts.joined(separator: " · "),
+                enabled: existingProfile != nil || (hasEngine && busy == nil),
+                compact: true,
+                checked: existingProfile != nil
+            ))
+        }
+        return rows
+    }
+
+    private func addOrOpenWindowsRecipe(_ recipe: Recipe) {
+        if let profile = hub.profile(for: recipe) {
+            let gameID = UnifiedHubGame.stableUUID(for: "hub:profile:\(profile.id)")
+            close { leave() }
+            router.requestSpotlightSelect(gameID)
+            return
+        }
+        guard hub.preferredWindowsEngineID() != nil, hub.busy == nil else { return }
+        editing = nil
+        let recipeID = recipe.id
+        let title = recipe.title
+        hub.job("Setting up \(title)", then: {
+            guard let created = hub.profiles.first(where: { $0.recipeID == recipeID }) else { return }
+            let gameID = UnifiedHubGame.stableUUID(for: "hub:profile:\(created.id)")
+            if router.route == .addGame { close { leave() } }
+            router.requestSpotlightSelect(gameID)
+        }) { kit, progress in
+            try kit.createProfile(recipeID: recipeID, progress: progress).id
+        }
+    }
+
+    func runWindowsSteamSearch() {
+        let q = steamSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        if let id = SteamStore.parseAppID(q) {
+            searchingSteam = true
+            Task {
+                let title = (try? await SteamStore.fetchTitle(appID: id)) ?? "Steam Game \(id)"
+                await MainActor.run {
+                    steamResults = [SteamStore.SearchResult(id: id, name: title)]
+                    searchingSteam = false
+                }
+            }
+            return
+        }
+        searchingSteam = true
+        Task {
+            let results = (try? await SteamStore.search(q)) ?? []
+            await MainActor.run {
+                steamResults = results
+                searchingSteam = false
+            }
+        }
+    }
+
+    func addSteamSearchResult(_ item: SteamStore.SearchResult) {
+        do {
+            let added = try hub.gameport.addCustomSteamGame(appID: item.id, title: item.name, renderer: .dxmt)
+            hub.refresh()
+            showAddSteam = false
+            hub.say("✓ \(L10n.format("Added %@", [added.title]))")
+            windowsCatalogOpen = true
+            windowsCatalogFilter = .all
+            windowsCatalogQuery = added.title
+            focusedID = "windowsRecipe:\(added.id)"
+        } catch {
+            hub.say("✗ \(error)")
+        }
     }
 
     func chooseWindowsFile() {

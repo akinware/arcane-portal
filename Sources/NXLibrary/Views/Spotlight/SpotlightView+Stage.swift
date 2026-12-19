@@ -262,8 +262,7 @@ extension SpotlightView {
                     onHoverPill: { index in
                         guard !state.isLifted, state.focus == .pills, !isGliding else { return }
                         mutate { $0.pillIndex = index }
-                    },
-                    onOpenCatalog: { router.openWindowsGames() })
+                    })
                     .id(hubGame.id)
                     .spotlightBlock(.head)
 

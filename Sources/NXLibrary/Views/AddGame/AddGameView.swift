@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import GamePortKit
 import NXLibraryCore
 
 /// Add game, in Game options' manner: the home stays behind, blurred and lightly
@@ -35,6 +36,15 @@ struct AddGameView: View {
     @State var windowsDraft: WindowsGameDraft?
     /// The job adding it, while GamePort runs it and after it failed.
     @State var windowsJob: String?
+    /// Windows recipe catalog browsing state inside Add Game.
+    @State var windowsCatalogOpen = false
+    @State var windowsCatalogFilter: WindowsCatalogFilter = .all
+    @State var windowsCatalogQuery = ""
+    /// In-app Steam store search overlay for adding any Windows Steam game.
+    @State var showAddSteam = false
+    @State var steamSearch = ""
+    @State var steamResults: [SteamStore.SearchResult] = []
+    @State var searchingSteam = false
     @ObservedObject var hub = GamePortConsoleModel.shared
     @State var focusedID: String?
     @State private var keyMonitor: Any?
@@ -59,16 +69,28 @@ struct AddGameView: View {
             SeleneTheme.scrim45
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
-                .onTapGesture { if !confirmDiscard { requestClose() } }
+                .onTapGesture { if !confirmDiscard && !showAddSteam { requestClose() } }
             VStack(spacing: 0) {
                 column(rows, focused: focused)
                 if showsHints {
                     SeleneHintsBar(left: [HintItem(.b, backLabel, action: handleBack)], right: [HintItem(.a, aLabel(focused))],
                                    bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
-                        .opacity(confirmDiscard ? 0 : 1)
+                        .opacity(confirmDiscard || showAddSteam ? 0 : 1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if showAddSteam {
+                WindowsAddSteamOverlay(
+                    searchText: $steamSearch,
+                    isSearching: searchingSteam,
+                    results: steamResults,
+                    gamepad: .nxAddGameGamepadAction,
+                    onSearch: { runWindowsSteamSearch() },
+                    onAdd: { item in addSteamSearchResult(item) },
+                    onClose: { showAddSteam = false }
+                )
+                .transition(.opacity)
+            }
             if confirmDiscard {
                 ZStack {
                     SeleneTheme.scrim45.ignoresSafeArea()
@@ -85,6 +107,7 @@ struct AddGameView: View {
         }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted, perform: drop)
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirmDiscard)
+        .animation(reduceMotion ? nil : SeleneTheme.quick, value: showAddSteam)
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: dropTargeted)
         .onAppear(perform: appear)
         .onDisappear(perform: removeKeyMonitor)
@@ -100,7 +123,7 @@ struct AddGameView: View {
             if canAdd, focusedID == nil || focusedID == "choose" || focusedID == "chooseFiles" { focusedID = "continue" }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxAddGameGamepadAction)) { note in
-            guard !viewModel.showSetupCheck else { return }
+            guard !viewModel.showSetupCheck, !showAddSteam else { return }
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
         }
@@ -134,7 +157,7 @@ struct AddGameView: View {
                                 .padding(.bottom, canvas.u(12))
                         }
                         ForEach(rows) { row in
-                            addGameRow(row, focused: row.id == focused?.id && !confirmDiscard)
+                            addGameRow(row, focused: row.id == focused?.id && !confirmDiscard && !showAddSteam)
                                 .id(row.id)
                         }
                     }
@@ -374,6 +397,7 @@ struct AddGameView: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard router.route == .addGame,
+                  !showAddSteam,
                   !NativeMenuCommands.shared.isTracking,
                   viewModel.allowsScreenInput,
                   !router.isMenuPresented,

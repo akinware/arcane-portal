@@ -220,8 +220,7 @@ final class AppSettingsStoreTests: XCTestCase {
         // Older settings show the Mods card too.
         let old = Data(#"{"spotlightCards":["activity"]}"#.utf8)
         var s = try JSONDecoder().decode(AppSettings.self, from: old)
-        // The Windows Games card is on by default.
-        XCTAssertEqual(s.visibleSpotlightCards, [.windowsGames, .activity, .mods])
+        XCTAssertEqual(s.visibleSpotlightCards, [.activity, .mods])
         s.visibleSpotlightCards = [.surprise, .mods]
         XCTAssertEqual(s.spotlightCards, [.surprise], "the released app cannot read a card it does not know")
         let json = String(decoding: try JSONEncoder().encode(s), as: UTF8.self)
@@ -232,7 +231,7 @@ final class AppSettingsStoreTests: XCTestCase {
         // A list that somehow holds the card keeps it out of the saved cards.
         let stray = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"spotlightCards":["mods","addGame"]}"#.utf8))
         XCTAssertEqual(stray.spotlightCards, [.addGame])
-        XCTAssertEqual(stray.visibleSpotlightCards, [.windowsGames, .mods, .addGame])
+        XCTAssertEqual(stray.visibleSpotlightCards, [.mods, .addGame])
     }
 
     func testSettingsWithRetiredSteamGridDBKeyStillDecode() throws {
@@ -240,6 +239,14 @@ final class AppSettingsStoreTests: XCTestCase {
         let s = try JSONDecoder().decode(AppSettings.self, from: old)
         XCTAssertEqual(s.backgroundShade, .deep)
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(s), as: UTF8.self).contains("steamGridDbApiKey"))
+    }
+
+    func testSettingsWithRetiredShowsWindowsCardStillDecode() throws {
+        let old = Data(#"{"showsWindowsCard":true,"spotlightCards":["windowsGames","activity"]}"#.utf8)
+        let s = try JSONDecoder().decode(AppSettings.self, from: old)
+        XCTAssertTrue(s.showsWindowsCard)
+        XCTAssertEqual(s.spotlightCards, [.activity])
+        XCTAssertEqual(s.visibleSpotlightCards, [.activity, .mods])
     }
 
     func testOldSettingsFileDecodesWithDefaults() throws {

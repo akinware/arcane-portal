@@ -69,7 +69,7 @@ extension CollectionView {
         } else if let hubGame = hubGames.first(where: { $0.id == id }) {
             SoundEffectService.shared.play(.click)
             guard hub.busy == nil, !hub.launchState.isLaunching else { return }
-            if hub.playRoute(for: hubGame) == .storesSetup { router.openWindowsGames() }
+            if hub.playRoute(for: hubGame) == .storesSetup { router.openSettings(.gamePort) }
             else { hub.activateUnifiedGame(hubGame) }
         }
     }

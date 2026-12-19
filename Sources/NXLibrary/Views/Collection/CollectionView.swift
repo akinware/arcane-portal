@@ -154,7 +154,7 @@ struct CollectionView: View {
                     .frame(width: canvas.u(1100), alignment: .topLeading)
                     .offset(x: canvas.u(80), y: canvas.u(110))
             } else if let hubGame = selectedHubGame {
-                UnifiedHubSpotlightInfo(game: hubGame, collection: true, onOpenCatalog: { router.openWindowsGames() })
+                UnifiedHubSpotlightInfo(game: hubGame, collection: true)
                     .id(hubGame.id)
                     .frame(width: canvas.u(1100), alignment: .topLeading)
                     .offset(x: canvas.u(80), y: canvas.u(110))

@@ -14,7 +14,7 @@ struct WindowsOptionsView: View {
     let game: UnifiedHubGame
     let origin: GameOptionsOrigin
     let onClose: () -> Void
-    let onOpenCatalog: () -> Void
+    let onOpenSettings: () -> Void
 
     enum Level: Equatable {
         case main
@@ -37,6 +37,8 @@ struct WindowsOptionsView: View {
         case useGamePortSettings
         case engine
         case graphics
+        case scaling
+        case executionRunner
         case metalFX
         case performanceCores
         case x87Acceleration
@@ -45,7 +47,9 @@ struct WindowsOptionsView: View {
         case copyDiagnosticReport
         case measureFPSLab
         // Maintenance
+        case bridgeAction
         case takeSnapshot
+        case rollbackSnapshot
         case updateGame
         case stopProfile
         case chooseProgram
@@ -147,14 +151,6 @@ struct WindowsOptionsView: View {
 
     private var verdicts: [CommunityVerdict] {
         current.steamAppID.flatMap { gp.communityVerdicts[$0] } ?? []
-    }
-
-    private var focusRecipeID: String? {
-        switch current.kind {
-        case .profile(let profile, let recipe): return recipe?.id ?? profile.recipeID
-        case .ownedSteam(_, let recipe): return recipe?.id
-        case .crossOverBottle, .highball, .storefront: return nil
-        }
     }
 
     private var engineName: String { gp.engineName(for: current) }
@@ -404,7 +400,7 @@ struct WindowsOptionsView: View {
                 enabled: !isBusy
             ) {
                 onClose()
-                if activeRoute == .storesSetup { onOpenCatalog() }
+                if activeRoute == .storesSetup { onOpenSettings() }
                 else { gp.perform(activeRoute, for: current) }
             }
         ]
@@ -418,7 +414,7 @@ struct WindowsOptionsView: View {
                 enabled: !isBusy
             ) {
                 onClose()
-                if other == .storesSetup { onOpenCatalog() }
+                if other == .storesSetup { onOpenSettings() }
                 else { gp.perform(other, for: current) }
             })
         }
@@ -586,6 +582,51 @@ struct WindowsOptionsView: View {
                 cycleRenderer(1)
             })
 
+            let scalingLabels = ["Auto", "1× Native (Faster)", "Retina HiDPI"]
+            let scalingIndex = profile.retinaMode == nil ? 0 : (profile.retinaMode == true ? 2 : 1)
+            let cycleScaling: (Int) -> Void = { delta in
+                guard !isBusy else {
+                    SoundEffectService.shared.play(.error)
+                    return
+                }
+                let next = (scalingIndex + delta + scalingLabels.count) % scalingLabels.count
+                gp.updateProfile(profile.id) { $0.retinaMode = next == 0 ? nil : (next == 2) }
+            }
+            list.append(OptionItem(
+                id: .scaling,
+                icon: .monitor,
+                title: "Display scaling",
+                about: "1× Native improves frame rate on Retina displays; Auto follows the recipe.",
+                enabled: !isBusy,
+                trailing: .cycle(scalingLabels[scalingIndex]),
+                cycle: cycleScaling
+            ) {
+                cycleScaling(1)
+            })
+
+            let runners = ExecutionRunner.allCases
+            let activeRunner = profile.executionRunner ?? .rosetta
+            let cycleRunner: (Int) -> Void = { delta in
+                guard !isBusy, !runners.isEmpty else {
+                    SoundEffectService.shared.play(.error)
+                    return
+                }
+                let idx = runners.firstIndex(of: activeRunner) ?? 0
+                let next = runners[(idx + delta + runners.count) % runners.count]
+                gp.updateProfile(profile.id) { $0.executionRunner = next == .rosetta ? nil : next }
+            }
+            list.append(OptionItem(
+                id: .executionRunner,
+                icon: .rocket,
+                title: "Execution runner",
+                about: "CPU translation layer for this game (Rosetta or experimental AArchX).",
+                enabled: !isBusy,
+                trailing: .cycle(activeRunner.rawValue),
+                cycle: cycleRunner
+            ) {
+                cycleRunner(1)
+            })
+
             let metalFXOn = profile.metalFX ?? false
             list.append(OptionItem(
                 id: .metalFX,
@@ -655,7 +696,12 @@ struct WindowsOptionsView: View {
                 title: "Copy Diagnostic Report",
                 about: "Copies a redacted compatibility and log report to your clipboard."
             ) {
-                let report = gp.gameport.diagnosticReport(profileID: profile.id)
+                let report: String
+                if case .needsAttention(let id, let diagnosis) = gp.launchState, id == profile.id {
+                    report = gp.gameport.diagnosticReport(profileID: profile.id, diagnosis: diagnosis)
+                } else {
+                    report = gp.gameport.diagnosticReport(profileID: profile.id)
+                }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(report, forType: .string)
                 gp.say("✓ Copied redacted diagnostic report")
@@ -690,11 +736,42 @@ struct WindowsOptionsView: View {
         var list: [OptionItem] = []
 
         if let profile {
+            if recipe?.launch != .battlenet, let appID = current.steamAppID, gp.bridgeStatus.overlayInstalled {
+                let ac = recipe.flatMap { AntiCheatDB.bundled.entry(for: $0) }
+                if case .allowed = SteamBridge.vacDecision(for: ac) {
+                    if let exe = gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: current.filesTitle) {
+                        list.append(OptionItem(
+                            id: .bridgeAction,
+                            icon: .play,
+                            title: "Play via Steam Bridge",
+                            about: "Depot ready (\(exe.lastPathComponent)). \(gp.bridgeStatus.isReadyToLaunch ? "Connected to native Mac Steam." : "Install & run native Mac Steam.app to launch.")",
+                            enabled: gp.bridgeStatus.isReadyToLaunch && !isBusy
+                        ) {
+                            onClose()
+                            gp.launchViaBridge(title: current.title, executable: exe, game: current) { _, _ in profile.id }
+                        })
+                    } else {
+                        let isDownloading = gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true
+                        list.append(OptionItem(
+                            id: .bridgeAction,
+                            icon: .download,
+                            title: isDownloading ? "Show Steam Download" : "Download via Steam Bridge",
+                            about: "Downloads the Windows game in-app (Steam Mobile QR sign-in) without running Windows Steam.",
+                            enabled: isDownloading || !isBusy
+                        ) {
+                            onClose()
+                            gp.startSteamDownload(appID: appID, title: current.title, origin: .spotlight, vacNote: false)
+                        })
+                    }
+                }
+            }
+
+            let snaps = gp.snapshots(for: profile)
             list.append(OptionItem(
                 id: .takeSnapshot,
                 icon: .save,
                 title: "Take Snapshot",
-                about: "Saves this game's Windows copy so you can roll back after a change.",
+                about: "APFS Snapshots (\(snaps.count)) · Saves this game's Windows copy so you can roll back after a change.",
                 help: "Saves this game's Windows copy so you can roll back after a change.",
                 enabled: !isBusy
             ) {
@@ -702,6 +779,22 @@ struct WindowsOptionsView: View {
                     try k.profiles.createSnapshot(profile.id, name: nil).name
                 }
             })
+
+            if let latest = snaps.first {
+                list.append(OptionItem(
+                    id: .rollbackSnapshot,
+                    icon: .restore,
+                    title: "Rollback to \(latest.name)",
+                    about: "Restores this game's Windows environment to the latest APFS snapshot.",
+                    help: "Restores this game's Windows environment to the latest APFS snapshot.",
+                    enabled: !isBusy
+                ) {
+                    gp.job("Rollback \(current.title)") { k, _ in
+                        _ = try k.restore(profile.id, snapshot: latest.name)
+                        return "Restored \(latest.name)"
+                    }
+                })
+            }
 
             if let appID = current.steamAppID,
                gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: current.filesTitle) != nil {
@@ -719,14 +812,16 @@ struct WindowsOptionsView: View {
                 })
             }
 
+            let isLaunchingThisProfile = gp.launchState.profileID == profile.id
             list.append(OptionItem(
                 id: .stopProfile,
                 icon: .close,
                 title: "Stop",
                 about: "Stops Wine processes running inside this game's Windows environment.",
-                enabled: !isBusy
+                enabled: !isBusy || isLaunchingThisProfile
             ) {
-                gp.job("Stopping") { k, _ in try k.stop(profile.id); return "Stopped" }
+                onClose()
+                gp.stopLaunch(profileID: profile.id)
             })
 
             if recipe == nil {
@@ -788,11 +883,11 @@ struct WindowsOptionsView: View {
             list.append(OptionItem(
                 id: .advancedSettings,
                 icon: .settings,
-                title: focusRecipeID == nil ? "Stores & Setup…" : "Advanced Settings…",
-                about: "Opens this game in the Windows Games console."
+                title: "Windows & Engines Settings…",
+                about: "Opens Settings → Windows (GamePort) for Guided Setup, engines, storage, and Epic or GOG sign-in."
             ) {
-                gp.focusRecipeID = focusRecipeID
-                onOpenCatalog()
+                onClose()
+                onOpenSettings()
             })
         }
 
@@ -881,6 +976,32 @@ struct WindowsOptionsView: View {
                     Text("GamePort has no recipe for this game yet. It starts with safe defaults: \(GameSetup.rendererName(.dxmt)) graphics and MSync.")
                         .seleneFont(15).foregroundColor(SeleneTheme.ink75)
                 }
+                if recipe?.launch != .battlenet, let appID = current.steamAppID, gp.bridgeStatus.overlayInstalled {
+                    let ac = recipe.flatMap { AntiCheatDB.bundled.entry(for: $0) }
+                    let vacDecision = SteamBridge.vacDecision(for: ac)
+                    let depotExe = gp.gameport.steamDepot.downloadedExecutable(appID: appID, preferredName: current.filesTitle)
+                    let bridgeDetail: String = {
+                        if case .blocked = vacDecision {
+                            return "VAC game · use Windows Steam for online play."
+                        }
+                        if let exe = depotExe {
+                            return "Depot ready (\(exe.lastPathComponent)). \(gp.bridgeStatus.isReadyToLaunch ? "Connected to native Mac Steam." : "Install & run native Mac Steam.app to launch.")"
+                        }
+                        return "Downloads the Windows game in-app (Steam Mobile QR sign-in) without running Windows Steam."
+                    }()
+                    infoLine(icon: "bolt.horizontal.circle.fill", title: "Steam Bridge", detail: bridgeDetail)
+                }
+                if let recipe, !recipe.notes.isEmpty, (isClean || setup == nil || setup?.notes.isEmpty == true) {
+                    Text("Game Notes")
+                        .seleneFont(15, .semibold)
+                        .foregroundColor(SeleneTheme.ink75)
+                        .padding(.top, canvas.u(4))
+                    ForEach(recipe.notes, id: \.self) { note in
+                        Label(note, systemImage: "text.bubble")
+                            .seleneFont(14)
+                            .foregroundColor(SeleneTheme.ink75)
+                    }
+                }
             }
             .padding(canvas.u(22))
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -895,6 +1016,14 @@ struct WindowsOptionsView: View {
         VStack(alignment: .leading, spacing: canvas.u(10)) {
             sectionHeading("How it ran")
             VStack(alignment: .leading, spacing: canvas.u(12)) {
+                if let recipe {
+                    let evidence = gp.evidence(for: recipe)
+                    infoLine(
+                        icon: evidence.level == .blocked ? "xmark.octagon.fill" : "checkmark.shield.fill",
+                        title: evidence.title,
+                        detail: evidence.detail ?? "Compatibility verdict for this game."
+                    )
+                }
                 if recentSessions.prefersWindowsSteamOverBridge {
                     infoLine(
                         icon: "arrow.triangle.branch",
@@ -940,6 +1069,18 @@ struct WindowsOptionsView: View {
                         Label(verdict.summary, systemImage: verdict.works > 0 ? "person.2.fill" : "person.2")
                             .seleneFont(15)
                             .foregroundColor(SeleneTheme.ink75)
+                    }
+                }
+                if !gp.statusLog.isEmpty {
+                    Text("Recent log")
+                        .seleneFont(15, .semibold)
+                        .foregroundColor(SeleneTheme.ink75)
+                        .padding(.top, canvas.u(4))
+                    ForEach(Array(gp.statusLog.suffix(6).enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .seleneFont(13, .regular, design: .monospaced)
+                            .foregroundColor(line.hasPrefix("✗") ? SeleneTheme.untested : SeleneTheme.ink60)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Text(gp.telemetryEnabled
