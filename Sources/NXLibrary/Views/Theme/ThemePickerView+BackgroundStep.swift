@@ -18,11 +18,13 @@ extension ThemePickerView {
             }
             HStack(alignment: .top, spacing: canvas.u(50)) {
                 if let browse = browser.state {
-                    OnlineBrowsePanel(state: browse, loading: browser.loading, failed: browser.failed,
+                    OnlineBrowsePanel(state: browse, phase: browser.phase, loading: browser.loading, failed: browser.failed,
+                                      errorMessage: browser.errorMessage,
                                       downloadingID: transfer.itemID, progress: transfer.progress,
                                       downloaded: Set(theme.wallpapers.map(\.id)),
                                       searchText: $searchText, searchFocused: $searchFocused,
-                                      onSubmit: submitSearch, onChip: tapChip, onTile: tapTile)
+                                      onSubmit: submitSearch, onChip: tapChip, onTile: tapTile,
+                                      onRetry: retryBrowse, onClearSearch: clearBrowseSearch)
                 } else {
                 VStack(alignment: .leading, spacing: 0) {
                     tabs
