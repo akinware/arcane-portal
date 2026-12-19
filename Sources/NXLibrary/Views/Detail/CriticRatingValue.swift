@@ -15,8 +15,8 @@ struct CriticRatingValue: View {
                 HStack(alignment: .center, spacing: canvas.u(8)) {
                     HStack(spacing: canvas.u(2)) {
                         ForEach(Array(rating.starFills.enumerated()), id: \.offset) { _, fill in
-                            Image(systemName: "star.fill")
-                                .foregroundColor(SeleneTheme.ink.opacity(0.18))
+                            Image(systemName: "star")
+                                .foregroundColor(SeleneTheme.ink60)
                                 .overlay(alignment: .leading) {
                                     Image(systemName: "star.fill")
                                         .foregroundColor(SeleneTheme.ink90)
