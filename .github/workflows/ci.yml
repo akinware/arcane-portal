@@ -2,10 +2,17 @@ name: Checks
 
 on:
   push:
+    branches:
+      - '**'
+    tags-ignore:
+      - '**'
   pull_request:
 
 permissions:
   contents: read
+
+env:
+  GAMEPORT_REF: ea53d459441a17c770d04e15bbc4b6a6f9a8439f
 
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
@@ -23,15 +30,32 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: akinware/gameport
+          ref: ${{ env.GAMEPORT_REF }}
           path: gameport-checkout
           persist-credentials: false
       - name: GamePortKit beside the app
         run: mv gameport-checkout ../gameport
       - name: Newest Xcode on the runner
+        id: xcode
         run: |
           xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-          "$xcode/Contents/Developer/usr/bin/xcodebuild" -version
+          version_output="$("$xcode/Contents/Developer/usr/bin/xcodebuild" -version)"
+          printf '%s\n' "$version_output"
+          xcode_version="$(printf '%s\n' "$version_output" | tr '\n' ' ' | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+|-+$//g')"
+          test -n "$xcode_version"
+          echo "version=$xcode_version" >> "$GITHUB_OUTPUT"
+      - name: Cache Swift build artifacts
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .build
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ env.GAMEPORT_REF }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ env.GAMEPORT_REF }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ env.GAMEPORT_REF }}-
       - name: Lint Python scripts
         uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
         with:
