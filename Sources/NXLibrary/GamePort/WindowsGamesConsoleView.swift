@@ -51,6 +51,8 @@ struct WindowsGamesConsoleView: View {
     @State private var steamResults: [SteamStore.SearchResult] = []
     @State private var searchingSteam = false
     @State private var authPrompt: StorefrontKind?
+    @State private var storefrontSearch = ""
+    @State private var showManualGOGID = false
     @State private var gogDownloadID = ""
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
@@ -604,7 +606,7 @@ struct WindowsGamesConsoleView: View {
                     gp.job("Lab Benchmark (\(recipe.title))") { k, p in
                         let res = try await k.lab(profile.id, seconds: 45, progress: p)
                         if let stats = res.steady ?? res.whole {
-                            return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, res.renderer.rawValue, res.verdict.rawValue)
+                            return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, GamePortDisplay.rendererName(res.renderer), res.verdict.rawValue)
                         }
                         return "Lab finished: \(res.verdict.rawValue)"
                     }
@@ -702,19 +704,19 @@ struct WindowsGamesConsoleView: View {
                 let next = all[(idx + 1) % all.count]
                 gp.updateProfile(profile.id) { $0.executionRunner = next == .rosetta ? nil : next }
             })
-            actions.append(StageAction(id: "perf-pcores", label: "Toggle P-Cores", isMutating: false, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "perf-pcores", label: L10n.format("Toggle %@", [GamePortCopy.performanceCoresTitle]), isMutating: false, isEnabled: gp.busy == nil) {
                 let on = !(profile.performanceCores ?? true)
                 gp.updateProfile(profile.id) { $0.performanceCores = on }
             })
-            actions.append(StageAction(id: "perf-metalfx", label: "Toggle MetalFX", isMutating: false, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "perf-metalfx", label: L10n.format("Toggle %@", [GamePortCopy.metalFXTitle]), isMutating: false, isEnabled: gp.busy == nil) {
                 let on = !(profile.metalFX == true)
                 gp.updateProfile(profile.id) { $0.metalFX = on ? true : nil }
             })
-            actions.append(StageAction(id: "perf-x87", label: "Toggle x87sidecar", isMutating: false, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "perf-x87", label: L10n.format("Toggle %@", [GamePortCopy.x87AccelerationTitle]), isMutating: false, isEnabled: gp.busy == nil) {
                 let on = !(profile.x87Acceleration == true)
                 gp.updateProfile(profile.id) { $0.x87Acceleration = on ? true : nil }
             })
-            actions.append(StageAction(id: "perf-metalhud", label: "Toggle Metal HUD", isMutating: false, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "perf-metalhud", label: L10n.format("Toggle %@", [GamePortCopy.metalHUDTitle]), isMutating: false, isEnabled: gp.busy == nil) {
                 let on = !profile.metalHUD
                 gp.updateProfile(profile.id) { $0.metalHUD = on }
             })
@@ -743,41 +745,42 @@ struct WindowsGamesConsoleView: View {
     private var epicGogStageActions: [StageAction] {
         var actions: [StageAction] = []
         if !gp.epicInstalled {
-            actions.append(StageAction(id: "epic-install", label: "Install legendary", isMutating: true, isEnabled: gp.busy == nil) {
-                gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
+            actions.append(StageAction(id: "epic-install", label: L10n.text("Install Epic Games support"), isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job(L10n.text("Installing Epic Games support")) { k, p in _ = try await k.epic.install(progress: p); return L10n.text("Epic Games support installed") }
             })
         } else if !gp.epicSignedIn {
             actions.append(StageAction(id: "epic-signin", label: L10n.text("Sign In to Epic"), isMutating: true, isEnabled: gp.busy == nil) {
-                NSWorkspace.shared.open(EpicStorefront.loginURL)
                 authPrompt = .epic
             })
         } else {
-            actions.append(StageAction(id: "epic-refresh", label: "Refresh Library", isMutating: true, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "epic-refresh", label: L10n.text("Refresh Library"), isMutating: true, isEnabled: gp.busy == nil) {
                 gp.refreshEpicLibrary()
             })
-            actions.append(StageAction(id: "epic-signout", label: "Sign Out Epic", isMutating: true, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "epic-signout", label: L10n.text("Sign Out Epic"), isMutating: true, isEnabled: gp.busy == nil) {
                 try? gp.gameport.epic.signOut()
                 gp.refresh()
             })
         }
 
         if !gp.gogInstalled {
-            actions.append(StageAction(id: "gog-install", label: "Install gogdl", isMutating: true, isEnabled: gp.busy == nil) {
-                gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
+            actions.append(StageAction(id: "gog-install", label: L10n.text("Install GOG support"), isMutating: true, isEnabled: gp.busy == nil) {
+                gp.job(L10n.text("Installing GOG support")) { k, p in _ = try await k.gog.install(progress: p); return L10n.text("GOG support installed") }
             })
         } else if !gp.gogSignedIn {
             actions.append(StageAction(id: "gog-signin", label: L10n.text("Sign In to GOG"), isMutating: true, isEnabled: gp.busy == nil) {
-                NSWorkspace.shared.open(GOGStorefront.loginURL)
                 authPrompt = .gog
             })
         } else {
-            actions.append(StageAction(id: "gog-signout", label: "Sign Out GOG", isMutating: true, isEnabled: gp.busy == nil) {
+            actions.append(StageAction(id: "gog-refresh", label: L10n.text("Refresh Library"), isMutating: true, isEnabled: gp.busy == nil) {
+                gp.refreshGOGLibrary()
+            })
+            actions.append(StageAction(id: "gog-signout", label: L10n.text("Sign Out GOG"), isMutating: true, isEnabled: gp.busy == nil) {
                 gp.gameport.gog.signOut()
                 gp.refresh()
             })
         }
 
-        for (idx, game) in mergedEpicAndGOGGames.enumerated() {
+        for (idx, game) in filteredEpicAndGOGGames.enumerated() {
             if game.isInstalled {
                 actions.append(StageAction(id: "storefront-card-\(idx)", label: "Play \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
                     gp.launchStorefrontGame(game)
@@ -785,6 +788,10 @@ struct WindowsGamesConsoleView: View {
             } else if game.store == .epic {
                 actions.append(StageAction(id: "storefront-card-\(idx)", label: "Download \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
                     gp.downloadEpicGame(game)
+                })
+            } else if game.store == .gog {
+                actions.append(StageAction(id: "storefront-card-\(idx)", label: "Download \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.downloadGOGGame(game)
                 })
             }
         }
@@ -995,7 +1002,7 @@ struct WindowsGamesConsoleView: View {
                         if hasProfile {
                             Text("Ready").font(.caption2.bold()).foregroundStyle(.green)
                         }
-                        Text(recipe.renderer.rawValue.uppercased())
+                        Text(GamePortDisplay.rendererName(recipe.renderer))
                             .font(.caption2.monospaced()).foregroundStyle(.white.opacity(0.6))
                         if let fps {
                             Text("· \(Int(fps.rounded())) FPS").font(.caption2).foregroundStyle(.cyan)
@@ -1151,10 +1158,11 @@ struct WindowsGamesConsoleView: View {
                     if let appID = recipe.steamAppID {
                         Text("Steam \(appID)").font(.caption.monospaced()).foregroundStyle(.white.opacity(0.8))
                     }
-                    Text("Renderer: \((profile?.renderer ?? recipe.renderer).displayName)")
+                    Text(L10n.format("Graphics: %@", [GamePortDisplay.rendererName(profile?.renderer ?? recipe.renderer)]))
                         .font(.caption).foregroundStyle(.white.opacity(0.85))
                     if let profile {
-                        Text("· Engine: \(profile.engineID)").font(.caption.monospaced()).foregroundStyle(.cyan)
+                        Text(L10n.format("· Engine: %@", [GamePortDisplay.engineName(for: profile.engineID, installedEngines: gp.installedEngines, catalog: gp.engineCatalog)]))
+                            .font(.caption).foregroundStyle(.cyan)
                     }
                 }
             }
@@ -1237,7 +1245,7 @@ struct WindowsGamesConsoleView: View {
                         gp.job("Lab Benchmark (\(recipe.title))") { k, p in
                             let res = try await k.lab(profile.id, seconds: 45, progress: p)
                             if let stats = res.steady ?? res.whole {
-                                return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, res.renderer.rawValue, res.verdict.rawValue)
+                                return String(format: "%.0f FPS on %@ (%@)", stats.averageFPS, GamePortDisplay.rendererName(res.renderer), res.verdict.rawValue)
                             }
                             return "Lab finished: \(res.verdict.rawValue)"
                         }
@@ -1475,14 +1483,31 @@ struct WindowsGamesConsoleView: View {
     }
 
     private var mergedEpicAndGOGGames: [StorefrontGame] {
-        var combined = gp.epicLibrary
-        let epicIDs = Set(combined.map(\.id))
-        for g in gp.storefrontGames where !epicIDs.contains(g.id) {
-            combined.append(g)
+        var combinedByID: [String: StorefrontGame] = [:]
+        for g in gp.epicLibrary {
+            combinedByID[g.id] = g
         }
-        return combined.sorted {
+        for g in gp.gogLibrary {
+            if let existing = combinedByID[g.id], existing.isInstalled && !g.isInstalled { continue }
+            combinedByID[g.id] = g
+        }
+        for g in gp.storefrontGames {
+            if let existing = combinedByID[g.id], existing.isInstalled && !g.isInstalled { continue }
+            combinedByID[g.id] = g
+        }
+        return combinedByID.values.sorted {
             if $0.isInstalled != $1.isInstalled { return $0.isInstalled }
             return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+    }
+
+    private var filteredEpicAndGOGGames: [StorefrontGame] {
+        let trimmed = storefrontSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return mergedEpicAndGOGGames }
+        return mergedEpicAndGOGGames.filter { game in
+            game.title.localizedCaseInsensitiveContains(trimmed)
+                || game.store.displayName.localizedCaseInsensitiveContains(trimmed)
+                || game.appID == trimmed
         }
     }
 
@@ -1490,39 +1515,45 @@ struct WindowsGamesConsoleView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Epic Games, GOG & Heroic").font(.largeTitle.bold()).foregroundStyle(.white)
-                    Text("Download Windows games natively at full macOS speed and launch straight on CrossOver.app (0 MB) or GamePort PowerKit — zero Epic Games Launcher or GOG Galaxy in RAM.")
+                    Text(L10n.text("Epic Games, GOG & Heroic")).font(.largeTitle.bold()).foregroundStyle(.white)
+                    Text(L10n.text("Download and launch your Windows games directly without running Epic Games Launcher or GOG Galaxy."))
                         .font(.callout).foregroundStyle(.white.opacity(0.75))
 
-                    HStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         // Epic Games card
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("Epic Games (legendary \(EpicStorefront.version))", systemImage: "gamecontroller.fill")
+                            Label(L10n.text("Epic Games"), systemImage: "gamecontroller.fill")
                                 .font(.headline).foregroundStyle(.purple)
-                            Text(gp.epicSignedIn ? "Connected\(gp.epicAccount.map { " as \($0)" } ?? "") · \(gp.epicLibrary.count) Windows titles" : (gp.epicInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 13.5 MB"))
+                            Text(
+                                gp.epicSignedIn
+                                    ? (gp.epicAccount.map { L10n.format("Connected as %@ · %lld Windows titles", [$0, Int64(gp.epicLibrary.count)]) }
+                                       ?? L10n.format("Connected · %lld Windows titles", [Int64(gp.epicLibrary.count)]))
+                                    : (gp.epicInstalled
+                                       ? L10n.text("Installed · Ready to sign in")
+                                       : L10n.text("Not installed · Required to download Epic games"))
+                            )
                                 .font(.caption).foregroundStyle(.white.opacity(0.75))
                             HStack {
                                 if !gp.epicInstalled {
-                                    Button("Install legendary") {
-                                        gp.job("Installing Epic legendary") { k, p in _ = try await k.epic.install(progress: p); return "Installed legendary" }
+                                    Button(L10n.text("Install")) {
+                                        gp.job(L10n.text("Installing Epic Games support")) { k, p in _ = try await k.epic.install(progress: p); return L10n.text("Epic Games support installed") }
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .overlay(stageFocusOverlay("epic-install"))
                                     .id("stage-epic-install")
                                 } else if !gp.epicSignedIn {
                                     Button(L10n.text("Sign In to Epic")) {
-                                        NSWorkspace.shared.open(EpicStorefront.loginURL)
                                         authPrompt = .epic
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .overlay(stageFocusOverlay("epic-signin"))
                                     .id("stage-epic-signin")
                                 } else {
-                                    Button("Refresh Library") { gp.refreshEpicLibrary() }
+                                    Button(L10n.text("Refresh Library")) { gp.refreshEpicLibrary() }
                                         .buttonStyle(.bordered)
                                         .overlay(stageFocusOverlay("epic-refresh"))
                                         .id("stage-epic-refresh")
-                                    Button("Sign Out") { try? gp.gameport.epic.signOut(); gp.refresh() }
+                                    Button(L10n.text("Sign Out")) { try? gp.gameport.epic.signOut(); gp.refresh() }
                                         .buttonStyle(.bordered)
                                         .overlay(stageFocusOverlay("epic-signout"))
                                         .id("stage-epic-signout")
@@ -1534,81 +1565,167 @@ struct WindowsGamesConsoleView: View {
 
                         // GOG card
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("GOG (gogdl \(GOGStorefront.version) · DRM-Free)", systemImage: "opticaldisc.fill")
+                            Label(L10n.text("GOG"), systemImage: "opticaldisc.fill")
                                 .font(.headline).foregroundStyle(.cyan)
-                            Text(gp.gogSignedIn ? "Connected · DRM-free native downloads" : (gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB"))
+                            Text(
+                                gp.gogSignedIn
+                                    ? (gp.gogLibraryLoading
+                                       ? L10n.text("Connected · Loading your GOG library…")
+                                       : (gp.gogLibrary.isEmpty
+                                          ? L10n.text("Connected · DRM-free Windows downloads ready")
+                                          : L10n.format("Connected · %lld Windows titles", [Int64(gp.gogLibrary.count)])))
+                                    : (gp.gogInstalled
+                                       ? L10n.text("Installed · Ready to sign in")
+                                       : L10n.text("Not installed · Required to download GOG games"))
+                            )
                                 .font(.caption).foregroundStyle(.white.opacity(0.75))
                             HStack {
                                 if !gp.gogInstalled {
-                                    Button("Install gogdl") {
-                                        gp.job("Installing GOG gogdl") { k, p in _ = try await k.gog.install(progress: p); return "Installed gogdl" }
+                                    Button(L10n.text("Install")) {
+                                        gp.job(L10n.text("Installing GOG support")) { k, p in _ = try await k.gog.install(progress: p); return L10n.text("GOG support installed") }
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .overlay(stageFocusOverlay("gog-install"))
                                     .id("stage-gog-install")
                                 } else if !gp.gogSignedIn {
                                     Button(L10n.text("Sign In to GOG")) {
-                                        NSWorkspace.shared.open(GOGStorefront.loginURL)
                                         authPrompt = .gog
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .overlay(stageFocusOverlay("gog-signin"))
                                     .id("stage-gog-signin")
                                 } else {
-                                    TextField("GOG Game ID", text: $gogDownloadID).textFieldStyle(.roundedBorder).frame(maxWidth: 130)
-                                    Button("Download") {
-                                        let id = gogDownloadID
-                                        gogDownloadID = ""
-                                        gp.downloadGOGGame(gameID: id)
-                                    }.buttonStyle(.borderedProminent).disabled(gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
-                                    Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }
+                                    Button(L10n.text("Refresh Library")) { gp.refreshGOGLibrary() }
+                                        .buttonStyle(.bordered)
+                                        .overlay(stageFocusOverlay("gog-refresh"))
+                                        .id("stage-gog-refresh")
+                                    Button(L10n.text("Sign Out")) { gp.gameport.gog.signOut(); gp.refresh() }
                                         .buttonStyle(.bordered)
                                         .overlay(stageFocusOverlay("gog-signout"))
                                         .id("stage-gog-signout")
                                 }
                             }.disabled(gp.busy != nil)
+
+                            if gp.gogSignedIn {
+                                if let gogError = gp.gogLibraryError {
+                                    Text(gogError)
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                }
+                                Button {
+                                    withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                                        showManualGOGID.toggle()
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        SeleneDecorativeIcon(showManualGOGID ? "chevron.down" : "chevron.right")
+                                            .font(.caption2)
+                                        Text(L10n.text("Download by Game ID…"))
+                                            .font(.caption)
+                                    }
+                                    .foregroundStyle(.white.opacity(0.72))
+                                }
+                                .buttonStyle(.plain)
+
+                                if showManualGOGID {
+                                    HStack(spacing: 8) {
+                                        TextField(L10n.text("GOG Game ID"), text: $gogDownloadID)
+                                            .textFieldStyle(.roundedBorder)
+                                            .frame(maxWidth: 140)
+                                        Button(L10n.text("Download")) {
+                                            let id = gogDownloadID
+                                            gogDownloadID = ""
+                                            gp.downloadGOGGame(gameID: id)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .disabled(gp.busy != nil || gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
+                                    }
+                                }
+                            }
                         }
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     }
 
-                    let games = mergedEpicAndGOGGames
-                    if !games.isEmpty {
-                        Text("Your Epic, GOG & Heroic Library (\(games.count))").font(.headline).foregroundStyle(.white)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                            ForEach(Array(games.enumerated()), id: \.element.id) { idx, game in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    if let url = game.artworkURL, RemoteMediaURL.isPublicHTTPS(url) {
-                                        BoundedRemoteImage(url: url, maxPixelSize: 600) {
-                                            Color.white.opacity(0.08)
-                                        }
-                                        .frame(height: 120).clipped()
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    let allGames = mergedEpicAndGOGGames
+                    if !allGames.isEmpty {
+                        HStack(spacing: 12) {
+                            Text(L10n.format("Your Epic, GOG & Heroic Library (%lld)", [Int64(allGames.count)]))
+                                .font(.headline).foregroundStyle(.white)
+                            Spacer()
+                            HStack(spacing: 6) {
+                                SeleneDecorativeIcon("magnifyingglass")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.65))
+                                TextField(L10n.text("Search owned Epic and GOG games…"), text: $storefrontSearch)
+                                    .textFieldStyle(.plain)
+                                    .font(.callout)
+                                    .foregroundStyle(.white)
+                                if !storefrontSearch.isEmpty {
+                                    Button {
+                                        storefrontSearch = ""
+                                    } label: {
+                                        SeleneDecorativeIcon("xmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.white.opacity(0.65))
                                     }
-                                    Text(game.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
-                                    Text(game.store.displayName).font(.caption2).foregroundStyle(.white.opacity(0.65))
-                                    HStack {
-                                        if game.isInstalled {
-                                            Button {
-                                                gp.launchStorefrontGame(game)
-                                            } label: {
-                                                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-                                            }
-                                            .buttonStyle(.borderedProminent).controlSize(.small)
-                                        } else if game.store == .epic {
-                                            Button {
-                                                gp.downloadEpicGame(game)
-                                            } label: {
-                                                Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
-                                            }
-                                            .buttonStyle(.bordered).controlSize(.small)
-                                        }
-                                    }.disabled(gp.busy != nil)
+                                    .buttonStyle(.plain)
                                 }
-                                .padding(12)
-                                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(stageFocusOverlay("storefront-card-\(idx)", cornerRadius: 12))
-                                .id("stage-storefront-card-\(idx)")
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .frame(width: 280)
+                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                        }
+
+                        let games = filteredEpicAndGOGGames
+                        if games.isEmpty {
+                            Text(L10n.text("No matching games found."))
+                                .font(.callout)
+                                .foregroundStyle(.white.opacity(0.65))
+                        } else {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                                ForEach(Array(games.enumerated()), id: \.element.id) { idx, game in
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        if let url = game.artworkURL, RemoteMediaURL.isPublicHTTPS(url) {
+                                            BoundedRemoteImage(url: url, maxPixelSize: 600) {
+                                                Color.white.opacity(0.08)
+                                            }
+                                            .frame(height: 120).clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        }
+                                        Text(game.title).font(.callout.bold()).foregroundStyle(.white).lineLimit(1)
+                                        Text(game.store.displayName).font(.caption2).foregroundStyle(.white.opacity(0.65))
+                                        HStack {
+                                            if game.isInstalled {
+                                                Button {
+                                                    gp.launchStorefrontGame(game)
+                                                } label: {
+                                                    Label(L10n.text("Play"), systemImage: "play.fill").frame(maxWidth: .infinity)
+                                                }
+                                                .buttonStyle(.borderedProminent).controlSize(.small)
+                                            } else if game.store == .epic {
+                                                Button {
+                                                    gp.downloadEpicGame(game)
+                                                } label: {
+                                                    Label(L10n.text("Download"), systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                                                }
+                                                .buttonStyle(.bordered).controlSize(.small)
+                                            } else if game.store == .gog {
+                                                Button {
+                                                    gp.downloadGOGGame(game)
+                                                } label: {
+                                                    Label(L10n.text("Download"), systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                                                }
+                                                .buttonStyle(.bordered).controlSize(.small)
+                                            }
+                                        }.disabled(gp.busy != nil)
+                                    }
+                                    .padding(12)
+                                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(stageFocusOverlay("storefront-card-\(idx)", cornerRadius: 12))
+                                    .id("stage-storefront-card-\(idx)")
+                                }
                             }
                         }
                     }
@@ -1726,44 +1843,44 @@ struct WindowsGamesConsoleView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text("Apple Silicon Performance Pack & Safety Net").font(.headline).foregroundStyle(.white)
             HStack(spacing: 16) {
-                Picker("Renderer", selection: Binding<Renderer>(
+                Picker(L10n.text("Graphics"), selection: Binding<Renderer>(
                     get: { profile.renderer ?? recipe.renderer },
                     set: { r in gp.updateProfile(profile.id) { $0.renderer = r } }
                 )) {
-                    ForEach(Renderer.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) }
+                    ForEach(Renderer.allCases, id: \.self) { Text(GamePortDisplay.rendererName($0)).tag($0) }
                 }
                 .frame(maxWidth: 220)
                 .padding(4)
                 .overlay(stageFocusOverlay("perf-renderer"))
                 .id("stage-perf-renderer")
 
-                Picker("Scaling", selection: Binding<Int>(
+                Picker(L10n.text("Scaling"), selection: Binding<Int>(
                     get: { profile.retinaMode == nil ? 0 : (profile.retinaMode == true ? 2 : 1) },
                     set: { v in gp.updateProfile(profile.id) { $0.retinaMode = v == 0 ? nil : (v == 2) } }
                 )) {
-                    Text("Auto").tag(0)
-                    Text("1× Native (Faster)").tag(1)
-                    Text("Retina HiDPI").tag(2)
+                    Text(L10n.text("Auto")).tag(0)
+                    Text(L10n.text("1× Native (Faster)")).tag(1)
+                    Text(L10n.text("Retina HiDPI")).tag(2)
                 }
                 .frame(maxWidth: 220)
                 .padding(4)
                 .overlay(stageFocusOverlay("perf-scaling"))
                 .id("stage-perf-scaling")
 
-                Picker("Runner", selection: Binding<ExecutionRunner>(
+                Picker(L10n.text("Processor"), selection: Binding<ExecutionRunner>(
                     get: { profile.executionRunner ?? .rosetta },
                     set: { r in gp.updateProfile(profile.id) { $0.executionRunner = r == .rosetta ? nil : r } }
                 )) {
-                    ForEach(ExecutionRunner.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(ExecutionRunner.allCases, id: \.self) { Text(GamePortDisplay.executionRunnerName($0)).tag($0) }
                 }
-                .frame(maxWidth: 200)
+                .frame(maxWidth: 240)
                 .padding(4)
                 .overlay(stageFocusOverlay("perf-runner"))
                 .id("stage-perf-runner")
             }
 
             HStack(spacing: 20) {
-                Toggle("P-Cores", isOn: Binding(
+                Toggle(GamePortCopy.performanceCoresTitle, isOn: Binding(
                     get: { profile.performanceCores ?? true },
                     set: { on in gp.updateProfile(profile.id) { $0.performanceCores = on } }
                 ))
@@ -1771,7 +1888,7 @@ struct WindowsGamesConsoleView: View {
                 .overlay(stageFocusOverlay("perf-pcores"))
                 .id("stage-perf-pcores")
 
-                Toggle("MetalFX", isOn: Binding(
+                Toggle(GamePortCopy.metalFXTitle, isOn: Binding(
                     get: { profile.metalFX == true },
                     set: { on in gp.updateProfile(profile.id) { $0.metalFX = on ? true : nil } }
                 ))
@@ -1779,7 +1896,7 @@ struct WindowsGamesConsoleView: View {
                 .overlay(stageFocusOverlay("perf-metalfx"))
                 .id("stage-perf-metalfx")
 
-                Toggle("x87sidecar", isOn: Binding(
+                Toggle(GamePortCopy.x87AccelerationTitle, isOn: Binding(
                     get: { profile.x87Acceleration == true },
                     set: { on in gp.updateProfile(profile.id) { $0.x87Acceleration = on ? true : nil } }
                 ))
@@ -1787,7 +1904,7 @@ struct WindowsGamesConsoleView: View {
                 .overlay(stageFocusOverlay("perf-x87"))
                 .id("stage-perf-x87")
 
-                Toggle("Metal HUD", isOn: Binding(
+                Toggle(GamePortCopy.metalHUDTitle, isOn: Binding(
                     get: { profile.metalHUD },
                     set: { on in gp.updateProfile(profile.id) { $0.metalHUD = on } }
                 ))

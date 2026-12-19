@@ -141,6 +141,10 @@ struct SettingsAboutSection: View {
                     .seleneFont(15)
                     .foregroundColor(SeleneTheme.ink90)
                     .fixedSize(horizontal: false, vertical: true)
+                Text(L10n.text("Optional Windows game tools remain under their own open-source licenses: x87sidecar (MIT), AArchX (LGPL-2.1), legendary (GPL-3.0), gogdl (GPL-3.0), and DepotDownloader (GPL-2.0)."))
+                    .seleneFont(13)
+                    .foregroundColor(SeleneTheme.ink60)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Button {
                     openProjectDocs()

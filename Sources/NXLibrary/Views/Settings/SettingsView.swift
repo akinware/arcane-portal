@@ -143,7 +143,7 @@ struct SettingsView: View {
                                 let title = "Could not sign in to Epic Games"
                                 let message = GamePortErrorPresentation.message(
                                     for: error,
-                                    fallback: "Epic Games did not accept that authorization code. Copy a fresh code from your browser and try again."
+                                    fallback: L10n.text("Epic Games sign-in could not be completed. Try signing in again.")
                                 )
                                 gp.say("✗ \(title): \(message)")
                                 viewModel.showSettingsNotice(title: title, message: message, retry: { gp.authPrompt = .epic })
@@ -153,7 +153,7 @@ struct SettingsView: View {
                                 let title = "Could not sign in to GOG"
                                 let message = GamePortErrorPresentation.message(
                                     for: error,
-                                    fallback: "GOG did not accept that authorization code. Copy a fresh code from your browser and try again."
+                                    fallback: L10n.text("GOG sign-in could not be completed. Try signing in again.")
                                 )
                                 gp.say("✗ \(title): \(message)")
                                 viewModel.showSettingsNotice(title: title, message: message, retry: { gp.authPrompt = .gog })

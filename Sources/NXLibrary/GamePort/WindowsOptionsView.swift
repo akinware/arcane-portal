@@ -423,7 +423,7 @@ struct WindowsOptionsView: View {
             })
         }
 
-        let activeRenderer = profile.map { GameSetup.rendererName($0.renderer ?? recipe?.renderer ?? .dxmt) }
+        let activeRenderer = profile.map { GamePortDisplay.rendererName($0.renderer ?? recipe?.renderer ?? .dxmt) }
         let graphicsSummary: String
         if let activeRenderer, !isClean {
             graphicsSummary = "\(activeRenderer) · \(engineName)"
@@ -534,8 +534,11 @@ struct WindowsOptionsView: View {
         if let profile, !isClean {
             if gp.installedEngines.count > 1 {
                 let engines = gp.installedEngines
-                let currentName = engines.first { $0.id == profile.engineID }
-                    .map { GameSetup.shortName($0.manifest.displayName) } ?? profile.engineID
+                let currentName = GamePortDisplay.engineName(
+                    for: profile.engineID,
+                    installedEngines: engines,
+                    catalog: gp.engineCatalog
+                )
                 let cycleEngine: (Int) -> Void = { delta in
                     guard !isBusy, engines.count > 1 else {
                         SoundEffectService.shared.play(.error)
@@ -580,7 +583,7 @@ struct WindowsOptionsView: View {
                 title: "Graphics",
                 about: "DirectX translation renderer for this game.",
                 enabled: !isBusy,
-                trailing: .cycle(GameSetup.rendererName(activeRenderer)),
+                trailing: .cycle(GamePortDisplay.rendererName(activeRenderer)),
                 cycle: cycleRenderer
             ) {
                 cycleRenderer(1)
@@ -590,7 +593,7 @@ struct WindowsOptionsView: View {
             list.append(OptionItem(
                 id: .metalFX,
                 icon: .tune,
-                title: "MetalFX upscaling",
+                title: GamePortCopy.metalFXTitle,
                 about: "Apple MetalFX spatial upscaling when supported.",
                 enabled: !isBusy,
                 trailing: .toggle(metalFXOn)
@@ -602,7 +605,7 @@ struct WindowsOptionsView: View {
             list.append(OptionItem(
                 id: .performanceCores,
                 icon: .rocket,
-                title: "Performance cores",
+                title: GamePortCopy.performanceCoresTitle,
                 about: "Pin game threads to Apple Silicon performance cores.",
                 enabled: !isBusy,
                 trailing: .toggle(pCoresOn)
@@ -614,8 +617,8 @@ struct WindowsOptionsView: View {
             list.append(OptionItem(
                 id: .x87Acceleration,
                 icon: .build,
-                title: "x87 acceleration",
-                about: "Accelerates 32-bit / DirectX 9 games under Rosetta when x87sidecar is installed.",
+                title: GamePortCopy.x87AccelerationTitle,
+                about: "Accelerates 32-bit and DirectX 9 games under Rosetta when x87 acceleration is installed.",
                 enabled: !isBusy,
                 trailing: .toggle(x87On)
             ) {
@@ -626,7 +629,7 @@ struct WindowsOptionsView: View {
             list.append(OptionItem(
                 id: .metalHUD,
                 icon: .timeline,
-                title: "Metal HUD",
+                title: GamePortCopy.metalHUDTitle,
                 about: "Shows Apple's frame rate and GPU overlay in the game.",
                 help: "Shows Apple's frame rate and GPU overlay in the game.",
                 enabled: !isBusy,
@@ -1051,9 +1054,12 @@ struct WindowsOptionsView: View {
     }
 
     private func setupText(_ session: PlayRecord) -> String {
-        let engine = gp.installedEngines.first { $0.id == session.engineID }.map { GameSetup.shortName($0.manifest.displayName) }
-            ?? session.engineID
-        var parts = [GameSetup.rendererName(session.renderer), engine]
+        let engine = GamePortDisplay.engineName(
+            for: session.engineID,
+            installedEngines: gp.installedEngines,
+            catalog: gp.engineCatalog
+        )
+        var parts = [GamePortDisplay.rendererName(session.renderer), engine]
         if session.vulkanDriver != .moltenvk { parts.append(session.vulkanDriver.displayName) }
         if !session.problems.isEmpty { parts.append(session.problems.map(problemText).joined(separator: ", ")) }
         return parts.joined(separator: " · ")
