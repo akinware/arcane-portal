@@ -8,6 +8,7 @@ import SwiftUI
 /// P-cores, Retina scaling, MetalFX, x87sidecar, AArchX, APFS snapshots, Lab, Self-Healing Play,
 /// and live RAM-tier FPS verdicts) inside Arcane's dark-glass living-room interface.
 struct WindowsGamesConsoleView: View {
+    let viewModel: AppViewModel
     @ObservedObject var router: AppRouter
     @ObservedObject var gp = GamePortConsoleModel.shared
     let showsHints: Bool
@@ -226,7 +227,8 @@ struct WindowsGamesConsoleView: View {
         }
         .overlay {
             if gp.steamDownloadPresented, gp.steamDownload?.origin == .console {
-                SteamQRDownloadSheet(gamepad: .nxWindowsGamesGamepadAction)
+                SteamQRDownloadSheet(gamepad: .nxWindowsGamesGamepadAction,
+                                     canHandleInput: { viewModel.allowsScreenInput })
                     .transition(.opacity)
             }
         }
@@ -671,6 +673,8 @@ struct WindowsGamesConsoleView: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard router.route == .windowsGames,
+                  viewModel.allowsScreenInput,
+                  !viewModel.isGameOptionsOpen,
                   !router.isMenuPresented,
                   !NativeMenuCommands.shared.isTracking,
                   !showAddSteam,

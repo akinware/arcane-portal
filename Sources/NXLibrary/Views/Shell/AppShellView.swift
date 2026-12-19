@@ -146,6 +146,8 @@ struct AppShellView: View {
                 .seleneCanvasRoot()
                 .environment(\.locale, localization.context.formatLocale)
                 .environment(\.nxAppLocale, localization.context)
+                .environment(\.seleneButtonNames, settings.settings.buttonNames)
+                .environment(\.seleneShowButtonHints, settings.settings.showButtonHints)
         }
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
@@ -225,7 +227,9 @@ struct AppShellView: View {
             openFreshAddGame()
         }
         .onExitCommand {
-            if router.isScreenshotViewerOpen {
+            if viewModel.launchOverlay != nil {
+                viewModel.requestLaunchOverlayDismiss()
+            } else if router.isScreenshotViewerOpen {
                 // The viewer's key monitor closes it.
             } else if showsSettingsNotice {
                 finishSettingsNotice(choice: 0)

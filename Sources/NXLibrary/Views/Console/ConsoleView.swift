@@ -312,7 +312,7 @@ struct ConsoleView: View {
         HStack(alignment: .firstTextBaseline, spacing: canvas.u(16)) {
             Text(entry.formattedTimestamp)
                 .seleneFont(12, .regular, design: .monospaced)
-                .foregroundColor(SeleneTheme.ink25)
+                .foregroundColor(SeleneTheme.ink60)
                 .frame(width: canvas.u(64), alignment: .leading)
             Text(entry.message)
                 .seleneFont(13, entry.level == .step ? .medium : .regular, design: .monospaced)
@@ -330,7 +330,7 @@ struct ConsoleView: View {
     private var emptyState: some View {
         VStack(spacing: canvas.u(8)) {
             MaterialIconView(.terminal, size: 30)
-                .foregroundColor(SeleneTheme.ink25)
+                .foregroundColor(SeleneTheme.ink60)
             Text(viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match"))
                 .seleneFont(19, .medium)
                 .foregroundColor(SeleneTheme.ink82)
@@ -534,15 +534,9 @@ struct ConsoleView: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard router.route == .console,
-                  !viewModel.isUpdateOfferOpen,
-                  !viewModel.isWelcomeOpen,
+                  viewModel.allowsScreenInput,
                   !NativeMenuCommands.shared.isTracking,
                   !router.isMenuPresented,
-                  viewModel.gameToClose == nil,
-                  viewModel.gameToRemove == nil,
-                  viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
-                  viewModel.gameWithInstallFailure == nil,
-                  !viewModel.showSetupCheck,
                   let window = event.window,
                   !window.isSheet,
                   window.attachedSheet == nil,
