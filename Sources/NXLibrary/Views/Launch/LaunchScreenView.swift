@@ -6,10 +6,12 @@ import NXLibraryCore
 struct LaunchOverlayState: Equatable {
     let game: PlayedGame
     var isReady = false
+    var dismissRequested = false
 
-    init(game: PlayedGame, isReady: Bool = false) {
+    init(game: PlayedGame, isReady: Bool = false, dismissRequested: Bool = false) {
         self.game = game
         self.isReady = isReady
+        self.dismissRequested = dismissRequested
     }
 }
 
@@ -27,6 +29,7 @@ struct LaunchScreenView: View {
     let reduceMotion: Bool
 
     @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.nxAppLocale) private var localization
     @State private var hero: NSImage?
     @State private var logo: NSImage?
     @State private var shown = false
@@ -34,11 +37,14 @@ struct LaunchScreenView: View {
     @State private var appearedAt: CFTimeInterval = 0
     @State private var blackout = false
     @State private var leaving = false
+    @State private var showsDismissHint = false
 
     private var game: PlayedGame { state.game }
 
     /// The longest the screen stays: past a Steam cold start (45 s), the game's start and the 60 s window probe.
     static let ceiling: TimeInterval = 120
+    /// Fast launches stay clean; the subtle dismiss hint appears only after the cover has been up for 4 seconds.
+    static let dismissHintDelay: TimeInterval = 4
 
     private var shadeOpacity: Double {
         switch settings.launchShade {
@@ -55,6 +61,7 @@ struct LaunchScreenView: View {
     var body: some View {
         SeleneActionButton(
             accessibilityLabel: L10n.format("Starting %@", [String(describing: game.name)]),
+            accessibilityHint: L10n.text("Dismiss", context: localization),
             action: { finish() }
         ) {
             ZStack {
@@ -63,9 +70,16 @@ struct LaunchScreenView: View {
                     art
                 }
                 centrePiece
+                if showsDismissHint {
+                    dismissHint
+                        .transition(.opacity)
+                }
                 Color.black.opacity(blackout ? 1 : 0)
             }
             .ignoresSafeArea()
+        }
+        .accessibilityAction(.escape) {
+            viewModel.requestLaunchOverlayDismiss()
         }
         .ignoresSafeArea()
         .opacity(shown && !leaving ? 1 : 0)
@@ -73,7 +87,17 @@ struct LaunchScreenView: View {
         .onChange(of: state.isReady) { _, ready in
             if ready { finish() }
         }
+        .onChange(of: state.dismissRequested) { _, requested in
+            if requested { finish() }
+        }
         .task(id: game.id) { await loadArt() }
+        .task(id: game.id) {
+            try? await Task.sleep(nanoseconds: UInt64(Self.dismissHintDelay * 1_000_000_000))
+            guard !Task.isCancelled, !leaving, !blackout, !state.isReady, !state.dismissRequested else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
+                showsDismissHint = true
+            }
+        }
         .task(id: game.id) {
             // The screen covers every app: whatever happens to the launch, it never stays up for good.
             try? await Task.sleep(nanoseconds: UInt64(Self.ceiling * 1_000_000_000))
@@ -122,13 +146,29 @@ struct LaunchScreenView: View {
             .padding(.horizontal, canvas.u(120))
     }
 
+    private var dismissHint: some View {
+        VStack {
+            Spacer()
+            HStack(spacing: canvas.u(8)) {
+                SelenePromptBadge(button: .b, height: 24)
+                Text(L10n.text("Dismiss", context: localization))
+                    .seleneFont(17)
+                    .foregroundColor(SeleneTheme.ink90)
+            }
+            .opacity(0.65)
+            .shadow(color: .black.opacity(0.55), radius: canvas.u(4), y: canvas.u(1))
+            .padding(.bottom, canvas.u(SeleneBottomScrim.hintsBottom))
+        }
+        .accessibilityHidden(true)
+    }
+
     private func appear() {
         LaunchCoverTrace.event("Screen content appeared")
         appearedAt = CACurrentMediaTime()
         hero = GameArtLoader.shared.cachedHero(for: game)
         logo = GameArtLoader.shared.cachedLogo(for: game)
         withAnimation(.easeOut(duration: LaunchMotion.screenFade)) { shown = true }
-        if state.isReady { finish() }
+        if state.isReady || state.dismissRequested { finish() }
     }
 
     private func finish() {

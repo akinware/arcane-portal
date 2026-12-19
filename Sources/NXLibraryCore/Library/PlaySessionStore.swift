@@ -27,6 +27,7 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
     }
     private let fileManager: FileManager
     private let now: () -> Date
+    private var gameIndex: [UUID: GameSessionIndex] = [:]
 
     public init(fileURL: URL = PlaySessionStore.defaultURL(),
                 fileManager: FileManager = .default,
@@ -49,8 +50,10 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
     public func start(gameID: UUID, sourceID: String, bundleID: String? = nil, announces: Bool = true) -> Bool {
         if isRunning(gameID: gameID) { return false }
         let date = now()
-        sessions.append(PlaySession(gameID: gameID, titleID: sourceID, bundleID: bundleID,
-                                    startedAt: date, lastHeartbeatAt: date))
+        let session = PlaySession(gameID: gameID, titleID: sourceID, bundleID: bundleID,
+                                  startedAt: date, lastHeartbeatAt: date)
+        sessions.append(session)
+        gameIndex[gameID, default: GameSessionIndex()].append(session)
         let folded = trim()
         save(totals: folded)
         if announces { starts.send(gameID) }
@@ -58,20 +61,26 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
     }
 
     public func heartbeat(for gameID: UUID) {
-        guard let index = sessions.lastIndex(where: { $0.gameID == gameID && $0.isActive }) else { return }
-        sessions[index].lastHeartbeatAt = now()
+        guard isRunning(gameID: gameID),
+              let index = sessions.lastIndex(where: { $0.gameID == gameID && $0.isActive }) else { return }
+        let date = now()
+        sessions[index].lastHeartbeatAt = date
+        gameIndex[gameID]?.updateHeartbeat(sessionID: sessions[index].id, at: date)
         save()
     }
 
     /// Ends the game's running sessions and returns them, ended.
     @discardableResult
     public func end(gameID: UUID) -> [PlaySession] {
+        guard isRunning(gameID: gameID) else { return [] }
         let date = now()
         var ended: [PlaySession] = []
         for index in sessions.indices where sessions[index].gameID == gameID && sessions[index].isActive {
             sessions[index].endedAt = date
             sessions[index].lastHeartbeatAt = date
-            ended.append(sessions[index])
+            let updated = sessions[index]
+            ended.append(updated)
+            gameIndex[gameID]?.markEnded(updated)
         }
         if !ended.isEmpty { save() }
         return ended
@@ -87,7 +96,9 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
         where sessions[index].bundleID == bundleID && sessions[index].isActive {
             sessions[index].endedAt = date
             sessions[index].lastHeartbeatAt = date
-            ended.append(sessions[index])
+            let updated = sessions[index]
+            ended.append(updated)
+            gameIndex[updated.gameID]?.markEnded(updated)
         }
         if !ended.isEmpty { save() }
         return ended
@@ -100,9 +111,11 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
             if let bundleID = sessions[index].bundleID,
                runningBundleIDs.contains(bundleID) {
                 sessions[index].lastHeartbeatAt = date
+                gameIndex[sessions[index].gameID]?.updateHeartbeat(sessionID: sessions[index].id, at: date)
                 changed = true
             } else {
                 sessions[index].endedAt = sessions[index].lastHeartbeatAt
+                gameIndex[sessions[index].gameID]?.markEnded(sessions[index])
                 changed = true
             }
         }
@@ -120,32 +133,53 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
     /// (it already counts what came before), including trimmed sessions' part after that same value.
     /// Without one: carried time plus every session.
     public func totalDuration(for gameID: UUID) -> TimeInterval {
-        totalDuration(for: gameID, with: external[gameID])
+        totalDuration(for: gameID, with: external.isEmpty ? nil : external[gameID])
     }
 
     /// The total under a given external value (nil: none), whatever is published.
     public func totalDuration(for gameID: UUID, with external: ExternalPlaytime?) -> TimeInterval {
-        let date = now()
-        let own = sessions.filter { $0.gameID == gameID }
+        let entry = gameIndex[gameID]
         guard let base = external else {
-            return own.reduce(carried[gameID]?.duration ?? 0) { total, session in
-                total + max(0, (session.endedAt ?? date).timeIntervalSince(session.startedAt))
+            var total = carried.isEmpty ? 0 : (carried[gameID]?.duration ?? 0)
+            if let entry {
+                total += entry.endedDuration
+                if !entry.activeSessions.isEmpty {
+                    let date = now()
+                    for session in entry.activeSessions {
+                        total += max(0, date.timeIntervalSince(session.startedAt))
+                    }
+                }
+            }
+            return total
+        }
+        let trimmed = carried.isEmpty
+            ? 0
+            : (carried[gameID].flatMap { $0.externalSince == base.since ? $0.afterExternal : nil } ?? 0)
+        var total = base.duration + trimmed
+        if let entry, !entry.sessions.isEmpty {
+            let date = now()
+            for session in entry.sessions {
+                let end = min(session.endedAt ?? date, date)
+                total += max(0, end.timeIntervalSince(max(session.startedAt, base.since)))
             }
         }
-        let trimmed = carried[gameID].flatMap { $0.externalSince == base.since ? $0.afterExternal : nil } ?? 0
-        return own.reduce(base.duration + trimmed) { total, session in
-            let end = min(session.endedAt ?? date, date)
-            return total + max(0, end.timeIntervalSince(max(session.startedAt, base.since)))
-        }
+        return total
     }
 
     public func lastPlayed(for gameID: UUID) -> Date? {
-        let recent = sessions.filter { $0.gameID == gameID }.map(\.startedAt).max()
-        return [recent, carried[gameID]?.lastPlayed, external[gameID]?.lastPlayed].compactMap { $0 }.max()
+        var latest = gameIndex[gameID]?.latestStartedAt
+        if !carried.isEmpty, let carriedDate = carried[gameID]?.lastPlayed {
+            latest = latest.map { max($0, carriedDate) } ?? carriedDate
+        }
+        if !external.isEmpty, let externalDate = external[gameID]?.lastPlayed {
+            latest = latest.map { max($0, externalDate) } ?? externalDate
+        }
+        return latest
     }
 
     public func isRunning(gameID: UUID) -> Bool {
-        sessions.contains { $0.gameID == gameID && $0.isActive }
+        guard let entry = gameIndex[gameID] else { return false }
+        return !entry.activeSessions.isEmpty
     }
 
     /// Drops the oldest ended sessions beyond `maxCount`, folding each into `carried`.
@@ -157,7 +191,9 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
             .sorted { $0.startedAt < $1.startedAt }
             .prefix(excess)
         guard !dropped.isEmpty else { return false }
+        var affectedGames: Set<UUID> = []
         for session in dropped {
+            affectedGames.insert(session.gameID)
             var entry = carried[session.gameID] ?? CarriedPlaytime(duration: 0, lastPlayed: session.startedAt)
             entry.duration += session.duration ?? 0
             entry.lastPlayed = max(entry.lastPlayed, session.startedAt)
@@ -171,6 +207,15 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
         }
         let droppedIDs = Set(dropped.map(\.id))
         sessions.removeAll { droppedIDs.contains($0.id) }
+        for gameID in affectedGames {
+            guard var entry = gameIndex[gameID] else { continue }
+            entry.remove(ids: droppedIDs)
+            if entry.sessions.isEmpty {
+                gameIndex.removeValue(forKey: gameID)
+            } else {
+                gameIndex[gameID] = entry
+            }
+        }
         return true
     }
 
@@ -214,6 +259,7 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
                 loadError = error.localizedDescription
             }
         }
+        rebuildIndex()
         // No totals file: nothing was trimmed since carried totals began.
         guard fileManager.fileExists(atPath: totalsURL.path) else { return }
         do {
@@ -224,6 +270,15 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
             carried = [:]
             loadError = error.localizedDescription
         }
+    }
+
+    private func rebuildIndex() {
+        var next: [UUID: GameSessionIndex] = [:]
+        next.reserveCapacity(min(sessions.count, 64))
+        for session in sessions {
+            next[session.gameID, default: GameSessionIndex()].append(session)
+        }
+        gameIndex = next
     }
 }
 
@@ -268,4 +323,55 @@ public struct CarriedPlaytime: Codable, Equatable {
 private struct CarriedEntry: Codable {
     var gameID: UUID
     var playtime: CarriedPlaytime
+}
+
+private struct GameSessionIndex {
+    var sessions: [PlaySession] = []
+    var endedDuration: TimeInterval = 0
+    var activeSessions: [PlaySession] = []
+    var latestStartedAt: Date?
+
+    mutating func append(_ session: PlaySession) {
+        sessions.append(session)
+        if let duration = session.duration {
+            endedDuration += duration
+        } else {
+            activeSessions.append(session)
+        }
+        latestStartedAt = latestStartedAt.map { max($0, session.startedAt) } ?? session.startedAt
+    }
+
+    mutating func updateHeartbeat(sessionID: UUID, at date: Date) {
+        if let idx = sessions.lastIndex(where: { $0.id == sessionID }) {
+            sessions[idx].lastHeartbeatAt = date
+        }
+        if let activeIdx = activeSessions.lastIndex(where: { $0.id == sessionID }) {
+            activeSessions[activeIdx].lastHeartbeatAt = date
+        }
+    }
+
+    mutating func markEnded(_ updated: PlaySession) {
+        if let idx = sessions.lastIndex(where: { $0.id == updated.id }) {
+            sessions[idx] = updated
+        }
+        if let activeIdx = activeSessions.lastIndex(where: { $0.id == updated.id }) {
+            activeSessions.remove(at: activeIdx)
+            endedDuration += updated.duration ?? 0
+        }
+    }
+
+    mutating func remove(ids: Set<UUID>) {
+        sessions.removeAll { ids.contains($0.id) }
+        activeSessions.removeAll { ids.contains($0.id) }
+        var ended: TimeInterval = 0
+        var latest: Date?
+        for session in sessions {
+            if let duration = session.duration {
+                ended += duration
+            }
+            latest = latest.map { max($0, session.startedAt) } ?? session.startedAt
+        }
+        endedDuration = ended
+        latestStartedAt = latest
+    }
 }
