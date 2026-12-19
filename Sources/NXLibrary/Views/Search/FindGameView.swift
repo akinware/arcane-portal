@@ -15,7 +15,7 @@ struct FindGameView: View {
     @ObservedObject var playSessions: PlaySessionStore
     let artwork: ArtworkStore
     /// Windows games (CrossOver, Mac Steam, GamePort, other stores) are found too.
-    @ObservedObject private var hub = GamePortConsoleModel.shared
+    private var hub = GamePortConsoleModel.shared
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion

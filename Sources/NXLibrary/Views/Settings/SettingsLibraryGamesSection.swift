@@ -9,7 +9,7 @@ struct SettingsLibraryGamesSection: View {
     let onActions: ([SettingsRowAction]) -> Void
     @Environment(\.seleneCanvas) private var canvas
     /// Windows games hidden from their Options come back here too.
-    @ObservedObject private var hub = GamePortConsoleModel.shared
+    private var hub = GamePortConsoleModel.shared
 
     /// Games hidden from Game options, by name (the library keeps them sorted).
     private var hiddenGames: [PortedGame] {
