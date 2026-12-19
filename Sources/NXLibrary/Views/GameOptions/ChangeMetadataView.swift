@@ -554,7 +554,7 @@ struct ChangeMetadataView: View {
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.optionsGameID == subject.id, viewModel.settingsNotice == nil,
+            guard viewModel.optionsGameID == subject.id, viewModel.allowsScreenInput,
                   let window = event.window, !window.isSheet, window.attachedSheet == nil,
                   NSApp.modalWindow == nil else { return event }
             if editing {
