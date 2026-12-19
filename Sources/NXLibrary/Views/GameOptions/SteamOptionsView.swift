@@ -252,11 +252,9 @@ struct SteamOptionsView: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard viewModel.optionsGameID == game.id,
-                  !viewModel.isUpdateOfferOpen,
-                  !viewModel.isWelcomeOpen,
+                  viewModel.allowsScreenInput,
                   !NativeMenuCommands.shared.isTracking,
                   !panelOpen,
-                  viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
                   let window = event.window, !window.isSheet, window.attachedSheet == nil,
                   NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }

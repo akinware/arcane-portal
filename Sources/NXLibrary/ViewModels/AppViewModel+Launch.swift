@@ -150,6 +150,17 @@ extension AppViewModel {
         }
     }
 
+    /// Requests the visible launch screen to fade out (Escape, controller cancel, or accessibility escape).
+    /// Cancels any pending window-readiness probe immediately and plays the back cue once.
+    func requestLaunchOverlayDismiss() {
+        guard var overlay = launchOverlay, !overlay.dismissRequested, !overlay.isReady else { return }
+        launchProbeTask?.cancel()
+        launchProbeTask = nil
+        overlay.dismissRequested = true
+        launchOverlay = overlay
+        SoundEffectService.shared.play(.back)
+    }
+
     /// Called by the launch screen after its fade out.
     func dismissLaunchOverlay() {
         launchProbeTask?.cancel()

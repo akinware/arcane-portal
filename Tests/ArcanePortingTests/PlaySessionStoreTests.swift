@@ -405,4 +405,267 @@ final class PlaySessionStoreTests: XCTestCase {
         XCTAssertEqual(started, [id, nx.id])
         token.cancel()
     }
+
+    // MARK: - Indexed aggregate parity and performance
+
+    private func linearTotalDuration(in store: PlaySessionStore,
+                                     for gameID: UUID,
+                                     with external: ExternalPlaytime?,
+                                     at date: Date) -> TimeInterval {
+        let own = store.sessions.filter { $0.gameID == gameID }
+        guard let base = external else {
+            return own.reduce(store.carried[gameID]?.duration ?? 0) { total, session in
+                total + max(0, (session.endedAt ?? date).timeIntervalSince(session.startedAt))
+            }
+        }
+        let trimmed = store.carried[gameID].flatMap { $0.externalSince == base.since ? $0.afterExternal : nil } ?? 0
+        return own.reduce(base.duration + trimmed) { total, session in
+            let end = min(session.endedAt ?? date, date)
+            return total + max(0, end.timeIntervalSince(max(session.startedAt, base.since)))
+        }
+    }
+
+    private func linearLastPlayed(in store: PlaySessionStore, for gameID: UUID) -> Date? {
+        let recent = store.sessions.filter { $0.gameID == gameID }.map(\.startedAt).max()
+        return [recent, store.carried[gameID]?.lastPlayed, store.external[gameID]?.lastPlayed].compactMap { $0 }.max()
+    }
+
+    private func linearIsRunning(in store: PlaySessionStore, gameID: UUID) -> Bool {
+        store.sessions.contains { $0.gameID == gameID && $0.isActive }
+    }
+
+    private func assertLinearParity(_ store: PlaySessionStore,
+                                    gameIDs: [UUID],
+                                    externalOverrides: [UUID: ExternalPlaytime] = [:],
+                                    file: StaticString = #filePath,
+                                    line: UInt = #line) {
+        let date = now!
+        for id in gameIDs {
+            XCTAssertEqual(
+                store.isRunning(gameID: id),
+                linearIsRunning(in: store, gameID: id),
+                "isRunning mismatch for \(id)",
+                file: file,
+                line: line
+            )
+            XCTAssertEqual(
+                store.lastPlayed(for: id),
+                linearLastPlayed(in: store, for: id),
+                "lastPlayed mismatch for \(id)",
+                file: file,
+                line: line
+            )
+            XCTAssertEqual(
+                store.totalDuration(for: id),
+                linearTotalDuration(in: store, for: id, with: store.external[id], at: date),
+                accuracy: 0.0001,
+                "totalDuration mismatch for \(id)",
+                file: file,
+                line: line
+            )
+            XCTAssertEqual(
+                store.totalDuration(for: id, with: nil),
+                linearTotalDuration(in: store, for: id, with: nil, at: date),
+                accuracy: 0.0001,
+                "totalDuration(with: nil) mismatch for \(id)",
+                file: file,
+                line: line
+            )
+            if let override = externalOverrides[id] {
+                XCTAssertEqual(
+                    store.totalDuration(for: id, with: override),
+                    linearTotalDuration(in: store, for: id, with: override, at: date),
+                    accuracy: 0.0001,
+                    "totalDuration(with: override) mismatch for \(id)",
+                    file: file,
+                    line: line
+                )
+            }
+        }
+    }
+
+    func testIndexParityAcrossAllMutationPaths() {
+        let store = store()
+        let steamID = UUID()
+        let windowsID = UUID()
+        let unplayedID = UUID()
+        let nxA = game("Alpha", titleId: "0100000000010001", bundleId: "org.nxnative.0100000000010001")
+        let nxB = game("Beta", titleId: "0100000000010002", bundleId: "org.nxnative.0100000000010002")
+        let trackedIDs = [steamID, windowsID, unplayedID, nxA.id, nxB.id]
+        let overrides: [UUID: ExternalPlaytime] = [
+            steamID: external(1_800, lastPlayed: 1_050, since: 1_020),
+            nxA.id: external(600, lastPlayed: 900, since: 1_100),
+        ]
+
+        // Start + heartbeat + end(gameID:)
+        XCTAssertTrue(store.start(gameID: steamID, sourceID: "steam-570"))
+        XCTAssertTrue(store.start(for: nxA))
+        XCTAssertTrue(store.start(for: nxB))
+        XCTAssertTrue(store.start(gameID: windowsID, sourceID: "windows-steam-100"))
+        assertLinearParity(store, gameIDs: trackedIDs, externalOverrides: overrides)
+
+        now = now.addingTimeInterval(45)
+        store.heartbeat(for: steamID)
+        store.heartbeat(for: windowsID)
+        store.heartbeat(for: unplayedID)
+        assertLinearParity(store, gameIDs: trackedIDs, externalOverrides: overrides)
+
+        // End by bundleID and by gameID
+        now = now.addingTimeInterval(30)
+        XCTAssertEqual(store.end(bundleID: nxA.bundleId).map(\.gameID), [nxA.id])
+        XCTAssertEqual(store.end(gameID: steamID).map(\.gameID), [steamID])
+        XCTAssertTrue(store.end(gameID: unplayedID).isEmpty)
+        assertLinearParity(store, gameIDs: trackedIDs, externalOverrides: overrides)
+
+        // Reconcile keeps nxB running and closes windowsID at its last heartbeat
+        now = now.addingTimeInterval(120)
+        store.reconcile(runningBundleIDs: [nxB.bundleId!])
+        assertLinearParity(store, gameIDs: trackedIDs, externalOverrides: overrides)
+
+        // External baselines and trimReferences + trim past maxSessions while nxB stays active
+        store.setExternal([steamID: external(3_600, lastPlayed: 1_010, since: 1_050)])
+        store.setTrimReferences([nxA.id: Date(timeIntervalSince1970: 1_000)])
+        for _ in 0..<(PlaySessionStore.maxSessions + 15) {
+            play(nxA, for: 25, in: store)
+        }
+        XCTAssertTrue(store.isRunning(gameID: nxB.id))
+        XCTAssertLessThanOrEqual(store.sessions.count, PlaySessionStore.maxSessions)
+        assertLinearParity(store, gameIDs: trackedIDs, externalOverrides: overrides)
+
+        // End remaining active session and reload from disk
+        now = now.addingTimeInterval(60)
+        store.end(gameID: nxB.id)
+        assertLinearParity(store, gameIDs: trackedIDs, externalOverrides: overrides)
+
+        let reloaded = self.store()
+        reloaded.setExternal(store.external)
+        assertLinearParity(reloaded, gameIDs: trackedIDs, externalOverrides: overrides)
+    }
+
+    func testIndexParityWithLoadedOutOfOrderAndMultipleActiveSessions() throws {
+        let multiActiveID = UUID()
+        let skewedID = UUID()
+        let seeded: [PlaySession] = [
+            PlaySession(gameID: multiActiveID, titleID: "steam-1", bundleID: "org.test.multi",
+                        startedAt: Date(timeIntervalSince1970: 500), endedAt: nil,
+                        lastHeartbeatAt: Date(timeIntervalSince1970: 550)),
+            PlaySession(gameID: multiActiveID, titleID: "steam-1", bundleID: "org.test.multi",
+                        startedAt: Date(timeIntervalSince1970: 400), endedAt: nil,
+                        lastHeartbeatAt: Date(timeIntervalSince1970: 460)),
+            PlaySession(gameID: skewedID, titleID: "steam-2", bundleID: nil,
+                        startedAt: Date(timeIntervalSince1970: 900),
+                        endedAt: Date(timeIntervalSince1970: 850),
+                        lastHeartbeatAt: Date(timeIntervalSince1970: 850)),
+            PlaySession(gameID: skewedID, titleID: "steam-2", bundleID: nil,
+                        startedAt: Date(timeIntervalSince1970: 700),
+                        endedAt: Date(timeIntervalSince1970: 800),
+                        lastHeartbeatAt: Date(timeIntervalSince1970: 800)),
+        ]
+        try JSONEncoder().encode(seeded).write(to: url)
+
+        let store = self.store()
+        let ids = [multiActiveID, skewedID]
+        let overrides: [UUID: ExternalPlaytime] = [
+            multiActiveID: external(500, lastPlayed: 450, since: 450),
+            skewedID: external(200, lastPlayed: 750, since: 750),
+        ]
+        assertLinearParity(store, gameIDs: ids, externalOverrides: overrides)
+
+        now = Date(timeIntervalSince1970: 1_200)
+        store.heartbeat(for: multiActiveID)
+        assertLinearParity(store, gameIDs: ids, externalOverrides: overrides)
+
+        now = Date(timeIntervalSince1970: 1_300)
+        let ended = store.end(gameID: multiActiveID)
+        XCTAssertEqual(ended.count, 2)
+        XCTAssertFalse(store.isRunning(gameID: multiActiveID))
+        assertLinearParity(store, gameIDs: ids, externalOverrides: overrides)
+    }
+
+    private struct LinearPlayHistory: PlayHistory {
+        let store: PlaySessionStore
+        func lastPlayed(for gameID: UUID) -> Date? {
+            let recent = store.sessions.filter { $0.gameID == gameID }.map(\.startedAt).max()
+            return [recent, store.carried[gameID]?.lastPlayed, store.external[gameID]?.lastPlayed].compactMap { $0 }.max()
+        }
+    }
+
+    func testBenchmarkFiveHundredGamesTwoHundredSessionsOutperformsLinearScan() {
+        let store = store()
+        let games: [PortedGame] = (0..<500).map { index in
+            let hex = String(format: "%016X", index + 1)
+            return game("Game \(String(format: "%03d", index))",
+                        titleId: hex,
+                        bundleId: "org.nxnative.\(hex)")
+        }
+
+        // Populate 200 recent sessions across 100 games plus an active session and carried totals.
+        for index in 0..<210 {
+            let target = games[index % 100]
+            XCTAssertTrue(store.start(for: target))
+            now = now.addingTimeInterval(60)
+            store.end(gameID: target.id)
+            now = now.addingTimeInterval(5)
+        }
+        XCTAssertTrue(store.start(for: games[0]))
+        now = now.addingTimeInterval(120)
+        XCTAssertEqual(store.sessions.count, PlaySessionStore.maxSessions)
+
+        let query = LibraryQuery(filter: .all, searchText: "")
+        let linearHistory = LinearPlayHistory(store: store)
+
+        // Verify exact parity before benchmarking.
+        let indexedOrder = query.apply(to: games, history: store).map(\.id)
+        let linearOrder = query.apply(to: games, history: linearHistory).map(\.id)
+        XCTAssertEqual(indexedOrder, linearOrder)
+
+        let date = now!
+        var indexedDurationSum: TimeInterval = 0
+        var linearDurationSum: TimeInterval = 0
+        for g in games {
+            indexedDurationSum += store.totalDuration(for: g.id)
+            linearDurationSum += linearTotalDuration(in: store, for: g.id, with: store.external[g.id], at: date)
+            XCTAssertEqual(store.isRunning(gameID: g.id), linearIsRunning(in: store, gameID: g.id))
+        }
+        XCTAssertEqual(indexedDurationSum, linearDurationSum, accuracy: 0.001)
+
+        func measureSeconds(iterations: Int, _ body: () -> Void) -> Double {
+            body() // warmup
+            let start = DispatchTime.now().uptimeNanoseconds
+            for _ in 0..<iterations { body() }
+            return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000.0
+        }
+
+        let iterations = 15
+        let linearLastPlayedTime = measureSeconds(iterations: iterations) {
+            for g in games { _ = linearHistory.lastPlayed(for: g.id) }
+        }
+        let indexedLastPlayedTime = measureSeconds(iterations: iterations) {
+            for g in games { _ = store.lastPlayed(for: g.id) }
+        }
+
+        let linearDurationTime = measureSeconds(iterations: iterations) {
+            for g in games {
+                _ = linearTotalDuration(in: store, for: g.id, with: store.external[g.id], at: date)
+            }
+        }
+        let indexedDurationTime = measureSeconds(iterations: iterations) {
+            for g in games { _ = store.totalDuration(for: g.id) }
+        }
+
+        let linearQueryTime = measureSeconds(iterations: iterations) {
+            _ = query.apply(to: games, history: linearHistory)
+        }
+        let indexedQueryTime = measureSeconds(iterations: iterations) {
+            _ = query.apply(to: games, history: store)
+        }
+
+        // Regression guard: indexed lookups must remain dramatically faster than O(G * S) linear scans.
+        XCTAssertLessThan(indexedLastPlayedTime * 5, linearLastPlayedTime,
+                          "Indexed lastPlayed (\(indexedLastPlayedTime)s) should be >5x faster than linear (\(linearLastPlayedTime)s)")
+        XCTAssertLessThan(indexedDurationTime * 5, linearDurationTime,
+                          "Indexed totalDuration (\(indexedDurationTime)s) should be >5x faster than linear (\(linearDurationTime)s)")
+        XCTAssertLessThan(indexedQueryTime, linearQueryTime,
+                          "Indexed LibraryQuery.apply (\(indexedQueryTime)s) should be faster than linear (\(linearQueryTime)s)")
+    }
 }

@@ -31,7 +31,7 @@ extension AppShellView {
                     .zIndex(0.8)
             }
             if router.route == .windowsGames {
-                WindowsGamesConsoleView(router: router, showsHints: settings.settings.showButtonHints)
+                WindowsGamesConsoleView(viewModel: viewModel, router: router, showsHints: settings.settings.showButtonHints)
                     .opacity(opacityBelowCover(0.8))
                     .allowsHitTesting(!currentBackdropCover.covers(0.8))
                     .transition(overlayTransition)
@@ -199,7 +199,7 @@ extension AppShellView {
                 .transition(overlayTransition)
                 .zIndex(2)
             }
-            SpotlightSteamDownloadOverlay()
+            SpotlightSteamDownloadOverlay(viewModel: viewModel)
                 .zIndex(3)
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)

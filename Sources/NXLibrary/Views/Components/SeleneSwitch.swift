@@ -14,6 +14,10 @@ struct SeleneSwitch: View {
         } label: {
             Capsule()
                 .fill(isOn ? SeleneTheme.focus : SeleneTheme.ink.opacity(0.13))
+                .overlay {
+                    Capsule()
+                        .strokeBorder(isOn ? Color.clear : SeleneTheme.ink60, lineWidth: canvas.u(1.5))
+                }
                 .frame(width: canvas.u(56), height: canvas.u(30))
                 .overlay(alignment: isOn ? .trailing : .leading) {
                     Circle()

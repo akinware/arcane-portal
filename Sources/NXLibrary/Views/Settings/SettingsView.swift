@@ -168,9 +168,7 @@ struct SettingsView: View {
         .overlay {
             if showingControls {
                 ControlsView(canHandleInput: {
-                    !router.isMenuPresented && !viewModel.showSetupCheck
-                        && !viewModel.isUpdateOfferOpen && !viewModel.isWelcomeOpen && !NativeMenuCommands.shared.isTracking
-                        && viewModel.settingsNotice == nil && viewModel.gameWithInstallFailure == nil
+                    !router.isMenuPresented && !NativeMenuCommands.shared.isTracking && viewModel.allowsScreenInput
                 }) { showingControls = false }
             }
         }
@@ -178,8 +176,7 @@ struct SettingsView: View {
             if let mode = localePicker {
                 LocalePicker(mode: mode, settings: settings, canHandleInput: {
                     !router.isMenuPresented && !NativeMenuCommands.shared.isTracking
-                        && !viewModel.showSetupCheck && !viewModel.isUpdateOfferOpen && !viewModel.isWelcomeOpen
-                        && viewModel.settingsNotice == nil && NSApp.modalWindow == nil
+                        && viewModel.allowsScreenInput && NSApp.modalWindow == nil
                 }) { localePicker = nil }
             }
         }
@@ -356,15 +353,11 @@ struct SettingsView: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard case .settings = router.route,
-                  !viewModel.isUpdateOfferOpen,
-                  !viewModel.isWelcomeOpen,
+                  viewModel.allowsScreenInput,
                   !NativeMenuCommands.shared.isTracking,
                   !router.isMenuPresented,
-                  !viewModel.showSetupCheck,
                   !showingControls, localePicker == nil, !viewModel.isEditingSteamGridDBKey, !igdb.isEditing,
                   gp.authPrompt == nil,
-                  viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
-                  viewModel.gameWithInstallFailure == nil,
                   let window = event.window,
                   !window.isSheet,
                   window.attachedSheet == nil,
