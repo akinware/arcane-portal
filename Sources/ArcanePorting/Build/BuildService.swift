@@ -59,6 +59,9 @@ public final class BuildService {
         if let running, running.isRunning {
             Self.kill(tree: running.processIdentifier)
         }
+        try? logHandle?.close()
+        logHandle = nil
+        releaseAssertion()
     }
 
     public var isRunning: Bool {
@@ -140,22 +143,22 @@ public final class BuildService {
             }
         }
         process.terminationHandler = { [weak self] proc in
-            self?.finish(proc: proc, logURL: logURL,
-                         tempApp: tempApp, finalApp: finalApp, holdInstall: holdInstall,
-                         acquireInstall: acquireInstall, outputClosed: outputClosed)
+            guard let self else {
+                outputClosed.notify(queue: .global()) {
+                    Self.closePipes([out, err])
+                }
+                return
+            }
+            self.finish(proc: proc, pipes: [out, err], logURL: logURL,
+                        tempApp: tempApp, finalApp: finalApp, holdInstall: holdInstall,
+                        acquireInstall: acquireInstall, outputClosed: outputClosed)
         }
 
         do {
             try process.run()
         } catch {
             // Nothing will reach EOF or the termination handler: close the log and both pipes here.
-            for pipe in [out, err] {
-                pipe.fileHandleForReading.readabilityHandler = nil
-                try? pipe.fileHandleForReading.close()
-                try? pipe.fileHandleForWriting.close()
-            }
-            try? logHandle?.close()
-            logHandle = nil
+            closeIO(pipes: [out, err])
             releaseAssertion()
             stateLock.lock()
             let done = self.completion
@@ -251,17 +254,19 @@ public final class BuildService {
 
     /// `holdInstall` is asked once the build succeeds: true keeps the new app at `tempApp` (its game is running and
     /// replacing the app under it can crash it).
-    private func finish(proc: Process, logURL: URL, tempApp: URL, finalApp: URL,
+    private func finish(proc: Process, pipes: [Pipe], logURL: URL, tempApp: URL, finalApp: URL,
                         holdInstall: @escaping () -> Bool, acquireInstall: @escaping () -> (() -> Void)?,
                         outputClosed: DispatchGroup) {
         // The process may exit before the last pipe callback. Finish only after
         // both streams reached EOF and all their queued bytes were consumed.
         outputClosed.notify(queue: ioQueue) { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                Self.closePipes(pipes)
+                return
+            }
             self.drain(&self.stdoutBuffer, asError: false, atEOF: true)
             self.drain(&self.stderrBuffer, asError: true, atEOF: true)
-            try? self.logHandle?.close()
-            self.logHandle = nil
+            self.closeIO(pipes: pipes)
             self.releaseAssertion()
 
             self.stateLock.lock()
@@ -307,6 +312,20 @@ public final class BuildService {
             )
             done?(result)
         }
+    }
+
+    private static func closePipes(_ pipes: [Pipe]) {
+        for pipe in pipes {
+            pipe.fileHandleForReading.readabilityHandler = nil
+            try? pipe.fileHandleForReading.close()
+            try? pipe.fileHandleForWriting.close()
+        }
+    }
+
+    private func closeIO(pipes: [Pipe]) {
+        Self.closePipes(pipes)
+        try? logHandle?.close()
+        logHandle = nil
     }
 
     private func releaseAssertion() {
