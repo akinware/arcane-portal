@@ -29,6 +29,34 @@ final class BuildServiceTests: XCTestCase {
         XCTAssertLessThan(openFiles() - before, 5, "each failed start must close its log file and both pipes")
     }
 
+    /// Completed builds flush stdout/stderr to the log file and close the log handle.
+    func testCompletedBuildWritesLogAndLeavesNoFilesOpen() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("NXLogClose-\(UUID())")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        func openFiles() -> Int { (try? fm.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let service = BuildService()
+        let log = root.appendingPathComponent("build.log")
+        func runOnce() throws {
+            let done = expectation(description: "build finished")
+            service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                arguments: ["-c", "printf 'out-line\\n'; printf 'err-line\\n' >&2; exit 1"],
+                                                environment: [:], workingDirectory: root),
+                          logURL: log, tempApp: root.appendingPathComponent("t.app"),
+                          finalApp: root.appendingPathComponent("f.app"), eventHandler: { _ in },
+                          completion: { _ in done.fulfill() })
+            wait(for: [done], timeout: 10)
+        }
+        try runOnce()
+        let text = try String(contentsOf: log, encoding: .utf8)
+        XCTAssertTrue(text.contains("out-line"))
+        XCTAssertTrue(text.contains("err-line"))
+        let before = openFiles()
+        for _ in 0..<20 { try runOnce() }
+        XCTAssertLessThan(openFiles() - before, 5, "each completed build must close its log file")
+    }
+
     func testDestinationDisconnectedDuringBuildKeepsTheReadyAppWithoutRecreatingTheFolder() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("NXDisconnected-\(UUID())")
