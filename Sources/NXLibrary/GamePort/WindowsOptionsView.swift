@@ -215,9 +215,7 @@ struct WindowsOptionsView: View {
         }
         .onLocalKeyDown(isEnabled: {
             viewModel.optionsGameID == game.id &&
-            !viewModel.isUpdateOfferOpen &&
-            !viewModel.isWelcomeOpen &&
-            viewModel.alertMessage == nil && viewModel.settingsNotice == nil
+            viewModel.allowsScreenInput
         }) { event in
             guard let action = KeyDownActionMapper.action(for: event) else { return event }
             switch action {

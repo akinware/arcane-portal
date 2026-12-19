@@ -82,7 +82,7 @@ struct SavesPanel: View {
         }
         .onLocalKeyDown(isEnabled: {
             viewModel.gameForSettingsSheet?.id == game.id &&
-            viewModel.gameWithInstallFailure == nil && viewModel.settingsNotice == nil
+            viewModel.allowsScreenInput
         }) { event in
             guard let action = KeyDownActionMapper.action(for: event) else { return event }
             handle(action)

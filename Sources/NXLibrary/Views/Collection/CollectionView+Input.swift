@@ -96,13 +96,8 @@ extension CollectionView {
         !router.isMenuPresented &&
         !router.isSearchPresented &&
         router.route == .collection &&
-        viewModel.alertMessage == nil && viewModel.settingsNotice == nil &&
+        viewModel.allowsScreenInput &&
         !viewModel.isGameOptionsOpen &&
-        viewModel.gameToClose == nil &&
-        viewModel.gameToRemove == nil &&
-        !viewModel.isUpdateOfferOpen &&
-        !viewModel.isWelcomeOpen &&
-        !viewModel.showSetupCheck &&
         !router.isScreenshotViewerOpen
     }
 

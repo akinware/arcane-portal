@@ -255,13 +255,8 @@ extension GameDetailView {
     var canHandleDetailInput: Bool {
         guard !router.isMenuPresented,
               case .detail(let id) = router.route, id == game.id,
-              viewModel.alertMessage == nil, viewModel.settingsNotice == nil,
-              !viewModel.isGameOptionsOpen,
-              viewModel.gameToClose == nil,
-              viewModel.gameToRemove == nil,
-              !viewModel.isUpdateOfferOpen,
-              !viewModel.isWelcomeOpen,
-              !viewModel.showSetupCheck else { return false }
+              viewModel.allowsScreenInput,
+              !viewModel.isGameOptionsOpen else { return false }
         return true
     }
 

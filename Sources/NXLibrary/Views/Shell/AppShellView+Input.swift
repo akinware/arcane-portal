@@ -8,9 +8,23 @@ extension AppShellView {
     /// App-level handler for the keyboard equivalents of the controller gestures.
     /// Handles only Tab, Cmd+F, Cmd+, , Home and End (plus active shell overlays/menu); every other event passes through.
     func handleGestureKeyDown(_ event: NSEvent) -> NSEvent? {
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        // While the launch cover is visible, block library navigation/shortcuts and let Esc dismiss it;
+        // macOS system shortcuts (such as Cmd+Q and Cmd+H) still pass through.
+        if viewModel.launchOverlay != nil {
+            if event.keyCode == 53, mods.isEmpty {
+                viewModel.requestLaunchOverlayDismiss()
+                return nil
+            }
+            let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            if mods == [.command], key == "f" || key == "," {
+                return nil
+            }
+            let systemModifier = !mods.intersection([.command, .control, .option]).isEmpty
+            return systemModifier ? event : nil
+        }
         // The screenshot viewer owns the keyboard (its own monitor handles it); no navigating underneath.
         if router.isScreenshotViewerOpen { return event }
-        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         // The Setup check and the welcome take the keyboard: arrows, Return, Space and Esc go to them.
         if viewModel.showSetupCheck || (showsWelcome && !showsSettingsNotice && !showsInstallFailure
                                         && !showsUpdateOffer && viewModel.gameToClose == nil

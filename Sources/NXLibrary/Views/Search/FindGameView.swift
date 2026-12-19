@@ -95,7 +95,7 @@ struct FindGameView: View {
         .onLocalKeyDown(
             isEnabled: {
                 router.isSearchPresented && !router.isMenuPresented &&
-                viewModel.alertMessage == nil && viewModel.settingsNotice == nil
+                viewModel.allowsScreenInput && !viewModel.isGameOptionsOpen
             },
             textFieldPolicy: .allowCustomHandler,
             perform: handleKeyDown

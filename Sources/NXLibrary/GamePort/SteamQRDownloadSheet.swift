@@ -74,6 +74,7 @@ struct SteamDownloadSession: Identifiable, Equatable {
 /// The Steam download dialog over Spotlight. It observes GamePort itself so only this layer redraws as the
 /// download reports progress, not the whole app shell.
 struct SpotlightSteamDownloadOverlay: View {
+    let viewModel: AppViewModel
     @ObservedObject var gp = GamePortConsoleModel.shared
 
     static func isShowing(_ gp: GamePortConsoleModel) -> Bool {
@@ -82,7 +83,8 @@ struct SpotlightSteamDownloadOverlay: View {
 
     var body: some View {
         if Self.isShowing(gp) {
-            SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction)
+            SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction,
+                                 canHandleInput: { viewModel.allowsScreenInput })
                 .transition(.opacity)
         }
     }

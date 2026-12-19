@@ -78,10 +78,8 @@ struct SteamOptionsView: View {
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: panelOpen)
         .onLocalKeyDown(isEnabled: {
             viewModel.optionsGameID == game.id &&
-            !viewModel.isUpdateOfferOpen &&
-            !viewModel.isWelcomeOpen &&
-            !panelOpen &&
-            viewModel.alertMessage == nil && viewModel.settingsNotice == nil
+            viewModel.allowsScreenInput &&
+            !panelOpen
         }) { event in
             guard let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
                 switch mapped {

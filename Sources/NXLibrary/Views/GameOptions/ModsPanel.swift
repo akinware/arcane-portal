@@ -106,7 +106,7 @@ struct ModsPanel: View {
         }
         .onLocalKeyDown(isEnabled: {
             viewModel.gameForSettingsSheet?.id == game.id &&
-            viewModel.gameWithInstallFailure == nil && viewModel.settingsNotice == nil
+            viewModel.allowsScreenInput
         }) { event in
             guard let action = KeyDownActionMapper.action(for: event, override: { keyCode, mapped in
                 (keyCode == 51 || keyCode == 117) ? .contextAction : mapped

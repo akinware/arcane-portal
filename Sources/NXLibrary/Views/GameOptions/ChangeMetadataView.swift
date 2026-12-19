@@ -177,7 +177,7 @@ struct ChangeMetadataView: View {
             if editing { editor }
         }
         .onLocalKeyDown(
-            isEnabled: { viewModel.optionsGameID == subject.id && viewModel.settingsNotice == nil },
+            isEnabled: { viewModel.optionsGameID == subject.id && viewModel.allowsScreenInput },
             textFieldPolicy: .allowCustomHandler,
             allowModifierKeys: true,
             perform: handleKeyDown

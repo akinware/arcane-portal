@@ -89,14 +89,8 @@ struct AddGameView: View {
         .onLocalKeyDown(
             isEnabled: {
                 router.route == .addGame &&
-                !viewModel.showSetupCheck &&
-                !router.isMenuPresented &&
-                viewModel.gameToClose == nil &&
-                viewModel.gameToRemove == nil &&
-                viewModel.gameWithInstallFailure == nil &&
-                !viewModel.isUpdateOfferOpen &&
-                !viewModel.isWelcomeOpen &&
-                viewModel.alertMessage == nil && viewModel.settingsNotice == nil
+                viewModel.allowsScreenInput &&
+                !router.isMenuPresented
             },
             textFieldPolicy: .allowCustomHandler,
             perform: handleKeyDown

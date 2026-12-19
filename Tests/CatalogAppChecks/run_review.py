@@ -109,10 +109,12 @@ struct SpotlightPageModel { var links = [1]; var more: [Int] = [] }
     var gameToClose: Int?
     var gameToRemove: Int?
     var launchOverlay: Int?
+    var launchDismissRequests = 0
     var isBuilding = false
     var catalogBuildRecoveries: [Int] = []
     var currentFocusedCatalogGame: CatalogGame?
     var currentFocusedGame: PortedGame? { currentFocusedCatalogGame?.nxnativeGame }
+    func requestLaunchOverlayDismiss() { launchDismissRequests += 1 }
 }
 @MainActor final class SoundEffectService {
     enum Cue { case focus }
@@ -397,6 +399,23 @@ final class NativeMenus { var isTracking = false }
         GameControllerService.shared.onAction?(.confirm)
         require(input.dialogActions == [.confirm] && received.actions.isEmpty,
                 "An internal update dialog must still receive input when no native window is open")
+        input.dialogActions = []
+        input.viewModel.launchOverlay = 1
+        for action: GamepadAction in [.navigateLeft, .navigateRight, .navigateUp, .navigateDown,
+                                      .confirm, .secondaryAction, .contextAction, .tabPrevious,
+                                      .tabNext, .menu, .menuHold] {
+            GameControllerService.shared.onAction?(action)
+        }
+        require(received.actions.isEmpty && input.dialogActions.isEmpty
+                && input.router.route == .library && !input.router.isMenuPresented
+                && input.viewModel.launchDismissRequests == 0,
+                "Launch cover must drop all non-cancel controller actions before screens and shell modals")
+        GameControllerService.shared.onAction?(.cancel)
+        require(input.viewModel.launchDismissRequests == 1 && received.actions.isEmpty && input.dialogActions.isEmpty,
+                "Controller cancel while launch cover is visible must request launch cover dismissal only")
+        input.viewModel.launchOverlay = nil
+        input.showsUpdateOffer = false
+        input.isCloseGameOpen = false
         if failures > 0 { exit(1) }
         print("Actual app review checks passed: achievement startup, logo platform, wheel focus, Mods reads, Steam launch, native dialogs and input routing.")
     }

@@ -10,12 +10,8 @@ extension GameOptionsView {
     /// shared local monitors map arrows, Return/Space and Esc, and turn the wheel into steps.
     var canHandleOptionsInput: Bool {
         viewModel.gameForSettingsSheet?.id == game.id &&
-        !viewModel.isUpdateOfferOpen &&
-        !viewModel.isWelcomeOpen &&
-        !panelOpen &&
-        viewModel.gameToClose == nil &&
-        viewModel.gameWithInstallFailure == nil &&
-        viewModel.alertMessage == nil && viewModel.settingsNotice == nil
+        viewModel.allowsScreenInput &&
+        !panelOpen
     }
 
     func handleOptionsKeyDown(_ event: NSEvent) -> NSEvent? {

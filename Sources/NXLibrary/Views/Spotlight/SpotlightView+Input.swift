@@ -452,13 +452,8 @@ extension SpotlightView {
         !router.isMenuPresented &&
         !router.isSearchPresented &&
         router.route == .library &&
-        viewModel.alertMessage == nil && viewModel.settingsNotice == nil &&
-        !viewModel.isGameOptionsOpen &&
-        viewModel.gameToClose == nil &&
-        viewModel.gameToRemove == nil &&
-        !viewModel.isUpdateOfferOpen &&
-        !viewModel.isWelcomeOpen &&
-        !viewModel.showSetupCheck
+        viewModel.allowsScreenInput &&
+        !viewModel.isGameOptionsOpen
     }
 
     func handleSpotlightScrollWheel(_ event: NSEvent) -> NSEvent? {

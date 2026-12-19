@@ -167,7 +167,7 @@ struct ChangeArtworkView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onLocalKeyDown(
-            isEnabled: { viewModel.optionsGameID == subject.id && !viewModel.isEditingSteamGridDBKey },
+            isEnabled: { viewModel.optionsGameID == subject.id && viewModel.allowsScreenInput && !viewModel.isEditingSteamGridDBKey },
             perform: handleArtworkKeyDown
         )
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
