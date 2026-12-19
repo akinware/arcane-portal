@@ -5,6 +5,7 @@ Verifies static invariants across GamePortConsoleModel, HubPlayRoute, StorageMov
 observing view files, then compiles and runs a Swift Observation (`withObservationTracking`)
 regression and benchmark harness without windows, network, or player data.
 """
+import os
 import re
 import subprocess
 import tempfile
@@ -39,9 +40,16 @@ def check_static_invariants():
     assert 'objectWillChange.send()' not in model_src, 'GamePortConsoleModel must not call objectWillChange.send()'
 
     for ignored_prop in [
+        'baseUnifiedGames',
         'profilesByRecipe',
         'labResultsByProfile',
         'playSessionCache',
+        'refreshCoordinator',
+        'playtimeCoordinator',
+        'storageResolver',
+        'pendingStorageRevalidation',
+        'jobContextGeneration',
+        'activeJobID',
         'launchMonitorTask',
         'steamDownloadTask',
         'epicRefreshTask',
@@ -83,8 +91,8 @@ def check_static_invariants():
     assert 'assignIfChanged(\\.gogLibrary, to: [])' in refresh_body, (
         'refresh() must clear gogLibrary with assignIfChanged when signed out'
     )
-    assert refresh_body.index('assignIfChanged(\\.gogLibrary, to: [])') < refresh_body.index('refreshPlaytime()'), (
-        'refresh() must clear signed-out storefront libraries before refreshPlaytime()'
+    assert refresh_body.index('assignIfChanged(\\.gogLibrary, to: [])') < refresh_body.index('rebuildUnifiedGames()'), (
+        'applyRefreshSnapshot() must clear signed-out storefront libraries before rebuildUnifiedGames()'
     )
     assert 'refreshEpicLibrary()' in refresh_body, 'refresh() must trigger refreshEpicLibrary() when signed in'
     assert 'refreshGOGLibrary()' in refresh_body, 'refresh() must trigger refreshGOGLibrary() when signed in'
@@ -115,6 +123,9 @@ def check_static_invariants():
     assert 'self.assignIfChanged(\\.epicLibrary, to: games)' in epic_refresh_body, (
         'refreshEpicLibrary() must update epicLibrary via assignIfChanged'
     )
+    assert 'UnifiedHubGame.replacingStorefrontItems(' in epic_refresh_body, (
+        'refreshEpicLibrary() must update baseUnifiedGames via replacingStorefrontItems'
+    )
     assert 'self.gogRefreshGeneration == generation' in gog_refresh_body, (
         'refreshGOGLibrary() must ignore stale callbacks using gogRefreshGeneration'
     )
@@ -126,6 +137,9 @@ def check_static_invariants():
     )
     assert 'self.assignIfChanged(\\.gogLibrary, to: games)' in gog_refresh_body, (
         'refreshGOGLibrary() must update gogLibrary via assignIfChanged'
+    )
+    assert 'UnifiedHubGame.replacingStorefrontItems(' in gog_refresh_body, (
+        'refreshGOGLibrary() must update baseUnifiedGames via replacingStorefrontItems'
     )
 
     signout_gog_start = model_src.index('func signOutGOG()')
@@ -181,6 +195,7 @@ SWIFT_HARNESS = r'''
 import Combine
 import Foundation
 import Observation
+@testable import NXLibraryCore
 
 final class Counter: @unchecked Sendable {
     private let lock = NSLock()
@@ -199,9 +214,54 @@ final class Counter: @unchecked Sendable {
     }
 }
 
-struct StubGame: Identifiable, Equatable {
+struct StubGame: Identifiable, Equatable, Sendable {
     let id: UUID
     let title: String
+}
+
+struct StubSnapshot: Sendable {
+    let checksCount: Int
+    let recipesCount: Int
+    let profilesCount: Int
+    let baseGames: [StubGame]
+}
+
+struct StubRefreshInput: Sendable {
+    let gateKey: String?
+    let snapshot: StubSnapshot
+}
+
+actor KeyedGate {
+    private var entered: Set<String> = []
+    private var enterWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var releaseWaiters: [String: CheckedContinuation<Void, Never>] = [:]
+    private var preReleased: Set<String> = []
+
+    func enter(_ key: String) async {
+        entered.insert(key)
+        if let waiters = enterWaiters.removeValue(forKey: key) {
+            for waiter in waiters { waiter.resume() }
+        }
+        if preReleased.remove(key) != nil {
+            return
+        }
+        await withCheckedContinuation { releaseWaiters[key] = $0 }
+    }
+
+    func waitForEnter(_ key: String) async {
+        if entered.contains(key) { return }
+        await withCheckedContinuation { cont in
+            if entered.contains(key) { cont.resume() } else { enterWaiters[key, default: []].append(cont) }
+        }
+    }
+
+    func release(_ key: String) {
+        if let cont = releaseWaiters.removeValue(forKey: key) {
+            cont.resume()
+        } else {
+            preReleased.insert(key)
+        }
+    }
 }
 
 struct StubDownloadSession: Equatable {
@@ -283,6 +343,7 @@ final class ObservableConsoleModel {
     var recipesCount = 0
     var profilesCount = 0
 
+    @ObservationIgnored private var baseUnifiedGames: [StubGame] = []
     @ObservationIgnored private var profilesByRecipe: [String: String] = [:]
     @ObservationIgnored private var labResultsByProfile: [String: [String]] = [:]
     @ObservationIgnored private var playSessionCache: [String: Date] = [:]
@@ -293,7 +354,16 @@ final class ObservableConsoleModel {
     @ObservationIgnored private var epicRefreshGeneration: UInt64 = 0
     @ObservationIgnored private var gogRefreshGeneration: UInt64 = 0
     @ObservationIgnored private var launchGuard: String?
-    @ObservationIgnored private var baseGames: [StubGame] = []
+    @ObservationIgnored private var currentRootKey = "/Volumes/DriveA/GamePort"
+    @ObservationIgnored private var nextScanGateKey: String?
+    @ObservationIgnored private var nextScanSnapshot = StubSnapshot(
+        checksCount: 0,
+        recipesCount: 0,
+        profilesCount: 0,
+        baseGames: []
+    )
+    @ObservationIgnored let scanGate = KeyedGate()
+    @ObservationIgnored private var refreshCoordinator: CoalescedSnapshotRefresh<StubRefreshInput, StubSnapshot>!
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -302,6 +372,35 @@ final class ObservableConsoleModel {
         let storedHidden = defaults.stringArray(forKey: Self.hubHiddenKey) ?? []
         hubHidden = Set(storedHidden.compactMap(UUID.init(uuidString:)))
         hubRunners = (defaults.dictionary(forKey: Self.hubRunnerKey) as? [String: String]) ?? [:]
+        let gate = self.scanGate
+        self.refreshCoordinator = CoalescedSnapshotRefresh(
+            initialRootKey: self.currentRootKey,
+            priority: .userInitiated,
+            makeInput: { [weak self] in
+                guard let self else {
+                    return (
+                        "/Volumes/DriveA/GamePort",
+                        StubRefreshInput(
+                            gateKey: nil,
+                            snapshot: StubSnapshot(checksCount: 0, recipesCount: 0, profilesCount: 0, baseGames: [])
+                        )
+                    )
+                }
+                return (
+                    self.currentRootKey,
+                    StubRefreshInput(gateKey: self.nextScanGateKey, snapshot: self.nextScanSnapshot)
+                )
+            },
+            work: { pass in
+                if let gateKey = pass.input.gateKey {
+                    await gate.enter(gateKey)
+                }
+                return pass.input.snapshot
+            },
+            apply: { [weak self] snapshot in
+                self?.applyRefreshSnapshot(snapshot.output)
+            }
+        )
     }
 
     private func assignIfChanged<T: Equatable>(
@@ -341,21 +440,38 @@ final class ObservableConsoleModel {
         busy = nil
     }
 
-    func rebuildUnifiedGames() {
-        let merged = baseGames + epicLibrary + gogLibrary
-        assignIfChanged(\.unifiedGames, to: merged)
-        let byID = Dictionary(merged.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        assignIfChanged(\.unifiedGamesByID, to: byID)
+    var discardedStaleSnapshots: Int { refreshCoordinator.discardedStaleSnapshots }
+    var completedScans: Int { refreshCoordinator.completedScans }
+
+    func configureNextScan(rootKey: String? = nil, gateKey: String? = nil, snapshot: StubSnapshot) {
+        if let rootKey { currentRootKey = rootKey }
+        nextScanGateKey = gateKey
+        nextScanSnapshot = snapshot
     }
 
-    func refresh(games: [StubGame]) {
-        baseGames = games
-        assignIfChanged(\.checksCount, to: checksCount)
-        assignIfChanged(\.recipesCount, to: recipesCount)
-        assignIfChanged(\.profilesCount, to: profilesCount)
+    func invalidateRoot(_ rootKey: String, gateKey: String? = nil, snapshot: StubSnapshot) {
+        currentRootKey = rootKey
+        nextScanGateKey = gateKey
+        nextScanSnapshot = snapshot
+        refreshCoordinator.invalidate(rootKey: rootKey)
+    }
+
+    func requestBackgroundRefresh() {
+        refreshCoordinator.request()
+    }
+
+    func refreshAsync() async {
+        _ = await refreshCoordinator.requestAsync()
+    }
+
+    func applyRefreshSnapshot(_ snapshot: StubSnapshot) {
+        assignIfChanged(\.checksCount, to: snapshot.checksCount)
+        assignIfChanged(\.recipesCount, to: snapshot.recipesCount)
+        assignIfChanged(\.profilesCount, to: snapshot.profilesCount)
         profilesByRecipe["recipe-1"] = "profile-1"
         labResultsByProfile["profile-1"] = ["ok"]
         playSessionCache["profile-1"] = Date()
+        baseUnifiedGames = snapshot.baseGames
         launchMonitorTask?.cancel()
         steamDownloadTask?.cancel()
         launchGuard = "guard"
@@ -374,6 +490,13 @@ final class ObservableConsoleModel {
             assignIfChanged(\.gogLibrary, to: [])
         }
         rebuildUnifiedGames()
+    }
+
+    func rebuildUnifiedGames() {
+        let merged = baseUnifiedGames + epicLibrary + gogLibrary
+        assignIfChanged(\.unifiedGames, to: merged)
+        let byID = Dictionary(merged.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        assignIfChanged(\.unifiedGamesByID, to: byID)
     }
 
     func beginEpicLibraryRefresh() -> UInt64 {
@@ -396,7 +519,7 @@ final class ObservableConsoleModel {
         epicRefreshTask = nil
         assignIfChanged(\.epicAccount, to: nil)
         assignIfChanged(\.epicLibrary, to: [])
-        refresh(games: baseGames)
+        refresh(games: baseUnifiedGames)
     }
 
     func beginGOGLibraryRefresh() -> UInt64 {
@@ -419,7 +542,16 @@ final class ObservableConsoleModel {
         gogRefreshTask = nil
         assignIfChanged(\.gogAccount, to: nil)
         assignIfChanged(\.gogLibrary, to: [])
-        refresh(games: baseGames)
+        refresh(games: baseUnifiedGames)
+    }
+
+    func refresh(games: [StubGame]) {
+        applyRefreshSnapshot(StubSnapshot(
+            checksCount: checksCount,
+            recipesCount: recipesCount,
+            profilesCount: profilesCount,
+            baseGames: games
+        ))
     }
 
     func toggleFavorite(_ id: UUID) {
@@ -451,7 +583,7 @@ final class ObservableConsoleModel {
 @main
 enum GamePortObservationCheck {
     @MainActor
-    static func main() {
+    static func main() async {
         var failures = 0
         func require(_ condition: Bool, _ message: String) {
             if !condition {
@@ -609,10 +741,108 @@ enum GamePortObservationCheck {
         require(spotlightHits.value == 0, "storage move completion caused 0 Spotlight invalidations (got \(spotlightHits.value))")
         require(collectionHits.value == 0, "storage move completion caused 0 Collection invalidations (got \(collectionHits.value))")
 
-        // 2d. No-op refresh() with unchanged catalog + @ObservationIgnored cache mutations
-        model.refresh(games: catalog)
-        require(spotlightHits.value == 0, "no-op refresh() caused 0 Spotlight invalidations (got \(spotlightHits.value))")
-        require(collectionHits.value == 0, "no-op refresh() caused 0 Collection invalidations (got \(collectionHits.value))")
+        // 2d. No-op background refresh() via CoalescedSnapshotRefresh with unchanged snapshot + @ObservationIgnored cache mutations
+        let metadataHits = Counter()
+        withObservationTracking {
+            _ = model.checksCount
+            _ = model.recipesCount
+            _ = model.profilesCount
+        } onChange: {
+            metadataHits.increment()
+        }
+        model.configureNextScan(
+            rootKey: "/Volumes/DriveA/GamePort",
+            gateKey: nil,
+            snapshot: StubSnapshot(checksCount: 0, recipesCount: 0, profilesCount: 0, baseGames: catalog)
+        )
+        await model.refreshAsync()
+        require(spotlightHits.value == 0, "no-op background refreshAsync() caused 0 Spotlight invalidations (got \(spotlightHits.value))")
+        require(collectionHits.value == 0, "no-op background refreshAsync() caused 0 Collection invalidations (got \(collectionHits.value))")
+        require(metadataHits.value == 0, "no-op background refreshAsync() caused 0 checks/recipes/profiles invalidations (got \(metadataHits.value))")
+
+        // 2e. Superseded background scan: stale scan on DriveA finishes out of order after DriveB's unchanged snapshot
+        let staleGame = StubGame(id: UUID(), title: "Stale Superseded Game")
+        let gameC = StubGame(id: UUID(), title: "Hades II")
+        model.configureNextScan(
+            rootKey: "/Volumes/DriveA/GamePort",
+            gateKey: "superseded-drive-a",
+            snapshot: StubSnapshot(checksCount: 999, recipesCount: 999, profilesCount: 999, baseGames: [staleGame])
+        )
+        model.requestBackgroundRefresh()
+        await model.scanGate.waitForEnter("superseded-drive-a")
+
+        model.invalidateRoot(
+            "/Volumes/DriveB/GamePort",
+            gateKey: "replacement-drive-b",
+            snapshot: StubSnapshot(checksCount: 0, recipesCount: 0, profilesCount: 0, baseGames: catalog)
+        )
+        let replacementTask = Task { @MainActor in
+            await model.refreshAsync()
+        }
+        await model.scanGate.waitForEnter("replacement-drive-b")
+        await model.scanGate.release("replacement-drive-b")
+        await replacementTask.value
+
+        let completedBeforeStale = model.completedScans
+        await model.scanGate.release("superseded-drive-a")
+        while model.completedScans < completedBeforeStale + 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(model.discardedStaleSnapshots == 1, "superseded out-of-order scan was discarded (got \(model.discardedStaleSnapshots))")
+        require(model.unifiedGames == catalog && model.checksCount == 0, "superseded scan did not overwrite newer applied snapshot")
+        require(spotlightHits.value == 0, "superseded scan + unchanged replacement caused 0 Spotlight invalidations (got \(spotlightHits.value))")
+        require(collectionHits.value == 0, "superseded scan + unchanged replacement caused 0 Collection invalidations (got \(collectionHits.value))")
+        require(metadataHits.value == 0, "superseded scan + unchanged replacement caused 0 checks/recipes/profiles invalidations (got \(metadataHits.value))")
+
+        // 2f. Superseded scan with a changed replacement notifies once for the new snapshot and 0 times for the late stale scan
+        let updatedCatalog = [gameA, gameB, gameC]
+        model.configureNextScan(
+            rootKey: "/Volumes/DriveB/GamePort",
+            gateKey: "superseded-drive-b",
+            snapshot: StubSnapshot(checksCount: 777, recipesCount: 777, profilesCount: 777, baseGames: [staleGame])
+        )
+        model.requestBackgroundRefresh()
+        await model.scanGate.waitForEnter("superseded-drive-b")
+
+        model.invalidateRoot(
+            "/Volumes/DriveC/GamePort",
+            gateKey: "replacement-drive-c",
+            snapshot: StubSnapshot(checksCount: 3, recipesCount: 3, profilesCount: 3, baseGames: updatedCatalog)
+        )
+        let changedTask = Task { @MainActor in
+            await model.refreshAsync()
+        }
+        await model.scanGate.waitForEnter("replacement-drive-c")
+        await model.scanGate.release("replacement-drive-c")
+        await changedTask.value
+        require(spotlightHits.value == 1, "changed replacement snapshot notified Spotlight once (got \(spotlightHits.value))")
+        require(collectionHits.value == 1, "changed replacement snapshot notified Collection once (got \(collectionHits.value))")
+        require(metadataHits.value == 1, "changed replacement snapshot notified metadata observer once (got \(metadataHits.value))")
+
+        let lateStaleCatalogHits = Counter()
+        let lateStaleMetadataHits = Counter()
+        withObservationTracking {
+            _ = model.unifiedGames
+            _ = model.unifiedGamesByID
+        } onChange: {
+            lateStaleCatalogHits.increment()
+        }
+        withObservationTracking {
+            _ = model.checksCount
+            _ = model.recipesCount
+            _ = model.profilesCount
+        } onChange: {
+            lateStaleMetadataHits.increment()
+        }
+        let completedBeforeSecondStale = model.completedScans
+        await model.scanGate.release("superseded-drive-b")
+        while model.completedScans < completedBeforeSecondStale + 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(model.discardedStaleSnapshots == 2, "second superseded out-of-order scan was discarded (got \(model.discardedStaleSnapshots))")
+        require(model.unifiedGames == updatedCatalog && model.checksCount == 3, "late stale scan did not overwrite changed replacement snapshot")
+        require(lateStaleCatalogHits.value == 0, "late stale scan caused 0 catalog invalidations (got \(lateStaleCatalogHits.value))")
+        require(lateStaleMetadataHits.value == 0, "late stale scan caused 0 metadata invalidations (got \(lateStaleMetadataHits.value))")
 
         // 3. Positive tracking: hubFavorites, hubHidden, hubRunners notify and persist across relaunch
         let favHits = Counter()
@@ -795,6 +1025,7 @@ enum GamePortObservationCheck {
 
 def main():
     check_static_invariants()
+    from products import BIN
 
     with tempfile.TemporaryDirectory(prefix='arcane-gameport-observation-') as temporary:
         scratch = Path(temporary)
@@ -803,13 +1034,19 @@ def main():
         executable = scratch / 'check'
         subprocess.run(
             [
-                'xcrun', 'swiftc', '-parse-as-library',
+                'xcrun', 'swiftc', '-parse-as-library', '-I', str(BIN),
                 str(host),
+                str(BIN / 'NXLibraryCore.o'),
+                str(BIN / 'ArcanePorting.o'),
                 '-o', str(executable),
             ],
             check=True,
         )
-        result = subprocess.run([str(executable)], check=False)
+        result = subprocess.run(
+            [str(executable)],
+            check=False,
+            env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)),
+        )
         raise SystemExit(result.returncode)
 
 

@@ -62,7 +62,7 @@ struct SettingsGamePortSection: View {
             "GamePort data folder",
             id: "gp-storage-move",
             subtitle: storageSubtitle,
-            value: gp.storageInfo.root.path,
+            value: gp.storageInfo?.root.path ?? gp.gameport.paths.root.path,
             actionTitle: "Move to Another Drive…"
         ) {
             gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
@@ -80,7 +80,7 @@ struct SettingsGamePortSection: View {
             }.disabled(gp.storageMoveCancelRequested)
         }
 
-        if gp.storageInfo.isCustom && gp.storageOffline == nil {
+        if (gp.storageInfo?.isCustom ?? false) && gp.storageOffline == nil {
             SeleneButtonRow(
                 "Move Back to Internal SSD",
                 id: "gp-storage-move-internal",
@@ -111,7 +111,7 @@ struct SettingsGamePortSection: View {
             }.disabled(gp.busy != nil)
         }
 
-        if gp.storageInfo.isCustom || gp.storageOffline != nil {
+        if (gp.storageInfo?.isCustom ?? false) || gp.storageOffline != nil {
             SeleneButtonRow(
                 "Use the internal SSD again",
                 id: "gp-storage-internal",
@@ -405,7 +405,7 @@ struct SettingsGamePortSection: View {
 
     /// "Samsung T7 · APFS · 812 GB free", and why a drive that is not APFS works less well.
     private var storageSubtitle: String {
-        let info = gp.storageInfo
+        guard let info = gp.storageInfo else { return "Checking storage…" }
         let line = "\(info.volumeName) · \(info.filesystem) · \(info.freeSpaceLabel)"
         return info.warning.map { line + "\n" + $0 } ?? line
     }
@@ -415,8 +415,8 @@ struct SettingsGamePortSection: View {
         let engines = gp.engineCatalog.map { "\($0.id):\($0.isInstalled):\($0.isDefault):\($0.isBundled)" }.joined(separator: ",")
         let steamAccounts = gp.gameport.steamQRDownloader.tool.rememberedAccounts().joined(separator: ",")
         return [
-            gp.storageInfo.root.path,
-            String(gp.storageInfo.isCustom),
+            gp.storageInfo?.root.path ?? gp.gameport.paths.root.path,
+            String(gp.storageInfo?.isCustom ?? false),
             gp.storageOffline?.path ?? "",
             gp.busy ?? "",
             String(gp.isMovingStorage),
@@ -462,7 +462,7 @@ struct SettingsGamePortSection: View {
             })
         }
 
-        if gp.storageInfo.isCustom && gp.storageOffline == nil {
+        if (gp.storageInfo?.isCustom ?? false) && gp.storageOffline == nil {
             actions.append(.init(id: "gp-storage-move-internal", title: "Move Back to Internal SSD", rowID: "gp-storage-move-internal", isEnabled: idle) {
                 gp.planMoveToInternalStorage(onError: settingsErrorHandler)
             })
@@ -478,7 +478,7 @@ struct SettingsGamePortSection: View {
             })
         }
 
-        if gp.storageInfo.isCustom || gp.storageOffline != nil {
+        if (gp.storageInfo?.isCustom ?? false) || gp.storageOffline != nil {
             actions.append(.init(id: "gp-storage-internal", title: "Use Internal", rowID: "gp-storage-internal", isEnabled: idle) {
                 gp.useInternalStorageWithoutMoving(onError: settingsErrorHandler)
             })
