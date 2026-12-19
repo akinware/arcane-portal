@@ -6,8 +6,12 @@ import ArcanePorting
 /// Spotlight's controller, keyboard and pointer input.
 extension SpotlightView {
     func handle(_ action: GamepadAction) {
-        // The entrance plays to its end: no press skips it or acts underneath.
-        guard entrance.takesInput else { return }
+        if !entrance.takesInput {
+            guard entrance.canSkip else { return }
+            landEntrance()
+            // Never activate an obscured or moving tile on the first confirm while skipping the entrance.
+            if action == .confirm { return }
+        }
         if viewer != nil { return handleViewer(action) }
         if achievementsScreen != nil { return handleAchievements(action) }
         if viewModel.spotlight.isLifted { return handleLifted(action) }
@@ -456,34 +460,57 @@ extension SpotlightView {
         !viewModel.isGameOptionsOpen
     }
 
-    func handleSpotlightScrollWheel(_ event: NSEvent) -> NSEvent? {
-        // The entrance plays to its end: the wheel is taken.
-        if !entrance.takesInput { return nil }
-        // The Achievements screen's list takes the wheel on its own offset, like a mod panel's
-        // description: a notch glides, a trackpad follows the fingers; the page beneath stays.
-        if let screen = achievementsScreen {
-            let dy = event.scrollingDeltaY
-            if abs(dy) >= abs(event.scrollingDeltaX) {
-                let precise = event.hasPreciseScrollingDeltas
-                screen.wheel(by: -(precise ? dy : dy * canvas.u(48)), animated: !precise && !reduceMotion)
+    /// Processes a Spotlight keyboard, scroll-wheel, or left-mouse-down monitor event once window and overlay
+    /// guards have passed.
+    func handleSpotlightMonitorEvent(_ event: NSEvent) -> NSEvent? {
+        // First non-shortcut input skips `.waiting` or `.playing`; `.covered` stays blocked, and ⌘/⌃/⌥ pass.
+        if !entrance.takesInput {
+            if event.type == .keyDown,
+               !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                return event
             }
-            return nil
-        }
-        // An open mod panel takes the wheel: its description scrolls, the page beneath stays.
-        if let panel = [modsHost, storeHost.panel].first(where: \.isPanelOpen) {
-            let dy = event.scrollingDeltaY
-            if abs(dy) >= abs(event.scrollingDeltaX) {
-                panel.scrollDetail(by: event.hasPreciseScrollingDeltas ? dy : dy * canvas.u(48),
-                                   precise: event.hasPreciseScrollingDeltas)
+            guard entrance.canSkip else {
+                return event.type == .leftMouseDown ? event : nil
             }
-            return nil
+            if event.type == .scrollWheel,
+               event.scrollingDeltaX == 0, event.scrollingDeltaY == 0 {
+                return nil
+            }
+            landEntrance()
+            if event.type == .leftMouseDown {
+                // Consume the first click during `.waiting` or `.playing` so obscured or moving tiles are never activated.
+                return nil
+            }
+            if event.type == .keyDown, event.keyCode == 36 || event.keyCode == 49 {
+                // Consume Return/Space during `.waiting` or `.playing` so obscured or moving tiles are never activated.
+                return nil
+            }
         }
-        return selectedItem == .card(.mods) ? scrollStore(with: event) : scrollPage(with: event)
-    }
-
-    func handleSpotlightKeyDown(_ event: NSEvent) -> NSEvent? {
-        // The entrance plays to its end: non-shortcut keys are taken (⌘, ⌃ and ⌥ shortcuts already passed).
-        if !entrance.takesInput { return nil }
+        if event.type == .leftMouseDown { return event }
+        if event.type == .scrollWheel {
+            // The Achievements screen's list takes the wheel on its own offset, like a mod panel's
+            // description: a notch glides, a trackpad follows the fingers; the page beneath stays.
+            if let screen = achievementsScreen {
+                let dy = event.scrollingDeltaY
+                if abs(dy) >= abs(event.scrollingDeltaX) {
+                    let precise = event.hasPreciseScrollingDeltas
+                    screen.wheel(by: -(precise ? dy : dy * canvas.u(48)), animated: !precise && !reduceMotion)
+                }
+                return nil
+            }
+            // An open mod panel takes the wheel: its description scrolls, the page beneath stays.
+            if let panel = [modsHost, storeHost.panel].first(where: \.isPanelOpen) {
+                let dy = event.scrollingDeltaY
+                if abs(dy) >= abs(event.scrollingDeltaX) {
+                    panel.scrollDetail(by: event.hasPreciseScrollingDeltas ? dy : dy * canvas.u(48),
+                                       precise: event.hasPreciseScrollingDeltas)
+                }
+                return nil
+            }
+            return selectedItem == .card(.mods) ? scrollStore(with: event) : scrollPage(with: event)
+        }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        guard modifiers.isEmpty else { return event }
         if modsHost.isPanelOpen || storeHost.isPanelOpen {
             // The mod detail or Find the game panel owns the arrows, Return and Esc.
             guard let action = ModsBandHost.panelAction(keyCode: event.keyCode) else { return event }

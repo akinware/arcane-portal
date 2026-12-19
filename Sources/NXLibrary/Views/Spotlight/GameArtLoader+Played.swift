@@ -101,10 +101,10 @@ extension GameArtLoader {
         let banner = SteamStoreArt.candidates(appID: Int(id), slot: .background).first?.url
         let store = await SteamBackdropChoice.storeArt(names: [game.name])
         let order = SteamBackdropChoice.ordered(storeArt: store, screenshots: shots, libraryHero: banner)
-        guard let chosen = await SteamBackdropChoice.choose(order, fallback: banner,
+        guard let chosen = await SteamBackdropChoice.select(order, fallback: banner,
                                                             data: { await SteamBackdropChoice.download($0) }),
               !Task.isCancelled else { return nil }
-        return await artwork.fetch(titleID: titleKey, remoteURL: chosen, kind: .hero)
+        return await SteamBackdropChoice.persist(chosen, titleID: titleKey, in: artwork, kind: .hero)
     }
 
     /// A Steam game's logo: the player's pick, else the store's, as its pages show it.

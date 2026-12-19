@@ -59,6 +59,7 @@ struct LifecycleProbeView: View {
             .frame(width: 100, height: 100)
             .onLocalKeyDown(isEnabled: { enabled }, perform: { $0 })
             .onLocalScrollWheel(isEnabled: { enabled }, perform: { $0 })
+            .onLocalEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown], isEnabled: { enabled }, perform: { $0 })
     }
 }
 

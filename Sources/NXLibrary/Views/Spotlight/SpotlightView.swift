@@ -297,8 +297,11 @@ struct SpotlightView: View {
             pillTask?.cancel()
             mutate { $0.cancelLift() }
         }
-        .onLocalKeyDown(isEnabled: { canHandleSpotlightInput }, perform: handleSpotlightKeyDown)
-        .onLocalScrollWheel(isEnabled: { canHandleSpotlightInput }, perform: handleSpotlightScrollWheel)
+        .onLocalEvents(
+            matching: [.keyDown, .scrollWheel, .leftMouseDown],
+            isEnabled: { canHandleSpotlightInput },
+            perform: handleSpotlightMonitorEvent
+        )
     }
 
     /// The library, the filter, the selection and the page.
