@@ -1,5 +1,15 @@
 import Foundation
 
+/// Outcome of awaiting a coalesced background snapshot refresh via `CoalescedSnapshotRefresh.requestAsync()`.
+public enum SnapshotRefreshOutcome: Sendable, Equatable {
+    /// A fresh snapshot covering the requested generation and root was published on `@MainActor`.
+    case published
+    /// The refresh was invalidated or superseded (for example by a storage root switch) before publication.
+    case superseded
+    /// The refresh was cancelled (via `cancel()` or caller task cancellation) before publication.
+    case cancelled
+}
+
 /// Coordinates coalesced background snapshot refreshes on `@MainActor` with monotonic generation tracking
 /// and root-path staleness checks.
 ///
@@ -45,7 +55,8 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
     private struct Waiter {
         let id: UUID
         let targetGeneration: UInt64
-        let continuation: CheckedContinuation<Void, Never>
+        let rootKey: String
+        let continuation: CheckedContinuation<SnapshotRefreshOutcome, Never>
     }
 
     private let priority: TaskPriority
@@ -78,6 +89,7 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
     /// Invalidates any in-flight snapshot for a previous root key or generation without scheduling a new scan.
     /// Cancels the superseded detached task so a subsequent `request()` for the new root/profile starts immediately
     /// without waiting for the stale scan, while late completions from the superseded pass are discarded.
+    /// Pending `requestAsync()` waiters resume with `.superseded`.
     @discardableResult
     public func invalidate(rootKey: String? = nil) -> UInt64 {
         if let rootKey { activeRootKey = rootKey }
@@ -88,12 +100,13 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
         activePassGeneration = nil
         isInFlight = false
         isRerunPending = false
-        resumeWaiters(upTo: previousGeneration)
+        resumeWaiters(upTo: previousGeneration, outcome: .superseded)
         return generation
     }
 
     /// Cancels any active or queued refresh (for example on view dismissal or app termination),
-    /// invalidates in-flight results so late completions are discarded, and resumes all awaiting callers.
+    /// invalidates in-flight results so late completions are discarded, and resumes all awaiting callers
+    /// with `.cancelled`.
     @discardableResult
     public func cancel() -> UInt64 {
         generation &+= 1
@@ -102,7 +115,7 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
         activePassGeneration = nil
         isInFlight = false
         isRerunPending = false
-        resumeWaiters(upTo: generation)
+        resumeWaiters(upTo: generation, outcome: .cancelled)
         return generation
     }
 
@@ -123,19 +136,34 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
     }
 
     /// Schedules a background refresh and suspends until a snapshot covering this request (or a newer one)
-    /// has been applied on `@MainActor`, or until cancelled via `cancel()` or caller task cancellation.
-    public func requestAsync() async {
+    /// for the same root has been published on `@MainActor`, or until superseded via `invalidate(rootKey:)`
+    /// or cancelled via `cancel()` / caller task cancellation.
+    @discardableResult
+    public func requestAsync() async -> SnapshotRefreshOutcome {
+        if Task.isCancelled {
+            return .cancelled
+        }
         let targetGeneration = request()
-        if !isInFlight && appliedGeneration >= targetGeneration {
-            return
+        let requestedRootKey = activeRootKey
+        if !isInFlight && appliedGeneration >= targetGeneration && activeRootKey == requestedRootKey {
+            return .published
         }
         let waiterID = UUID()
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                if Task.isCancelled || (!isInFlight && appliedGeneration >= targetGeneration) {
-                    continuation.resume()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<SnapshotRefreshOutcome, Never>) in
+                if Task.isCancelled {
+                    continuation.resume(returning: .cancelled)
+                } else if !isInFlight && appliedGeneration >= targetGeneration && activeRootKey == requestedRootKey {
+                    continuation.resume(returning: .published)
                 } else {
-                    waiters.append(Waiter(id: waiterID, targetGeneration: targetGeneration, continuation: continuation))
+                    waiters.append(
+                        Waiter(
+                            id: waiterID,
+                            targetGeneration: targetGeneration,
+                            rootKey: requestedRootKey,
+                            continuation: continuation
+                        )
+                    )
                 }
             }
         } onCancel: {
@@ -172,8 +200,9 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
             discardedStaleSnapshots += 1
         }
 
-        guard isActivePass else {
-            // A superseded or cancelled pass finished out of order; leave current active/idle state intact.
+        guard isActivePass, activePassGeneration == snapshot.generation else {
+            // A superseded or cancelled pass finished out of order (or apply() invalidated/cancelled it);
+            // leave current active/idle state intact.
             return
         }
 
@@ -184,17 +213,21 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
             startPass()
         } else {
             isInFlight = false
-            resumeWaiters(upTo: generation)
+            if isFresh {
+                resumeWaiters(upTo: appliedGeneration, outcome: .published)
+            } else {
+                resumeWaiters(upTo: generation, outcome: .superseded)
+            }
         }
     }
 
     private func cancelWaiter(id: UUID) {
         guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
         let waiter = waiters.remove(at: index)
-        waiter.continuation.resume()
+        waiter.continuation.resume(returning: .cancelled)
     }
 
-    private func resumeWaiters(upTo settledGeneration: UInt64) {
+    private func resumeWaiters(upTo settledGeneration: UInt64, outcome: SnapshotRefreshOutcome) {
         guard !waiters.isEmpty else { return }
         var remaining: [Waiter] = []
         remaining.reserveCapacity(waiters.count)
@@ -202,11 +235,81 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
         waiters.removeAll(keepingCapacity: true)
         for waiter in pending {
             if waiter.targetGeneration <= settledGeneration {
-                waiter.continuation.resume()
+                waiter.continuation.resume(returning: outcome)
             } else {
                 remaining.append(waiter)
             }
         }
         waiters = remaining
+    }
+}
+
+/// Runs detached background resolutions on `@MainActor` with a monotonic event generation so only
+/// the latest resolution can deliver its result. Older completions finishing out of order — as well
+/// as any in-flight resolution invalidated by an explicit state change or cancellation — are discarded.
+@MainActor
+public final class OrderedEventResolver<Output: Sendable> {
+    public private(set) var generation: UInt64 = 0
+    public private(set) var startedResolutions = 0
+    public private(set) var completedResolutions = 0
+    public private(set) var deliveredResolutions = 0
+    public private(set) var discardedResolutions = 0
+
+    private let priority: TaskPriority
+    private var activeTask: Task<Void, Never>?
+
+    public init(priority: TaskPriority = .userInitiated) {
+        self.priority = priority
+    }
+
+    /// Invalidates any in-flight resolution (for example on an explicit storage folder change)
+    /// and cancels its detached task so late completions are discarded.
+    @discardableResult
+    public func invalidate() -> UInt64 {
+        generation &+= 1
+        activeTask?.cancel()
+        activeTask = nil
+        return generation
+    }
+
+    /// Cancels any in-flight resolution (for example on dismissal or termination) and invalidates
+    /// its generation so late completions are discarded.
+    @discardableResult
+    public func cancel() -> UInt64 {
+        invalidate()
+    }
+
+    /// Starts a new detached resolution with a fresh monotonic generation, superseding and cancelling
+    /// any earlier in-flight resolution. `deliver` runs on `@MainActor` only if this resolution's
+    /// generation is still current when it finishes.
+    @discardableResult
+    public func resolve(
+        work: @escaping @Sendable () async -> Output,
+        deliver: @escaping @MainActor (Output) -> Void
+    ) -> UInt64 {
+        generation &+= 1
+        let eventGeneration = generation
+        startedResolutions += 1
+        activeTask?.cancel()
+        activeTask = Task.detached(priority: priority) { [weak self] in
+            let output = await work()
+            await self?.complete(generation: eventGeneration, output: output, deliver: deliver)
+        }
+        return eventGeneration
+    }
+
+    private func complete(
+        generation eventGeneration: UInt64,
+        output: Output,
+        deliver: @MainActor (Output) -> Void
+    ) {
+        completedResolutions += 1
+        guard eventGeneration == generation else {
+            discardedResolutions += 1
+            return
+        }
+        activeTask = nil
+        deliveredResolutions += 1
+        deliver(output)
     }
 }

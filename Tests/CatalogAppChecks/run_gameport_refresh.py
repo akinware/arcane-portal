@@ -40,15 +40,29 @@ def check_static_invariants():
 
     job_block = slice_between(model, 'func job(_ title: String,', 'func updateProfile(')
     assert 'await self.refreshAsync()' in job_block, 'job(_:then:onError:_:) must await refreshAsync()'
+    assert 'refreshOutcome == .published' in job_block, 'job(_:then:onError:_:) must require refreshOutcome == .published before running callbacks'
+    assert 'currentRootPath == jobRoot' in job_block, 'job(_:then:onError:_:) must keep the job bound to its storage root'
+    assert 'jobContextGeneration == expectedContextGeneration' in job_block, (
+        'job(_:then:onError:_:) must validate context generation at callback delivery'
+    )
     assert job_block.index('await self.refreshAsync()') < job_block.index('then?()'), (
         'job(_:then:onError:_:) must await refreshAsync() before running then?()'
     )
 
+    reload_block = slice_between(model, 'func reloadStorage(', 'func storageMayHaveChanged()')
+    assert 'storageResolver.invalidate()' in reload_block, 'reloadStorage must invalidate pending storage resolutions'
+    assert 'jobContextGeneration &+= 1' in reload_block, 'reloadStorage must bump jobContextGeneration'
+
     storage_block = slice_between(model, 'func storageMayHaveChanged() {', 'func refresh() {')
+    assert 'storageResolver.resolve(' in storage_block, 'storageMayHaveChanged() must order resolutions via storageResolver'
     assert 'StoragePreference.offlineRoot()' in storage_block, 'storageMayHaveChanged() must resolve storageOffline'
     assert storage_block.index('StoragePreference.offlineRoot()') < storage_block.index('The drive with your GamePort games is not connected'), (
         'storageMayHaveChanged() must resolve storageOffline before logging status messages'
     )
+
+    cancel_block = slice_between(model, 'func cancelPendingRefreshes() {', 'private func applyRefreshSnapshot(')
+    assert 'storageResolver.cancel()' in cancel_block, 'cancelPendingRefreshes() must cancel pending storage resolutions'
+    assert 'jobContextGeneration &+= 1' in cancel_block, 'cancelPendingRefreshes() must bump jobContextGeneration'
 
 
 def populate_synthetic_library(root: Path):
@@ -414,14 +428,120 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
         await cancelGate.waitForEnter("dismissed")
         cancelCoalescer.request()
         cancelCoalescer.cancel()
-        await cancelWaiter.value
+        let cancelOutcome = await cancelWaiter.value
         await cancelGate.release("dismissed")
         while cancelCoalescer.completedScans < 1 {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
+        require(cancelOutcome == .cancelled, "cancel() resumed awaiting requestAsync() with .cancelled")
         require(!cancelCoalescer.isInFlight && !cancelCoalescer.isRerunPending, "cancel() cleared in-flight and queued rerun state")
         require(cancelCoalescer.discardedStaleSnapshots == 1 && cancelApplied.isEmpty,
                 "late completion after dismissal cancel() was discarded without applying")
+
+        // 6. Job + refreshAsync() root-switch supersession must not run stale then() on B
+        let jobGate = KeyedGate()
+        var jobRoot = "/Volumes/DriveA"
+        var jobContextGen: UInt64 = 0
+        var jobCatalog: [String: String] = [:]
+        let jobDisk: [String: [String: String]] = [
+            "/Volumes/DriveA": ["a": "A"],
+            "/Volumes/DriveB": ["b": "B"],
+        ]
+        let jobCoalescer = CoalescedSnapshotRefresh<[String: String], [String: String]>(
+            initialRootKey: jobRoot,
+            makeInput: { (jobRoot, jobDisk[jobRoot] ?? [:]) },
+            work: { pass in
+                await jobGate.enter("\(pass.rootKey)#\(pass.generation)")
+                return pass.input
+            },
+            apply: { snapshot in
+                jobCatalog = snapshot.output
+            }
+        )
+        var staleThenFired = 0
+        let capturedRoot = jobRoot
+        let capturedGen = jobContextGen
+        let jobWaiter = Task { @MainActor () -> SnapshotRefreshOutcome in
+            let outcome = await jobCoalescer.requestAsync()
+            if outcome == .published && jobRoot == capturedRoot && jobContextGen == capturedGen {
+                staleThenFired += 1
+            }
+            return outcome
+        }
+        await jobGate.waitForEnter("/Volumes/DriveA#1")
+        // Switch to DriveB while DriveB's scan is also blocked
+        jobContextGen &+= 1
+        jobRoot = "/Volumes/DriveB"
+        jobCoalescer.invalidate(rootKey: jobRoot)
+        jobCoalescer.request()
+        await jobGate.waitForEnter("/Volumes/DriveB#3")
+        let switchedOutcome = await jobWaiter.value
+        require(switchedOutcome == .superseded, "root switch during job refresh resumed waiter with .superseded")
+        require(staleThenFired == 0, "root switch during job refresh did not fire stale then() on B")
+        await jobGate.release("/Volumes/DriveB#3")
+        await jobGate.release("/Volumes/DriveA#1")
+        while jobCoalescer.completedScans < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(jobCatalog == ["b": "B"] && staleThenFired == 0, "after DriveB published and stale DriveA finished, stale then() never ran")
+
+        // 7. OrderedEventResolver: older mount returning B after newer unmount returning A stays on A (both orders + invalidate/cancel)
+        let resGate = KeyedGate()
+        let resolver = OrderedEventResolver<String>(priority: .userInitiated)
+        var activeStorageRoot = "/Volumes/A"
+        var deliveredRoots: [String] = []
+        resolver.resolve(
+            work: {
+                await resGate.enter("mount-B")
+                return "/Volumes/B"
+            },
+            deliver: { wanted in
+                deliveredRoots.append(wanted)
+                activeStorageRoot = wanted
+            }
+        )
+        await resGate.waitForEnter("mount-B")
+        resolver.resolve(
+            work: {
+                await resGate.enter("unmount-A")
+                return "/Volumes/A"
+            },
+            deliver: { wanted in
+                deliveredRoots.append(wanted)
+                activeStorageRoot = wanted
+            }
+        )
+        await resGate.waitForEnter("unmount-A")
+        await resGate.release("unmount-A")
+        while resolver.deliveredResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await resGate.release("mount-B")
+        while resolver.completedResolutions < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(activeStorageRoot == "/Volumes/A" && deliveredRoots == ["/Volumes/A"] && resolver.discardedResolutions == 1,
+                "OrderedEventResolver discarded late mount B after newer unmount A kept same root")
+
+        // Explicit invalidate() and cancel() discard pending resolutions
+        resolver.resolve(
+            work: {
+                await resGate.enter("explicit-B")
+                return "/Volumes/B"
+            },
+            deliver: { wanted in
+                deliveredRoots.append(wanted)
+                activeStorageRoot = wanted
+            }
+        )
+        await resGate.waitForEnter("explicit-B")
+        resolver.invalidate()
+        await resGate.release("explicit-B")
+        while resolver.completedResolutions < 3 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(activeStorageRoot == "/Volumes/A" && resolver.discardedResolutions == 2,
+                "OrderedEventResolver.invalidate() discarded pending resolution on explicit folder change")
 
         exit(failures == 0 ? 0 : 1)
     }

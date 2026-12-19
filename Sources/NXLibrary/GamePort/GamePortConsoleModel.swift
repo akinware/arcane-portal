@@ -97,6 +97,11 @@ final class GamePortConsoleModel {
         let playSessionCache: [String: PlaySessionCacheEntry]
     }
 
+    private struct ResolvedStorage: @unchecked Sendable {
+        let paths: Paths
+        let offline: URL?
+    }
+
     var gameport: GamePort
     var checks: [GamePort.Check] = []
     var engineCatalog: [EngineCatalogEntry] = []
@@ -176,6 +181,9 @@ final class GamePortConsoleModel {
     @ObservationIgnored private var needsCachedVerdictsLoad = true
     @ObservationIgnored private var refreshCoordinator: CoalescedSnapshotRefresh<RefreshInput, GamePortRefreshSnapshot>!
     @ObservationIgnored private var playtimeCoordinator: CoalescedSnapshotRefresh<PlaytimeInput, GamePortPlaytimeSnapshot>!
+    @ObservationIgnored private var storageResolver = OrderedEventResolver<ResolvedStorage>(priority: .userInitiated)
+    @ObservationIgnored private var jobContextGeneration: UInt64 = 0
+    @ObservationIgnored private var activeJobID: UUID?
     @ObservationIgnored private var launchMonitorTask: Task<Void, Never>?
     @ObservationIgnored var macSteamStartTask: Task<Void, Never>?
     @ObservationIgnored var highballStartTask: Task<Void, Never>?
@@ -315,12 +323,15 @@ final class GamePortConsoleModel {
         // Defer full disk/engine/Steam discovery and cached verdict loading off `@MainActor`
         // so startup layout and Spotlight's entrance animation never block on filesystem I/O.
         Task { @MainActor in
-            await self.refreshAsync()
-            self.refreshCommunityVerdicts()
+            if await self.refreshAsync() == .published {
+                self.refreshCommunityVerdicts()
+            }
         }
     }
 
     func reloadStorage(paths: Paths? = nil, storageOffline: URL? = nil) {
+        jobContextGeneration &+= 1
+        storageResolver.invalidate()
         needsInitialStorageResolution = false
         needsCachedVerdictsLoad = true
         gameport = paths.map { GamePort(paths: $0) } ?? GamePort()
@@ -344,25 +355,30 @@ final class GamePortConsoleModel {
         guard busy == nil, !launchState.isLaunching, steamDownload?.isActive != true else { return }
         if case .running = launchState { return }
         let previousRoot = currentRootPath
-        Task.detached(priority: .userInitiated) {
-            let resolvedPaths = Paths.default()
-            let resolvedOffline = StoragePreference.offlineRoot()
-            await MainActor.run {
+        storageResolver.resolve(
+            work: {
+                ResolvedStorage(
+                    paths: Paths.default(),
+                    offline: StoragePreference.offlineRoot()
+                )
+            },
+            deliver: { [weak self] resolved in
+                guard let self else { return }
                 guard self.busy == nil, !self.launchState.isLaunching, self.steamDownload?.isActive != true else { return }
                 if case .running = self.launchState { return }
-                let wanted = resolvedPaths.root.standardizedFileURL.path
+                let wanted = resolved.paths.root.standardizedFileURL.path
                 guard wanted != self.currentRootPath, self.currentRootPath == previousRoot else {
                     self.refresh()
                     return
                 }
-                self.reloadStorage(paths: resolvedPaths, storageOffline: resolvedOffline)
+                self.reloadStorage(paths: resolved.paths, storageOffline: resolved.offline)
                 if let offline = self.storageOffline {
                     self.say("✗ The drive with your GamePort games is not connected (\(offline.path)). Connect it to play them.")
                 } else {
                     self.say("✓ Using your GamePort folder at \(self.gameport.paths.root.path)")
                 }
             }
-        }
+        )
     }
 
     private func assignIfChanged<T: Equatable>(
@@ -396,13 +412,16 @@ final class GamePortConsoleModel {
     }
 
     /// Schedules a coalesced background refresh and awaits publication of the resulting snapshot.
-    func refreshAsync() async {
+    @discardableResult
+    func refreshAsync() async -> SnapshotRefreshOutcome {
         await refreshCoordinator.requestAsync()
     }
 
-    /// Cancels any active or queued background refresh and playtime scans (e.g. on dismissal or quit),
-    /// discarding late completions and resuming awaiting callers.
+    /// Cancels any active or queued background refresh, storage resolution, and playtime scans
+    /// (e.g. on dismissal or quit), discarding late completions and resuming awaiting callers.
     func cancelPendingRefreshes() {
+        jobContextGeneration &+= 1
+        storageResolver.cancel()
         refreshCoordinator.cancel()
         playtimeCoordinator.cancel()
     }
@@ -1073,13 +1092,17 @@ final class GamePortConsoleModel {
     }
 
     /// Runs `work` in the background with progress in the diagnostic status log. `then` runs on the main actor
-    /// after a successful job and `onError` runs on the main actor after a failed job — always after `busy` is cleared
-    /// and state is refreshed.
+    /// after a successful job and `onError` runs on the main actor after a failed job — only after `busy` is cleared
+    /// and a fresh snapshot for the job's storage root has been published (never if cancelled or superseded).
     func job(_ title: String,
              then: (@MainActor () -> Void)? = nil,
              onError: (@MainActor (Error) -> Void)? = nil,
              _ work: @escaping @Sendable (GamePort, @escaping ProgressHandler) async throws -> String?) {
         guard busy == nil else { return }
+        let jobID = UUID()
+        let jobRoot = currentRootPath
+        let expectedContextGeneration = jobContextGeneration
+        activeJobID = jobID
         busy = title
         say("▶ \(title)")
         let kit = self.gameport
@@ -1091,24 +1114,54 @@ final class GamePortConsoleModel {
             } catch {
                 outcome = .failure(error)
             }
-            await MainActor.run {
-                switch outcome {
-                case .success(let done):
-                    self.say("✓ \(done ?? title)")
-                case .failure(let error):
-                    self.say("✗ \(error)")
-                }
-                self.busy = nil
-            }
-            await self.refreshAsync()
-            await MainActor.run {
-                switch outcome {
-                case .success:
-                    then?()
-                case .failure(let error):
-                    onError?(error)
-                }
-            }
+            await self.completeJob(
+                id: jobID,
+                title: title,
+                jobRoot: jobRoot,
+                expectedContextGeneration: expectedContextGeneration,
+                outcome: outcome,
+                then: then,
+                onError: onError
+            )
+        }
+    }
+
+    private func completeJob(
+        id jobID: UUID,
+        title: String,
+        jobRoot: String,
+        expectedContextGeneration: UInt64,
+        outcome: Result<String?, Error>,
+        then: (@MainActor () -> Void)?,
+        onError: (@MainActor (Error) -> Void)?
+    ) async {
+        switch outcome {
+        case .success(let done):
+            say("✓ \(done ?? title)")
+        case .failure(let error):
+            say("✗ \(error)")
+        }
+        if activeJobID == jobID {
+            busy = nil
+            activeJobID = nil
+        }
+        guard !Task.isCancelled,
+              currentRootPath == jobRoot,
+              jobContextGeneration == expectedContextGeneration else {
+            return
+        }
+        let refreshOutcome = await self.refreshAsync()
+        guard !Task.isCancelled,
+              refreshOutcome == .published,
+              currentRootPath == jobRoot,
+              jobContextGeneration == expectedContextGeneration else {
+            return
+        }
+        switch outcome {
+        case .success:
+            then?()
+        case .failure(let error):
+            onError?(error)
         }
     }
 

@@ -319,7 +319,8 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         XCTAssertFalse(coordinator.isRerunPending)
 
         // Waiter must resume promptly on dismissal without waiting for scan-1 to finish.
-        await waiter.value
+        let cancelOutcome = await waiter.value
+        XCTAssertEqual(cancelOutcome, .cancelled)
 
         // Release the cancelled scan late: it must observe Task.isCancelled and be discarded without applying.
         await gate.release("scan-1")
@@ -358,7 +359,8 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
 
         // Simulate SwiftUI .task cancellation on view dismissal.
         dismissedViewTask.cancel()
-        await dismissedViewTask.value
+        let dismissedOutcome = await dismissedViewTask.value
+        XCTAssertEqual(dismissedOutcome, .cancelled)
 
         // Complete scan-1 and verify coordinator remains healthy for future requests.
         await gate.release("scan-1")
@@ -373,7 +375,8 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         }
         await gate.waitForEnter("scan-2")
         await gate.release("scan-2")
-        await followUp.value
+        let followUpOutcome = await followUp.value
+        XCTAssertEqual(followUpOutcome, .published)
         XCTAssertEqual(applied, ["scan-1", "scan-2"])
     }
 
@@ -402,18 +405,456 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         // Simulate a job writing new data and awaiting refreshAsync() before running `then`.
         valueOnDisk = "after-job"
         var observedInThen: String?
-        let jobFinish = Task { @MainActor in
-            await coordinator.requestAsync()
-            observedInThen = published
+        let jobFinish = Task { @MainActor () -> SnapshotRefreshOutcome in
+            let outcome = await coordinator.requestAsync()
+            if outcome == .published {
+                observedInThen = published
+            }
+            return outcome
         }
 
         // Release the earlier scan (discarded), then the job's refresh scan (applied).
         await gate.releaseNext()
         await gate.waitForStarts(2)
         await gate.releaseNext()
-        await jobFinish.value
+        let outcome = await jobFinish.value
 
+        XCTAssertEqual(outcome, .published)
         XCTAssertEqual(observedInThen, "after-job")
         XCTAssertEqual(published, "after-job")
+    }
+
+    // MARK: - Job + Refresh + Storage Ordering Integration Tests
+
+    /// Lightweight @MainActor harness mirroring GamePortConsoleModel's job(_:then:onError:_:),
+    /// reloadStorage, storageMayHaveChanged, and cancelPendingRefreshes coordination contracts.
+    @MainActor
+    private final class GatedModelHarness {
+        var currentRootPath: String
+        var busy: String?
+        var publishedCatalog: [String: String] = [:]
+        var diskCatalogByRoot: [String: [String: String]] = [:]
+        var reloadCount = 0
+        var refreshCount = 0
+
+        private var jobContextGeneration: UInt64 = 0
+        private var activeJobID: UUID?
+        let refreshCoordinator: CoalescedSnapshotRefresh<[String: String], [String: String]>
+        let storageResolver = OrderedEventResolver<String>(priority: .userInitiated)
+        let scanGate: KeyedScanGate
+
+        init(initialRoot: String, scanGate: KeyedScanGate) {
+            self.currentRootPath = initialRoot
+            self.scanGate = scanGate
+            weak var holder: GatedModelHarness?
+            self.refreshCoordinator = CoalescedSnapshotRefresh<[String: String], [String: String]>(
+                initialRootKey: initialRoot,
+                priority: .userInitiated,
+                makeInput: {
+                    guard let model = holder else { return (initialRoot, [:]) }
+                    return (model.currentRootPath, model.diskCatalogByRoot[model.currentRootPath] ?? [:])
+                },
+                work: { pass in
+                    await scanGate.enter("\(pass.rootKey)#\(pass.generation)")
+                    return pass.input
+                },
+                apply: { snapshot in
+                    holder?.publishedCatalog = snapshot.output
+                }
+            )
+            holder = self
+        }
+
+        func refresh() {
+            refreshCount += 1
+            refreshCoordinator.request()
+        }
+
+        @discardableResult
+        func refreshAsync() async -> SnapshotRefreshOutcome {
+            refreshCount += 1
+            return await refreshCoordinator.requestAsync()
+        }
+
+        func reloadStorage(root: String) {
+            reloadCount += 1
+            jobContextGeneration &+= 1
+            storageResolver.invalidate()
+            currentRootPath = root
+            refreshCoordinator.invalidate(rootKey: root)
+            refresh()
+        }
+
+        func cancelPendingRefreshes() {
+            jobContextGeneration &+= 1
+            storageResolver.cancel()
+            refreshCoordinator.cancel()
+        }
+
+        @discardableResult
+        func runJob(
+            title: String,
+            then: (@MainActor () -> Void)? = nil,
+            work: @escaping @Sendable () async throws -> Void
+        ) -> Task<SnapshotRefreshOutcome?, Never>? {
+            guard busy == nil else { return nil }
+            let jobID = UUID()
+            let jobRoot = currentRootPath
+            let expectedContextGeneration = jobContextGeneration
+            activeJobID = jobID
+            busy = title
+            return Task.detached { [weak self] () -> SnapshotRefreshOutcome? in
+                let succeeded: Bool
+                do {
+                    try await work()
+                    succeeded = true
+                } catch {
+                    succeeded = false
+                }
+                guard let self else { return nil }
+                return await self.completeJob(
+                    id: jobID,
+                    jobRoot: jobRoot,
+                    expectedContextGeneration: expectedContextGeneration,
+                    succeeded: succeeded,
+                    then: then
+                )
+            }
+        }
+
+        private func completeJob(
+            id jobID: UUID,
+            jobRoot: String,
+            expectedContextGeneration: UInt64,
+            succeeded: Bool,
+            then: (@MainActor () -> Void)?
+        ) async -> SnapshotRefreshOutcome? {
+            if activeJobID == jobID {
+                busy = nil
+                activeJobID = nil
+            }
+            guard !Task.isCancelled,
+                  currentRootPath == jobRoot,
+                  jobContextGeneration == expectedContextGeneration else {
+                return nil
+            }
+            let refreshOutcome = await refreshAsync()
+            guard !Task.isCancelled,
+                  refreshOutcome == .published,
+                  currentRootPath == jobRoot,
+                  jobContextGeneration == expectedContextGeneration else {
+                return refreshOutcome
+            }
+            if succeeded {
+                then?()
+            }
+            return refreshOutcome
+        }
+
+        func storageMayHaveChanged(work: @escaping @Sendable () async -> String) {
+            guard busy == nil else { return }
+            let previousRoot = currentRootPath
+            storageResolver.resolve(
+                work: work,
+                deliver: { [weak self] wanted in
+                    guard let self, self.busy == nil else { return }
+                    guard wanted != self.currentRootPath, self.currentRootPath == previousRoot else {
+                        self.refresh()
+                        return
+                    }
+                    self.reloadStorage(root: wanted)
+                }
+            )
+        }
+    }
+
+    @MainActor
+    func testJobRefreshNormalSuccessPublishesBeforeThenCallback() async {
+        let gate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: gate)
+        model.diskCatalogByRoot["/Volumes/A"] = ["existing": "Game 1"]
+
+        var observedInThen: String?
+        let jobTask = model.runJob(title: "Adding New Game", then: {
+            observedInThen = model.publishedCatalog["new-profile"]
+        }) {
+            await MainActor.run {
+                model.diskCatalogByRoot["/Volumes/A", default: [:]]["new-profile"] = "New Game"
+            }
+        }
+
+        // Wait for job's refresh scan on A (generation 1) and verify then() has NOT fired before publication.
+        await gate.waitForEnter("/Volumes/A#1")
+        XCTAssertNil(model.busy)
+        XCTAssertNil(observedInThen, "then() must not fire before refresh snapshot is published")
+
+        await gate.release("/Volumes/A#1")
+        let outcome = await jobTask?.value
+
+        XCTAssertEqual(outcome, .published)
+        XCTAssertEqual(observedInThen, "New Game", "then() must observe newly published profile in catalog")
+    }
+
+    @MainActor
+    func testJobRefreshRootSwitchSupersedesWaiterAndSkipsStaleThen() async {
+        let gate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: gate)
+        model.diskCatalogByRoot["/Volumes/A"] = ["profile-a": "Game A"]
+        model.diskCatalogByRoot["/Volumes/B"] = ["profile-b": "Game B"]
+
+        var thenFiredCount = 0
+        let jobTask = model.runJob(title: "Adding Game A", then: {
+            thenFiredCount += 1
+        }) {
+            // Job succeeds on A.
+        }
+
+        // Block A's post-job refresh scan (gen 1); busy is cleared.
+        await gate.waitForEnter("/Volumes/A#1")
+        XCTAssertNil(model.busy)
+
+        // Switch to B with reloadStorage while B's scan (gen 3) is also blocked.
+        model.reloadStorage(root: "/Volumes/B")
+        await gate.waitForEnter("/Volumes/B#3")
+
+        // The job's waiter resumed with .superseded and must NOT run then() on B.
+        let outcome = await jobTask?.value
+        XCTAssertEqual(outcome, .superseded)
+        XCTAssertEqual(thenFiredCount, 0, "superseded job must not run stale then() on root B")
+        XCTAssertTrue(model.publishedCatalog.isEmpty, "B has not published yet")
+
+        // Release B then late A: B publishes, stale A is discarded, then() still never runs.
+        await gate.release("/Volumes/B#3")
+        while model.refreshCoordinator.isInFlight {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await gate.release("/Volumes/A#1")
+        while model.refreshCoordinator.completedScans < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertEqual(thenFiredCount, 0)
+        XCTAssertEqual(model.currentRootPath, "/Volumes/B")
+        XCTAssertEqual(model.publishedCatalog, ["profile-b": "Game B"])
+        XCTAssertEqual(model.refreshCoordinator.discardedStaleSnapshots, 1)
+    }
+
+    @MainActor
+    func testJobRefreshCancellationSkipsThenWithoutPublication() async {
+        let gate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: gate)
+        model.diskCatalogByRoot["/Volumes/A"] = ["profile-a": "Game A"]
+
+        var thenFiredCount = 0
+        let jobTask = model.runJob(title: "Adding Game A", then: {
+            thenFiredCount += 1
+        }) {
+            // Job succeeds on A.
+        }
+
+        // Block A's post-job refresh scan, then cancel via cancelPendingRefreshes().
+        await gate.waitForEnter("/Volumes/A#1")
+        model.cancelPendingRefreshes()
+
+        let outcome = await jobTask?.value
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertEqual(thenFiredCount, 0, "cancelled job refresh must not invoke then() without publication")
+        XCTAssertTrue(model.publishedCatalog.isEmpty)
+
+        // Release late scan on A: discarded, then() still never runs.
+        await gate.release("/Volumes/A#1")
+        while model.refreshCoordinator.completedScans < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(thenFiredCount, 0)
+        XCTAssertTrue(model.publishedCatalog.isEmpty)
+        XCTAssertEqual(model.refreshCoordinator.discardedStaleSnapshots, 1)
+    }
+
+    @MainActor
+    func testJobLateCompletionAfterSwitchOrCancellationSkipsRefreshAndThen() async {
+        let scanGate = KeyedScanGate()
+        let workGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+        model.diskCatalogByRoot["/Volumes/B"] = ["profile-b": "Game B"]
+
+        var thenFiredCount = 0
+        let jobTask = model.runJob(title: "Slow Job A", then: {
+            thenFiredCount += 1
+        }) {
+            await workGate.enter("job-a")
+        }
+
+        await workGate.waitForEnter("job-a")
+        XCTAssertEqual(model.busy, "Slow Job A")
+
+        // Switch storage while job work is still running.
+        model.reloadStorage(root: "/Volumes/B")
+        await scanGate.waitForEnter("/Volumes/B#2")
+        await scanGate.release("/Volumes/B#2")
+        while model.refreshCoordinator.isInFlight {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let refreshesBeforeLateJob = model.refreshCount
+
+        // Now let job A finish late.
+        await workGate.release("job-a")
+        let outcome = await jobTask?.value
+
+        XCTAssertNil(outcome, "late job completion after root switch must bail before refreshing")
+        XCTAssertNil(model.busy)
+        XCTAssertEqual(thenFiredCount, 0)
+        XCTAssertEqual(model.refreshCount, refreshesBeforeLateJob, "late job must not trigger a stale refresh")
+        XCTAssertEqual(model.publishedCatalog, ["profile-b": "Game B"])
+
+        // Also verify late job completion after cancelPendingRefreshes() bails without refreshing or calling then().
+        let cancelledJobTask = model.runJob(title: "Slow Job B", then: {
+            thenFiredCount += 1
+        }) {
+            await workGate.enter("job-b")
+        }
+        await workGate.waitForEnter("job-b")
+        model.cancelPendingRefreshes()
+        await workGate.release("job-b")
+        let cancelledOutcome = await cancelledJobTask?.value
+
+        XCTAssertNil(cancelledOutcome, "late job completion after cancelPendingRefreshes() must bail before refreshing")
+        XCTAssertNil(model.busy)
+        XCTAssertEqual(thenFiredCount, 0)
+        XCTAssertEqual(model.refreshCount, refreshesBeforeLateJob)
+    }
+
+    @MainActor
+    func testOrderedEventResolverOlderMountReturningBAfterNewerUnmountReturningAStaysOnA() async {
+        let scanGate = KeyedScanGate()
+        let resolveGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+
+        // Start on A; hold older mount resolution returning B.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("mount-B")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("mount-B")
+
+        // Newer unmount resolution returns A (keeps the same root) and finishes FIRST.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("unmount-A")
+            return "/Volumes/A"
+        }
+        await resolveGate.waitForEnter("unmount-A")
+        await resolveGate.release("unmount-A")
+
+        while model.storageResolver.deliveredResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertEqual(model.refreshCount, 1)
+
+        // Now release older mount resolution returning B: MUST be discarded and NOT switch to B.
+        await resolveGate.release("mount-B")
+        while model.storageResolver.completedResolutions < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A", "late mount resolution B must not override newer unmount resolution A")
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 1)
+        XCTAssertEqual(model.storageResolver.deliveredResolutions, 1)
+
+        // Clean up background refresh started by unmount-A.
+        model.cancelPendingRefreshes()
+        await scanGate.release("/Volumes/A#1")
+    }
+
+    @MainActor
+    func testOrderedEventResolverOlderReturningBFirstBeforeNewerKeepingSameRootA() async {
+        let scanGate = KeyedScanGate()
+        let resolveGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+
+        // Start on A; hold older mount resolution returning B and newer unmount returning A.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("mount-B")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("mount-B")
+
+        model.storageMayHaveChanged {
+            await resolveGate.enter("unmount-A")
+            return "/Volumes/A"
+        }
+        await resolveGate.waitForEnter("unmount-A")
+
+        // Opposite completion order: release older B FIRST while newer A is still blocked.
+        await resolveGate.release("mount-B")
+        while model.storageResolver.completedResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A", "superseded older resolution B finishing first must be discarded")
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertEqual(model.refreshCount, 0)
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 1)
+
+        // Now release newer A: delivers and refreshes A.
+        await resolveGate.release("unmount-A")
+        while model.storageResolver.completedResolutions < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertEqual(model.refreshCount, 1)
+        XCTAssertEqual(model.storageResolver.deliveredResolutions, 1)
+
+        model.cancelPendingRefreshes()
+        await scanGate.release("/Volumes/A#1")
+    }
+
+    @MainActor
+    func testOrderedEventResolverInvalidatedByExplicitFolderChangeAndCancellation() async {
+        let scanGate = KeyedScanGate()
+        let resolveGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+
+        // 1. Explicit folder change (reloadStorage) invalidates pending resolution.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("pending-B")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("pending-B")
+
+        model.reloadStorage(root: "/Volumes/C")
+        let reloadsAfterExplicit = model.reloadCount
+        let refreshesAfterExplicit = model.refreshCount
+
+        await resolveGate.release("pending-B")
+        while model.storageResolver.completedResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/C")
+        XCTAssertEqual(model.reloadCount, reloadsAfterExplicit)
+        XCTAssertEqual(model.refreshCount, refreshesAfterExplicit)
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 1)
+
+        // 2. Cancellation (cancelPendingRefreshes) invalidates pending resolution.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("pending-D")
+            return "/Volumes/D"
+        }
+        await resolveGate.waitForEnter("pending-D")
+
+        model.cancelPendingRefreshes()
+        await resolveGate.release("pending-D")
+        while model.storageResolver.completedResolutions < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/C")
+        XCTAssertEqual(model.reloadCount, reloadsAfterExplicit)
+        XCTAssertEqual(model.refreshCount, refreshesAfterExplicit)
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 2)
+        XCTAssertEqual(model.storageResolver.deliveredResolutions, 0)
+
+        await scanGate.release("/Volumes/C#2")
     }
 }
