@@ -201,7 +201,7 @@ public final class GameBananaBandModel: ObservableObject {
                 guard let self, await self.show(waiting) else { return }
                 self.phase = self.available.isEmpty ? .noneWork(page) : .ready
             } catch {
-                guard let self, await self.show(waiting) else { return }
+                guard let self, !Task.isCancelled, await self.show(waiting) else { return }
                 if self.available.isEmpty {
                     self.phase = (error as? GameBananaError) == .offline ? .offline : .failed
                 } else {

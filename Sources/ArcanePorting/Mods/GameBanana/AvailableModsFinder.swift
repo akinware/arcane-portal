@@ -79,6 +79,8 @@ public struct AvailableModsFinder: Sendable {
                 do {
                     try await run(gameID: gameID) { continuation.yield($0) }
                     continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
                 }
@@ -110,6 +112,10 @@ public struct AvailableModsFinder: Sendable {
             }
             for _ in 0..<min(limit, pending.count) { addNext() }
             for try await mod in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    break
+                }
                 if let mod {
                     shown.insert(mod.id)
                     yield(mod)
@@ -132,6 +138,10 @@ public struct AvailableModsFinder: Sendable {
                     group.addTask { try await check(summary, rank: start + offset) }
                 }
                 for try await mod in group {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        break
+                    }
                     guard let mod else { continue }
                     yield(mod)
                     found += 1
@@ -158,25 +168,35 @@ public struct AvailableModsFinder: Sendable {
         let profile: GameBananaModProfile
         do { profile = try await client.profile(modID: summary.id) } catch GameBananaError.unavailable { return nil }
         guard !Task.isCancelled, ModSupport.isVisible(profile), !profile.files.isEmpty else { return nil }
-        let files: [GameBananaFile] = try await withThrowingTaskGroup(of: GameBananaFile?.self) { group in
-            for file in profile.files {
+        let files: [(Int, GameBananaFile)] = try await withThrowingTaskGroup(of: (Int, GameBananaFile)?.self) { group in
+            for (index, file) in profile.files.enumerated() {
                 group.addTask {
                     guard !Task.isCancelled else { return nil }
                     do {
                         let paths = try await client.archivePaths(fileID: file.id)
-                        return ModSupport.romfsRoot(in: paths, titleID: titleID) != nil ? file : nil
+                        return ModSupport.romfsRoot(in: paths, titleID: titleID) != nil ? (index, file) : nil
                     } catch GameBananaError.unavailable {
                         return nil
                     }
                 }
             }
-            var matching: [GameBananaFile] = []
-            for try await file in group {
-                if let file { matching.append(file) }
+            var matching: [(Int, GameBananaFile)] = []
+            for try await item in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    break
+                }
+                if let item { matching.append(item) }
             }
             return matching
         }
         guard !Task.isCancelled, !files.isEmpty else { return nil }
+        let orderedFiles = files.sorted { lhs, rhs in
+            let leftDate = lhs.1.dateAdded ?? .distantPast
+            let rightDate = rhs.1.dateAdded ?? .distantPast
+            if leftDate != rightDate { return leftDate > rightDate }
+            return lhs.0 < rhs.0
+        }.map(\.1)
         let images = profile.images.isEmpty ? summary.images : profile.images
         return AvailableMod(
             id: profile.id, rank: rank, name: profile.name.isEmpty ? summary.name : profile.name,
@@ -189,7 +209,7 @@ public struct AvailableModsFinder: Sendable {
             pageURL: profile.profileURL ?? summary.profileURL ?? URL(string: "https://gamebanana.com/mods/\(profile.id)")!,
             description: GameBananaAPI.plainText(fromHTML: profile.text),
             likes: max(profile.likes, summary.likes), downloads: profile.downloads,
-            files: files.sorted { ($0.dateAdded ?? .distantPast) > ($1.dateAdded ?? .distantPast) },
+            files: orderedFiles,
             category: summary.rootCategory, added: profile.dateAdded ?? summary.dateAdded,
             requirements: ModRequirements.shown(profile.requirements))
     }

@@ -115,6 +115,7 @@ public actor GameBananaClient {
     /// `lifetime` nil keeps the entry forever; `keep` says whether an answer is saved at all.
     private func fetch<T>(_ url: URL, kind: String, key: String, lifetime: TimeInterval?,
                           keep: (T) -> Bool = { _ in true }, parse: (Data) -> T?) async throws -> T {
+        try Task.checkCancellation()
         let file = cacheFolder.appendingPathComponent(kind).appendingPathComponent(key + ".json")
         let cached = (try? Data(contentsOf: file)).flatMap(parse).flatMap { keep($0) ? $0 : nil }
         if let cached, let lifetime, let saved = Self.savedDate(file), now().timeIntervalSince(saved) < lifetime {
@@ -126,9 +127,14 @@ public actor GameBananaClient {
         request.timeoutInterval = 15
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         await gate.enter()
+        if Task.isCancelled {
+            await gate.leave()
+            throw CancellationError()
+        }
         let outcome: Result<(Data, HTTPURLResponse), Error>
         do { outcome = .success(try await http.data(for: request)) } catch { outcome = .failure(error) }
         await gate.leave()
+        try Task.checkCancellation()
 
         switch outcome {
         case .success(let (data, response)):

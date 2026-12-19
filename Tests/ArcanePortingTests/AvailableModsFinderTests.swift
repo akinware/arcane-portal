@@ -31,9 +31,10 @@ final class AvailableModsFinderTests: XCTestCase {
     }
 
     /// A profile whose files are `(fileID, paths)`; each file's listing is served too.
-    private func profile(_ id: Int, files: [(Int, [String])], requirements: String = "[]") {
+    private func profile(_ id: Int, files: [(Int, [String])], requirements: String = "[]", dates: [Int: Int] = [:]) {
         let list = files.map { file in
-            #"{"_idRow": \#(file.0), "_sFile": "f\#(file.0).zip", "_nFilesize": 10, "_tsDateAdded": \#(1_700_000_000 + file.0), "_sDownloadUrl": "https://gamebanana.com/dl/\#(file.0)", "_sMd5Checksum": "x"}"#
+            let timestamp = dates[file.0] ?? (1_700_000_000 + file.0)
+            return #"{"_idRow": \#(file.0), "_sFile": "f\#(file.0).zip", "_nFilesize": 10, "_tsDateAdded": \#(timestamp), "_sDownloadUrl": "https://gamebanana.com/dl/\#(file.0)", "_sMd5Checksum": "x"}"#
         }.joined(separator: ",")
         http.serve("Mod/\(id)/ProfilePage", #"""
         {"_idRow": \#(id), "_sName": "Mod \#(id)", "_sProfileUrl": "https://gamebanana.com/mods/\#(id)",
@@ -189,6 +190,120 @@ final class AvailableModsFinderTests: XCTestCase {
         XCTAssertGreaterThan(http.highWater(for: "Mod/7"), 1, "unshown installed mods must load concurrently")
         XCTAssertLessThanOrEqual(http.highWater(for: "Mod/7"), 4, "must respect GameBananaGate 4-request limit")
         XCTAssertLessThan(elapsed, 0.28, "4 installed mods at 80ms each should complete faster than sequential 320ms")
+    }
+
+    func testOutOfOrderArchiveProbesPreserveNewestFirstAndTieBreakOrder() async throws {
+        defer { http.releaseAll() }
+        page([1], complete: true)
+        profile(1, files: [
+            (11, ["romfs/oldest.bin"]),
+            (12, ["romfs/newest.bin"]),
+            (13, ["romfs/tie-first.bin"]),
+            (14, ["romfs/tie-second.bin"]),
+        ], dates: [
+            11: 1_700_000_010,
+            12: 1_700_000_030,
+            13: 1_700_000_020,
+            14: 1_700_000_020,
+        ])
+        for fileID in [11, 12, 13, 14] { http.hold("itemid=\(fileID)&") }
+        let finder = self.finder()
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("Core/Item/Data", count: 4)
+        for fileID in [11, 14, 13, 12] {
+            http.release("itemid=\(fileID)&")
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let mods = try await task.value
+        XCTAssertEqual(mods.map(\.id), [1])
+        XCTAssertEqual(mods[0].files.map(\.id), [12, 13, 14, 11],
+                       "files must sort newest first with profile order breaking equal dateAdded ties")
+    }
+
+    func testOutOfOrderModProbesPreserveRankAcrossPagesAndInstalledMods() async throws {
+        defer { http.releaseAll() }
+        page([1, 2, 3], complete: true)
+        for id in [1, 2, 3] { profile(id, files: [(id * 10 + 1, ["romfs/a.bin"])]) }
+        for id in [71, 72, 73] { profile(id, files: [(id * 10 + 1, ["romfs/a.bin"])]) }
+        for fileID in [11, 21, 31, 711, 721, 731] { http.hold("itemid=\(fileID)&") }
+        let finder = self.finder(installed: [71, 72, 73])
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("Core/Item/Data", count: 3)
+        for fileID in [31, 21, 11] {
+            http.release("itemid=\(fileID)&")
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        await http.waitForRequests("itemid=7", count: 3)
+        for fileID in [731, 721, 711] {
+            http.release("itemid=\(fileID)&")
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let mods = try await task.value
+        XCTAssertEqual(mods.map(\.id), [3, 2, 1, 73, 72, 71], "stream yields each mod as its probe completes")
+        let ordered = mods.sorted { $0.rank < $1.rank }
+        XCTAssertEqual(ordered.map(\.id), [1, 2, 3, 71, 72, 73])
+        XCTAssertEqual(ordered.map(\.rank), [0, 1, 2, 3, 4, 5])
+    }
+
+    func testCancellingStreamMidScanCancelsInFlightArchiveProbesAndStopsSubsequentWork() async throws {
+        defer { http.releaseAll() }
+        page([1, 2], complete: false)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        profile(2, files: [(21, ["romfs/b.bin"])])
+        profile(77, files: [(771, ["romfs/c.bin"])])
+        http.hold("itemid=11&")
+        http.hold("itemid=21&")
+        let finder = self.finder(installed: [77])
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("Core/Item/Data", count: 2)
+        task.cancel()
+        await http.waitForCancelled("itemid=11&")
+        await http.waitForCancelled("itemid=21&")
+        let mods = try await task.value
+        XCTAssertEqual(mods, [])
+        XCTAssertEqual(http.count("_nPage=2&"), 0)
+        XCTAssertEqual(http.count("Mod/77/ProfilePage"), 0)
+    }
+
+    func testCancellingStreamDuringInstalledModsCancelsInFlightProbes() async throws {
+        defer { http.releaseAll() }
+        page([1], complete: true)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        for id in [71, 72, 73, 74, 75, 76] { profile(id, files: [(id * 10 + 1, ["romfs/a.bin"])]) }
+        for fileID in [711, 721, 731, 741] { http.hold("itemid=\(fileID)&") }
+        let finder = self.finder(installed: [71, 72, 73, 74, 75, 76])
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("itemid=7", count: 4)
+        task.cancel()
+        await http.waitForCancelled("itemid=711&")
+        let mods = try await task.value
+        XCTAssertEqual(mods.map(\.id), [1])
+        XCTAssertEqual(http.count("Mod/75/ProfilePage"), 0)
+        XCTAssertEqual(http.count("Mod/76/ProfilePage"), 0)
+    }
+
+    func testStaleArchiveProbeCompletingAfterWantCutoffIsNotYieldedOrCached() async throws {
+        defer { http.releaseAll() }
+        page([1, 2, 3], complete: false)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        profile(2, files: [(21, ["romfs/b.bin"])])
+        profile(3, files: [(31, ["romfs/c.bin"])])
+        http.hold("itemid=11&", releaseOnCancel: false)
+        http.hold("itemid=21&")
+        http.hold("itemid=31&")
+        let finder = self.finder(want: 2)
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("itemid=11&")
+        http.release("itemid=21&")
+        http.release("itemid=31&")
+        await http.waitForCancelled("itemid=11&")
+        http.release("itemid=11&")
+        let mods = try await task.value
+        XCTAssertEqual(mods.count, 2)
+        XCTAssertEqual(Set(mods.map(\.id)), [2, 3])
+        XCTAssertEqual(http.count("_nPage=2&"), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cache/listing/11.json").path),
+                       "a stale archive probe completing after cancellation must not populate the cache")
     }
 
     func testStopsAtMaxScanned() async throws {
