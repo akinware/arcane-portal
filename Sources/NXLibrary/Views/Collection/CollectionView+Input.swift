@@ -10,15 +10,31 @@ extension CollectionView {
         let ids = rowIDs
         switch action {
         case .navigateLeft, .navigateRight:
-            let before = viewModel.librarySelection.selectedGameID
-            viewModel.librarySelection.moveIDs(ids, by: action == .navigateLeft ? -1 : 1)
-            moved = viewModel.librarySelection.selectedGameID != before
+            if ids.isEmpty, !hasAnyGame, !viewModel.isScanningLibrary {
+                let next: EmptyLibraryAction = action == .navigateLeft ? .addGame : .importBuilds
+                if emptyLibraryAction != next {
+                    emptyLibraryAction = next
+                    moved = true
+                }
+            } else {
+                let before = viewModel.librarySelection.selectedGameID
+                viewModel.librarySelection.moveIDs(ids, by: action == .navigateLeft ? -1 : 1)
+                moved = viewModel.librarySelection.selectedGameID != before
+            }
         case .navigateUp, .navigateDown:
             break
         case .jumpToStart, .jumpToEnd:
-            let before = viewModel.librarySelection.selectedGameID
-            viewModel.librarySelection.jumpIDs(ids, toEnd: action == .jumpToEnd)
-            moved = viewModel.librarySelection.selectedGameID != before
+            if ids.isEmpty, !hasAnyGame, !viewModel.isScanningLibrary {
+                let next: EmptyLibraryAction = action == .jumpToStart ? .addGame : .importBuilds
+                if emptyLibraryAction != next {
+                    emptyLibraryAction = next
+                    moved = true
+                }
+            } else {
+                let before = viewModel.librarySelection.selectedGameID
+                viewModel.librarySelection.jumpIDs(ids, toEnd: action == .jumpToEnd)
+                moved = viewModel.librarySelection.selectedGameID != before
+            }
         case .tabPrevious:
             setFilter(filter.shifted(by: -1))
         case .tabNext:
@@ -28,13 +44,29 @@ extension CollectionView {
         case .confirm:
             if let id = viewModel.librarySelection.selectedGameID, selectedCatalogGame != nil || selectedHubGame != nil {
                 activate(id)
-            } else if !hasAnyGame, !viewModel.isScanningLibrary {
-                SoundEffectService.shared.play(.click)
-                router.openAddGame()
+            } else if !viewModel.isScanningLibrary {
+                if hasAnyGame {
+                    if filter != .all { setFilter(.all) }
+                } else {
+                    SoundEffectService.shared.play(.click)
+                    switch emptyLibraryAction {
+                    case .addGame: router.openAddGame()
+                    case .importBuilds: viewModel.importExistingBuilds()
+                    }
+                }
             }
         case .secondaryAction:
-            // A Steam game's details are its Spotlight page; Collection has no Details screen for it.
-            if let game = selectedCatalogGame, game.integration != .steam { router.showDetail(game.id) }
+            if let hubGame = selectedHubGame {
+                SoundEffectService.shared.play(.click)
+                router.openSpotlightDetails(hubGame.id)
+            } else if let game = selectedCatalogGame {
+                if game.integration == .steam {
+                    SoundEffectService.shared.play(.click)
+                    router.openSpotlightDetails(game.id)
+                } else {
+                    router.showDetail(game.id)
+                }
+            }
         case .contextAction:
             if let hubGame = selectedHubGame {
                 SoundEffectService.shared.play(.click)

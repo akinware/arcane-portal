@@ -49,6 +49,40 @@ final class AppRouterTests: XCTestCase {
         XCTAssertEqual(router.pendingSpotlightSelect, id)
     }
 
+    func testOpenSpotlightDetailsFromCollectionPreservesBackNavigation() {
+        let router = AppRouter()
+        let id = UUID()
+        router.setInitialRoute(.collection)
+        router.openSpotlightDetails(id)
+        XCTAssertEqual(router.route, .library)
+        XCTAssertEqual(router.pendingSpotlightDetails, id)
+        XCTAssertTrue(router.spotlightDetailsReturnsToPreviousRoute)
+
+        router.back()
+        XCTAssertEqual(router.route, .collection)
+        XCTAssertTrue(router.isReturningFromBack)
+        XCTAssertFalse(router.spotlightDetailsReturnsToPreviousRoute)
+    }
+
+    func testOpenSpotlightDetailsFromSpotlightDoesNotEnableBackReturn() {
+        let router = AppRouter()
+        let id = UUID()
+        router.openSpotlightDetails(id)
+        XCTAssertEqual(router.route, .library)
+        XCTAssertEqual(router.pendingSpotlightDetails, id)
+        XCTAssertFalse(router.spotlightDetailsReturnsToPreviousRoute)
+    }
+
+    func testShowLibraryClearsSpotlightDetailsReturnFlag() {
+        let router = AppRouter()
+        let id = UUID()
+        router.setInitialRoute(.collection)
+        router.openSpotlightDetails(id)
+        XCTAssertTrue(router.spotlightDetailsReturnsToPreviousRoute)
+        router.showLibrary()
+        XCTAssertFalse(router.spotlightDetailsReturnsToPreviousRoute)
+    }
+
     func testShowLibraryClearsHistory() {
         let router = AppRouter()
         router.openAddGame()

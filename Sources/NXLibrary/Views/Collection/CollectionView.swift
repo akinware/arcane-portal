@@ -29,7 +29,13 @@ struct CollectionView: View {
     @ObservedObject var hub = GamePortConsoleModel.shared
     /// A pick redraws a Windows game's backdrop.
     @ObservedObject var steamPicks = SteamPersonalizations.shared.artwork
+    enum EmptyLibraryAction: Equatable {
+        case addGame
+        case importBuilds
+    }
+
     @State var keyMonitor: Any?
+    @State var emptyLibraryAction: EmptyLibraryAction = .addGame
 
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
                 playSessions: PlaySessionStore, artwork: ArtworkStore) {
@@ -183,18 +189,43 @@ struct CollectionView: View {
 
     // MARK: - Empty state
 
-    /// No games at all: the Add game prompt. A filter with no games: its name.
+    /// No games at all: the Add game / Import prompt. A filter with no games: Spotlight's per-filter guidance and recovery action.
     @ViewBuilder
     private var emptyState: some View {
         if viewModel.isScanningLibrary {
-            EmptyView()
+            VStack(spacing: canvas.u(14)) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(SeleneTheme.ink)
+                Text(L10n.text("Scanning game apps…"))
+                    .seleneFont(34)
+                    .foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(L10n.text("Looking for existing game apps…"))
+                    .seleneFont(19)
+                    .foregroundColor(SeleneTheme.ink60)
+            }
+            .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
         } else if hasAnyGame {
-            Text(L10n.format("No games in %@", [L10n.text(filter.rawValue)]))
-                .seleneFont(34)
-                .foregroundColor(SeleneTheme.ink)
-                .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
-                .allowsHitTesting(false)
-                .accessibilityAddTraits(.isHeader)
+            let guidance = SpotlightRowView.emptyGuidance(for: filter)
+            VStack(spacing: canvas.u(14)) {
+                Text(guidance.title)
+                    .seleneFont(34)
+                    .foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(guidance.hint)
+                    .seleneFont(19)
+                    .foregroundColor(SeleneTheme.ink60)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: canvas.u(640))
+                if filter != .all {
+                    SelenePillButton(title: L10n.text("Show all games"), minWidth: 0, focused: true) {
+                        setFilter(.all)
+                    }
+                    .padding(.top, canvas.u(18))
+                }
+            }
+            .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
         } else {
             VStack(spacing: canvas.u(14)) {
                 Text(L10n.text("Add your first game")).seleneFont(34).foregroundColor(SeleneTheme.ink)
@@ -202,10 +233,16 @@ struct CollectionView: View {
                 Text(L10n.text("Choose game files or find your existing apps."))
                     .seleneFont(19).foregroundColor(SeleneTheme.ink60)
                 HStack(spacing: canvas.u(14)) {
-                    SelenePillButton(title: L10n.text("Add game"), focused: true) { router.openAddGame() }
-                    SelenePillButton(title: L10n.text("Import existing builds"), minWidth: 0, focused: false) {
+                    SelenePillButton(title: L10n.text("Add game"), focused: emptyLibraryAction == .addGame) {
+                        emptyLibraryAction = .addGame
+                        router.openAddGame()
+                    }
+                    .onHover { if $0 { emptyLibraryAction = .addGame } }
+                    SelenePillButton(title: L10n.text("Import existing builds"), minWidth: 0, focused: emptyLibraryAction == .importBuilds) {
+                        emptyLibraryAction = .importBuilds
                         viewModel.importExistingBuilds()
                     }
+                    .onHover { if $0 { emptyLibraryAction = .importBuilds } }
                 }
                 .padding(.top, canvas.u(18))
             }
@@ -219,15 +256,27 @@ struct CollectionView: View {
         if let hubGame = selectedHubGame {
             let play = hub.playRoute(for: hubGame)
             return [HintItem(.a, play.isPlayable ? L10n.text("Play") : play.title),
-                    HintItem(.y, L10n.text("Game options")), HintItem(.rs, L10n.text("Filter"))]
+                    HintItem(.x, L10n.text("Details")),
+                    HintItem(.y, L10n.text("Game options")),
+                    HintItem(.rs, L10n.text("Filter"))]
         }
         if let steam = selectedCatalogGame, steam.integration == .steam {
             return SteamPlayCoordinator.shared.hint(for: steam)
-                + [HintItem(.y, L10n.text("Game options")), HintItem(.rs, L10n.text("Filter"))]
+                + [HintItem(.x, L10n.text("Details")),
+                   HintItem(.y, L10n.text("Game options")),
+                   HintItem(.rs, L10n.text("Filter"))]
         }
         guard let game else {
-            if viewModel.isScanningLibrary { return [] }
-            return hasAnyGame ? [HintItem(.rs, L10n.text("Filter"))] : [HintItem(.a, L10n.text("Add game"))]
+            if viewModel.isScanningLibrary {
+                return [HintItem(nil, L10n.text("Scanning game apps…"))]
+            }
+            if hasAnyGame {
+                return filter != .all
+                    ? [HintItem(.a, L10n.text("Show all games")), HintItem(.rs, L10n.text("Filter"))]
+                    : [HintItem(.rs, L10n.text("Filter"))]
+            }
+            let emptyLabel = emptyLibraryAction == .addGame ? L10n.text("Add game") : L10n.text("Import existing builds")
+            return [HintItem(.a, emptyLabel)]
         }
         let filterHint = HintItem(.rs, L10n.text("Filter"))
         if game.isPlayableLocally {

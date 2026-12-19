@@ -117,14 +117,23 @@ struct AppShellView: View {
         let general = !viewModel.showSetupCheck && !showsWelcome
             && !isCloseGameOpen && !router.isScreenshotViewerOpen && !router.isSearchPresented
             && !viewModel.isGameOptionsOpen && viewModel.launchOverlay == nil && !nativeDialogOwnsInput
-        let game = general && !router.isMenuPresented ? viewModel.currentFocusedGame : nil
-        let focused = general && !router.isMenuPresented ? viewModel.currentFocusedCatalogGame : nil
-        let steam = focused?.integration == .steam ? focused : nil
-        // A Steam game's details are its Spotlight page; it has no separate Details screen.
+        let focused = general && !router.isMenuPresented ? viewModel.currentFocusedPlayedGame : nil
+        let canPlay: Bool
+        switch focused {
+        case .nxnative(let game):
+            canPlay = game.isPlayableLocally
+        case .steam(let game):
+            canPlay = SteamPlayCoordinator.shared.canPlay(game)
+        case .windows(let game):
+            let hub = GamePortConsoleModel.shared
+            canPlay = hub.busy == nil && !hub.launchState.isLaunching && hub.playRoute(for: game).isPlayable
+        case nil:
+            canPlay = false
+        }
         return NativeMenuAvailability(general: general,
-            play: game?.isPlayableLocally == true || steam.map(SteamPlayCoordinator.shared.canPlay) == true,
-            details: isHomeRoute && focused != nil && (focused?.integration != .steam || router.route == .library),
-            options: game != nil || steam != nil,
+            play: canPlay,
+            details: isHomeRoute && focused != nil,
+            options: focused != nil,
             catalogRecovery: general && !viewModel.isBuilding && !viewModel.catalogBuildRecoveries.isEmpty)
     }
 
