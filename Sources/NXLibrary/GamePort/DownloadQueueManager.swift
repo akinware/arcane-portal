@@ -36,8 +36,16 @@ final class DownloadQueueManager: ObservableObject {
     private var directorySizeTask: Task<Void, Never>?
     private var sampledSteamBytes: Int64?
 
+    private struct EpicInstallBaseline {
+        let baseDir: URL
+        let configDir: URL
+        let beforeNames: Set<String>
+    }
+
     /// Optional per-entry error callbacks (e.g. Spotlight game error banners for Epic downloads).
     private var entryErrorCallbacks: [UUID: @MainActor (Error) -> Void] = [:]
+    /// Snapshots of Epic `gamesDir` taken before fresh installs so cancellation removes only newly created partial dirs.
+    private var epicInstallBaselines: [UUID: EpicInstallBaseline] = [:]
 
     init(
         persistence: DownloadQueuePersistence = DownloadQueuePersistence(),
@@ -116,6 +124,12 @@ final class DownloadQueueManager: ObservableObject {
                     self.logHandler("✓ Downloaded \(entry.title)\(exeName.map { " (\($0))" } ?? "")")
                 }
             case .epic:
+                if let baseline = self.epicInstallBaselines.removeValue(forKey: entry.id) {
+                    DownloadPartialInstallCleaner.clearPartialMarkers(
+                        in: baseline.baseDir,
+                        ownerKey: entry.deduplicationKey
+                    )
+                }
                 self.logHandler("✓ Downloaded \(entry.title) (Epic Games)")
             case .gog:
                 self.logHandler("✓ Downloaded \(entry.title) (GOG)")
@@ -139,6 +153,13 @@ final class DownloadQueueManager: ObservableObject {
             guard let self else { return }
             self.activeQRCode = nil
             self.stopDirectorySampling()
+            if entry.storefront == .epic, let baseline = self.epicInstallBaselines[entry.id] {
+                DownloadPartialInstallCleaner.markNewChildDirectoriesAsPartial(
+                    in: baseline.baseDir,
+                    beforeNames: baseline.beforeNames,
+                    ownerKey: entry.deduplicationKey
+                )
+            }
             self.logHandler("⏸ Paused \(entry.title)")
         }
 
@@ -147,6 +168,7 @@ final class DownloadQueueManager: ObservableObject {
             self.activeQRCode = nil
             self.stopDirectorySampling()
             self.entryErrorCallbacks.removeValue(forKey: entry.id)
+            self.cleanupPartialInstall(for: entry)
             self.logHandler("✗ Cancelled download of \(entry.title)")
             self.refreshHandler()
             if self.entries.isEmpty && self.diskSpacePrompt == nil {
@@ -414,7 +436,15 @@ final class DownloadQueueManager: ObservableObject {
     func terminateForAppExit(gameport _: GamePort) {
         persist()
         stopDirectorySampling()
+        let activeEpic = activeEntry.flatMap { $0.storefront == .epic ? $0 : nil }
         coordinator.terminateForAppExit(gracePeriod: 2.0)
+        if let activeEpic, let baseline = epicInstallBaselines[activeEpic.id] {
+            DownloadPartialInstallCleaner.markNewChildDirectoriesAsPartial(
+                in: baseline.baseDir,
+                beforeNames: baseline.beforeNames,
+                ownerKey: activeEpic.deduplicationKey
+            )
+        }
     }
 
     // MARK: - Storefront Workers (strictly owned child processes)
@@ -457,12 +487,16 @@ final class DownloadQueueManager: ObservableObject {
         if handle.isStopRequested { throw CancellationError() }
 
         let fm = FileManager.default
-        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        let manifest = SteamDepotManager.appManifestURL(appID: appID, in: destination)
+        let updating = fm.fileExists(atPath: manifest.path)
+        if updating || entry.isUpdate {
+            try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        } else {
+            try DownloadPartialInstallCleaner.preparePartialDirectory(destination, ownerKey: entry.deduplicationKey)
+        }
         try fm.createDirectory(at: tool.homeDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: destination.appendingPathComponent(".DepotDownloader"), withIntermediateDirectories: true)
 
-        let manifest = SteamDepotManager.appManifestURL(appID: appID, in: destination)
-        let updating = fm.fileExists(atPath: manifest.path)
         let before = SteamDepotManager.downloadedManifests(in: destination)
 
         var login: DepotDownloaderTool.Login
@@ -551,6 +585,7 @@ final class DownloadQueueManager: ObservableObject {
                     name: entry.title,
                     in: destination
                 )
+                DownloadPartialInstallCleaner.markCompleted(destination)
                 return DownloadWorkerOutcome(executablePath: exe?.path, updateChanged: updateChanged)
             }
 
@@ -624,7 +659,20 @@ final class DownloadQueueManager: ObservableObject {
         guard kit.epic.isInstalled else { throw GamePortError.missing("legendary is not installed") }
         guard kit.epic.isSignedIn else { throw GamePortError.missing("Sign in to Epic Games first") }
         let targetBase = kit.epic.gamesDir
+        let configDir = kit.epic.configDir
         try FileManager.default.createDirectory(at: targetBase, withIntermediateDirectories: true)
+        if !DownloadPartialInstallCleaner.isEpicAppInstalled(appID: entry.appID, configDir: configDir) {
+            let beforeNames = DownloadPartialInstallCleaner.snapshotChildNames(in: targetBase)
+            await MainActor.run {
+                if self.epicInstallBaselines[entry.id] == nil {
+                    self.epicInstallBaselines[entry.id] = EpicInstallBaseline(
+                        baseDir: targetBase,
+                        configDir: configDir,
+                        beforeNames: beforeNames
+                    )
+                }
+            }
+        }
 
         let initialStatus = await MainActor.run { () -> String in
             self.logHandler("▶ Downloading \(entry.title) (Epic Games)")
@@ -675,7 +723,7 @@ final class DownloadQueueManager: ObservableObject {
             throw GamePortError.invalid("GOG game ID must be numeric")
         }
         let dest = kit.gog.gamesDir.appendingPathComponent(cleanID, isDirectory: true)
-        try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+        try DownloadPartialInstallCleaner.preparePartialDirectory(dest, ownerKey: entry.deduplicationKey)
 
         let initialStatus = await MainActor.run { () -> String in
             self.logHandler("▶ Downloading \(entry.title) (GOG)")
@@ -712,6 +760,7 @@ final class DownloadQueueManager: ObservableObject {
         guard procResult.terminationStatus == 0 else {
             throw GamePortError.process("gogdl download \(cleanID)", procResult.terminationStatus)
         }
+        DownloadPartialInstallCleaner.markCompleted(dest)
         return DownloadWorkerOutcome()
     }
 
@@ -774,6 +823,41 @@ final class DownloadQueueManager: ObservableObject {
 
     private func persist() {
         persistence.save(coordinator.entriesForPersistence())
+    }
+
+    /// Removes incomplete partial install artifacts strictly after cancellation confirms worker exit.
+    private func cleanupPartialInstall(for entry: DownloadQueueEntry) {
+        let kit = gameportProvider()
+        switch entry.storefront {
+        case .steam:
+            guard !entry.isUpdate, let appID = entry.steamAppID else { return }
+            let destination = kit.steamQRDownloader.depots.depotDirectory(appID: appID)
+            let manifest = SteamDepotManager.appManifestURL(appID: appID, in: destination)
+            _ = DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(
+                destination,
+                ownerKey: entry.deduplicationKey,
+                completedSentinel: manifest
+            )
+        case .gog:
+            let cleanID = entry.appID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanID.isEmpty else { return }
+            let dest = kit.gog.gamesDir.appendingPathComponent(cleanID, isDirectory: true)
+            _ = DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(
+                dest,
+                ownerKey: entry.deduplicationKey
+            )
+        case .epic:
+            let baseline = epicInstallBaselines.removeValue(forKey: entry.id)
+            let baseDir = baseline?.baseDir ?? kit.epic.gamesDir
+            let configDir = baseline?.configDir ?? kit.epic.configDir
+            _ = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
+                appID: entry.appID,
+                ownerKey: entry.deduplicationKey,
+                baseDir: baseDir,
+                configDir: configDir,
+                beforeNames: baseline?.beforeNames
+            )
+        }
     }
 
     private nonisolated static func redactedSteamArguments(_ arguments: [String]) -> [String] {

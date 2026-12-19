@@ -371,3 +371,184 @@ public final class DownloadQueueCoordinator {
         onStateChanged?()
     }
 }
+
+/// Tracks and cleans up incomplete partial install directories strictly on cancellation,
+/// while preserving partial files across pause/relaunch and never deleting pre-existing installs.
+public enum DownloadPartialInstallCleaner {
+    public static let partialMarkerName = ".arcane-download-partial"
+
+    /// Creates `directory` and writes `.arcane-download-partial` with `ownerKey` if the directory
+    /// did not already exist (or already carried a partial marker from an earlier paused run).
+    /// Returns `true` if `directory` is owned as a fresh partial download.
+    @discardableResult
+    public static func preparePartialDirectory(
+        _ directory: URL,
+        ownerKey: String,
+        fileManager: FileManager = .default
+    ) throws -> Bool {
+        let marker = directory.appendingPathComponent(partialMarkerName)
+        let existedBefore = fileManager.fileExists(atPath: directory.path)
+        let hadMarker = fileManager.fileExists(atPath: marker.path)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        if !existedBefore || hadMarker {
+            if !hadMarker {
+                let data = Data("\(ownerKey)\n".utf8)
+                fileManager.createFile(atPath: marker.path, contents: data)
+            }
+            return true
+        }
+        return false
+    }
+
+    /// Removes `.arcane-download-partial` from `directory` after a download completes cleanly.
+    public static func markCompleted(_ directory: URL, fileManager: FileManager = .default) {
+        let marker = directory.appendingPathComponent(partialMarkerName)
+        if fileManager.fileExists(atPath: marker.path) {
+            try? fileManager.removeItem(at: marker)
+        }
+    }
+
+    /// Removes `directory` on cancellation ONLY if it carries `.arcane-download-partial` matching
+    /// `ownerKey` (and, when `completedSentinel` is supplied, only if that sentinel does not exist).
+    /// Returns `true` when an orphaned partial directory was removed.
+    @discardableResult
+    public static func removePartialDirectoryIfOwned(
+        _ directory: URL,
+        ownerKey: String,
+        completedSentinel: URL? = nil,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        if let completedSentinel, fileManager.fileExists(atPath: completedSentinel.path) {
+            return false
+        }
+        guard matchesPartialMarker(in: directory, ownerKey: ownerKey, fileManager: fileManager) else {
+            return false
+        }
+        do {
+            try fileManager.removeItem(at: directory)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Snapshots immediate child entry names in a shared storefront directory (e.g. Epic `base-path`).
+    public static func snapshotChildNames(in directory: URL, fileManager: FileManager = .default) -> Set<String> {
+        Set((try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? [])
+    }
+
+    /// Returns `true` when `appID` is already registered in `configDir/installed.json`.
+    public static func isEpicAppInstalled(
+        appID: String,
+        configDir: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        let installedURL = configDir.appendingPathComponent("installed.json")
+        guard let data = try? Data(contentsOf: installedURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        return json[appID] != nil
+    }
+
+    /// Marks newly created child directories under `baseDir` (compared to `beforeNames`) with
+    /// `.arcane-download-partial` tagged with `ownerKey`.
+    @discardableResult
+    public static func markNewChildDirectoriesAsPartial(
+        in baseDir: URL,
+        beforeNames: Set<String>,
+        ownerKey: String,
+        fileManager: FileManager = .default
+    ) -> [URL] {
+        let added = snapshotChildNames(in: baseDir, fileManager: fileManager)
+            .subtracting(beforeNames)
+            .sorted()
+        var marked: [URL] = []
+        for name in added {
+            let child = baseDir.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            if fileManager.fileExists(atPath: child.path, isDirectory: &isDir), isDir.boolValue {
+                let marker = child.appendingPathComponent(partialMarkerName)
+                if !fileManager.fileExists(atPath: marker.path) {
+                    fileManager.createFile(atPath: marker.path, contents: Data("\(ownerKey)\n".utf8))
+                }
+                marked.append(child)
+            }
+        }
+        return marked
+    }
+
+    /// Clears `.arcane-download-partial` markers matching `ownerKey` inside `baseDir` upon completion.
+    public static func clearPartialMarkers(
+        in baseDir: URL,
+        ownerKey: String,
+        fileManager: FileManager = .default
+    ) {
+        for name in snapshotChildNames(in: baseDir, fileManager: fileManager) {
+            let child = baseDir.appendingPathComponent(name)
+            if matchesPartialMarker(in: child, ownerKey: ownerKey, fileManager: fileManager) {
+                markCompleted(child, fileManager: fileManager)
+            }
+        }
+    }
+
+    /// Removes partial Epic install directories (newly created vs. `beforeNames` and/or marked with
+    /// `ownerKey`) plus `configDir/tmp/<appID>.resume`, strictly when `appID` is not installed.
+    @discardableResult
+    public static func cleanupCancelledEpicInstall(
+        appID: String,
+        ownerKey: String,
+        baseDir: URL,
+        configDir: URL,
+        beforeNames: Set<String>? = nil,
+        fileManager: FileManager = .default
+    ) -> [URL] {
+        guard !isEpicAppInstalled(appID: appID, configDir: configDir, fileManager: fileManager) else {
+            return []
+        }
+        var removed: [URL] = []
+        var removedNames = Set<String>()
+        let currentNames = snapshotChildNames(in: baseDir, fileManager: fileManager)
+
+        if let beforeNames {
+            for name in currentNames.subtracting(beforeNames).sorted() {
+                let child = baseDir.appendingPathComponent(name)
+                if (try? fileManager.removeItem(at: child)) != nil {
+                    removed.append(child)
+                    removedNames.insert(name)
+                }
+            }
+        }
+
+        for name in currentNames.subtracting(removedNames).sorted() {
+            let child = baseDir.appendingPathComponent(name)
+            if matchesPartialMarker(in: child, ownerKey: ownerKey, fileManager: fileManager),
+               (try? fileManager.removeItem(at: child)) != nil {
+                removed.append(child)
+            }
+        }
+
+        let resumeFile = configDir
+            .appendingPathComponent("tmp", isDirectory: true)
+            .appendingPathComponent("\(appID).resume")
+        if fileManager.fileExists(atPath: resumeFile.path),
+           (try? fileManager.removeItem(at: resumeFile)) != nil {
+            removed.append(resumeFile)
+        }
+        return removed
+    }
+
+    private static func matchesPartialMarker(
+        in directory: URL,
+        ownerKey: String,
+        fileManager: FileManager
+    ) -> Bool {
+        let marker = directory.appendingPathComponent(partialMarkerName)
+        guard let data = try? Data(contentsOf: marker),
+              let content = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return false
+        }
+        return content == ownerKey
+    }
+}

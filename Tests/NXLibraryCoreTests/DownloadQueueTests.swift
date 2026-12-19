@@ -596,6 +596,436 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertEqual(executionOrder, [.steam, .epic, .gog])
         XCTAssertEqual(maxConcurrentWorkers, 1)
     }
+
+    func testPartialInstallCleanerPreservesPreExistingAndCompletedInstalls() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("download-cleaner-safety-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        // 1. Pre-existing directory without marker must never be removed.
+        let preExistingGOG = root.appendingPathComponent("gog/999", isDirectory: true)
+        try fm.createDirectory(at: preExistingGOG, withIntermediateDirectories: true)
+        try Data("installed".utf8).write(to: preExistingGOG.appendingPathComponent("game.exe"))
+        let ownedPreExisting = try DownloadPartialInstallCleaner.preparePartialDirectory(preExistingGOG, ownerKey: "gog:999")
+        XCTAssertFalse(ownedPreExisting)
+        XCTAssertFalse(DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(preExistingGOG, ownerKey: "gog:999"))
+        XCTAssertTrue(fm.fileExists(atPath: preExistingGOG.appendingPathComponent("game.exe").path))
+
+        // 2. Steam directory with completed manifest sentinel must never be removed even if marker existed.
+        let steamCompleted = root.appendingPathComponent("steam/730", isDirectory: true)
+        let manifest = steamCompleted.appendingPathComponent("appmanifest_730.acf")
+        _ = try DownloadPartialInstallCleaner.preparePartialDirectory(steamCompleted, ownerKey: "steam:730")
+        try Data("manifest".utf8).write(to: manifest)
+        XCTAssertFalse(DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(
+            steamCompleted,
+            ownerKey: "steam:730",
+            completedSentinel: manifest
+        ))
+        XCTAssertTrue(fm.fileExists(atPath: steamCompleted.path))
+
+        // 3. Epic cleanup removes only the cancelled app's marked partial dir and leaves another paused app intact.
+        let epicBase = root.appendingPathComponent("epic/games", isDirectory: true)
+        let epicConfig = root.appendingPathComponent("epic/config", isDirectory: true)
+        let epicTmp = epicConfig.appendingPathComponent("tmp", isDirectory: true)
+        try fm.createDirectory(at: epicBase, withIntermediateDirectories: true)
+        try fm.createDirectory(at: epicTmp, withIntermediateDirectories: true)
+
+        let pausedAppA = epicBase.appendingPathComponent("GameA", isDirectory: true)
+        let pausedAppB = epicBase.appendingPathComponent("GameB", isDirectory: true)
+        _ = try DownloadPartialInstallCleaner.preparePartialDirectory(pausedAppA, ownerKey: "epic:AppA")
+        _ = try DownloadPartialInstallCleaner.preparePartialDirectory(pausedAppB, ownerKey: "epic:AppB")
+        try Data("resumeA".utf8).write(to: epicTmp.appendingPathComponent("AppA.resume"))
+        try Data("resumeB".utf8).write(to: epicTmp.appendingPathComponent("AppB.resume"))
+
+        // Cancel AppA without in-memory baseline (simulating cancel after app relaunch).
+        let removed = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
+            appID: "AppA",
+            ownerKey: "epic:AppA",
+            baseDir: epicBase,
+            configDir: epicConfig,
+            beforeNames: nil
+        )
+        XCTAssertEqual(removed.count, 2)
+        XCTAssertFalse(fm.fileExists(atPath: pausedAppA.path))
+        XCTAssertFalse(fm.fileExists(atPath: epicTmp.appendingPathComponent("AppA.resume").path))
+        XCTAssertTrue(fm.fileExists(atPath: pausedAppB.path), "Unrelated paused Epic partial install must remain intact")
+        XCTAssertTrue(fm.fileExists(atPath: epicTmp.appendingPathComponent("AppB.resume").path))
+    }
+
+    @MainActor
+    func testDisposableDevQueueTraceSteamGOGEpicCancelRelaunchResumeAndCleanup() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("dev-queue-trace-\(UUID().uuidString)", isDirectory: true)
+        let binDir = root.appendingPathComponent("bin", isDirectory: true)
+        let steamRoot = root.appendingPathComponent("steam", isDirectory: true)
+        let gogRoot = root.appendingPathComponent("gog", isDirectory: true)
+        let epicGamesRoot = root.appendingPathComponent("epic/games", isDirectory: true)
+        let epicConfigRoot = root.appendingPathComponent("epic/config", isDirectory: true)
+        let epicTmpRoot = epicConfigRoot.appendingPathComponent("tmp", isDirectory: true)
+        let preExistingEpic = epicGamesRoot.appendingPathComponent("PreExistingEpic", isDirectory: true)
+        let queueFile = root.appendingPathComponent("download-queue.json")
+
+        for dir in [binDir, steamRoot, gogRoot, epicGamesRoot, epicConfigRoot, epicTmpRoot, preExistingEpic] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try Data("keep".utf8).write(to: preExistingEpic.appendingPathComponent("existing.exe"))
+        defer { try? fm.removeItem(at: root) }
+
+        func writeExecutable(_ name: String, body: String) throws -> URL {
+            let url = binDir.appendingPathComponent(name)
+            try body.write(to: url, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            return url
+        }
+
+        // Active-transfer script that writes a partial chunk, signals ACTIVE_TRANSFER, and stays alive until stopped.
+        let activeTransferScript = try writeExecutable("active-transfer.sh", body: """
+        #!/bin/sh
+        DEST="$1"
+        PARTIAL_FILE="$2"
+        RESUME_FILE="$3"
+        PROGRESS_LINE="$4"
+        mkdir -p "$DEST"
+        printf 'partial-bytes' > "$DEST/$PARTIAL_FILE"
+        if [ -n "$RESUME_FILE" ]; then
+            mkdir -p "$(dirname "$RESUME_FILE")"
+            printf 'resume-state' > "$RESUME_FILE"
+        fi
+        echo "$PROGRESS_LINE"
+        echo "ACTIVE_TRANSFER"
+        exec /bin/sleep 30
+        """)
+
+        // Resuming/completing script that asserts pre-existing partial file when required, then writes final exe.
+        let completeTransferScript = try writeExecutable("complete-transfer.sh", body: """
+        #!/bin/sh
+        DEST="$1"
+        REQUIRE_PARTIAL="$2"
+        FINAL_EXE="$3"
+        MANIFEST_FILE="$4"
+        PROGRESS_LINE="$5"
+        mkdir -p "$DEST"
+        if [ -n "$REQUIRE_PARTIAL" ] && [ ! -f "$DEST/$REQUIRE_PARTIAL" ]; then
+            echo "MISSING_PARTIAL"
+            exit 2
+        fi
+        echo "$PROGRESS_LINE"
+        printf 'final-binary' > "$DEST/$FINAL_EXE"
+        if [ -n "$MANIFEST_FILE" ]; then
+            printf 'manifest-complete' > "$DEST/$MANIFEST_FILE"
+        fi
+        """)
+
+        // MARK: Phase 1 — Cancel during active transfer (Steam, GOG, Epic)
+        let cancelConcurrency = ConcurrencyRecorder()
+        let activeReady = StoreReadySignals()
+        let activePIDs = StorePIDMap()
+        let epicBeforeNames = DownloadPartialInstallCleaner.snapshotChildNames(in: epicGamesRoot)
+
+        let cancelCoordinator = DownloadQueueCoordinator { entry, handle, emit in
+            await cancelConcurrency.enter(entry.storefront)
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 1.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+
+            let dest: URL
+            let partialName: String
+            let resumePath: String
+            let progressLine: String
+            switch entry.storefront {
+            case .steam:
+                dest = steamRoot.appendingPathComponent(entry.appID, isDirectory: true)
+                _ = try DownloadPartialInstallCleaner.preparePartialDirectory(dest, ownerKey: entry.deduplicationKey)
+                partialName = "depot.part"
+                resumePath = ""
+                progressLine = " 35.00% game/cs2.exe"
+            case .gog:
+                dest = gogRoot.appendingPathComponent(entry.appID, isDirectory: true)
+                _ = try DownloadPartialInstallCleaner.preparePartialDirectory(dest, ownerKey: entry.deduplicationKey)
+                partialName = "gog.part"
+                resumePath = ""
+                progressLine = "Downloaded: 42.0% (0.84/2.00 GB) 20.0 MB/s ETA: 00:00:58"
+            case .epic:
+                dest = epicGamesRoot.appendingPathComponent("SugarInstall", isDirectory: true)
+                partialName = "epic.part"
+                resumePath = epicTmpRoot.appendingPathComponent("\(entry.appID).resume").path
+                progressLine = "[DLManager] INFO: = Progress: 28.0% (280.0/1000.0 MiB), Running for 00:00:10, ETA: 00:00:25"
+            }
+
+            do {
+                let result = try await owned.run(
+                    executableURL: activeTransferScript,
+                    arguments: [dest.path, partialName, resumePath, progressLine]
+                ) { line in
+                    if line.contains("ACTIVE_TRANSFER") {
+                        if let pid = owned.processIdentifier {
+                            activePIDs.set(pid, for: entry.storefront)
+                        }
+                        Task { await activeReady.signal(entry.storefront) }
+                    } else if !line.isEmpty {
+                        Task { @MainActor in
+                            emit(.progress(DownloadTelemetry(percent: 35, detail: line)))
+                        }
+                    }
+                }
+                await cancelConcurrency.leave()
+                if handle.isStopRequested || result.wasStopped { throw CancellationError() }
+                return DownloadWorkerOutcome()
+            } catch {
+                await cancelConcurrency.leave()
+                throw error
+            }
+        }
+
+        cancelCoordinator.onWorkerCancelled = { entry in
+            switch entry.storefront {
+            case .steam:
+                let dest = steamRoot.appendingPathComponent(entry.appID, isDirectory: true)
+                let manifest = dest.appendingPathComponent("appmanifest_\(entry.appID).acf")
+                _ = DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(
+                    dest,
+                    ownerKey: entry.deduplicationKey,
+                    completedSentinel: manifest
+                )
+            case .gog:
+                let dest = gogRoot.appendingPathComponent(entry.appID, isDirectory: true)
+                _ = DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(dest, ownerKey: entry.deduplicationKey)
+            case .epic:
+                _ = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
+                    appID: entry.appID,
+                    ownerKey: entry.deduplicationKey,
+                    baseDir: epicGamesRoot,
+                    configDir: epicConfigRoot,
+                    beforeNames: epicBeforeNames
+                )
+            }
+        }
+
+        let cancelSteam = DownloadQueueEntry(storefront: .steam, appID: "730", title: "CS2", origin: .spotlight)
+        let cancelGOG = DownloadQueueEntry(storefront: .gog, appID: "1207658924", title: "Witcher 3", origin: .console)
+        let cancelEpic = DownloadQueueEntry(storefront: .epic, appID: "Sugar", title: "Rocket League", origin: .console)
+
+        guard case .enqueued(let cancelSteamID) = cancelCoordinator.enqueue(cancelSteam),
+              case .enqueued(let cancelGOGID) = cancelCoordinator.enqueue(cancelGOG),
+              case .enqueued(let cancelEpicID) = cancelCoordinator.enqueue(cancelEpic) else {
+            return XCTFail("Expected all three cancel-phase entries to enqueue")
+        }
+
+        let cancelCases: [(DownloadStorefront, UUID, URL, URL?)] = [
+            (.steam, cancelSteamID, steamRoot.appendingPathComponent("730", isDirectory: true), nil),
+            (.gog, cancelGOGID, gogRoot.appendingPathComponent("1207658924", isDirectory: true), nil),
+            (.epic, cancelEpicID, epicGamesRoot.appendingPathComponent("SugarInstall", isDirectory: true), epicTmpRoot.appendingPathComponent("Sugar.resume")),
+        ]
+
+        for (storefront, entryID, partialDir, resumeFile) in cancelCases {
+            await activeReady.wait(storefront)
+            XCTAssertTrue(fm.fileExists(atPath: partialDir.path), "\(storefront.rawValue) partial dir should exist during transfer")
+            let pid = activePIDs.get(for: storefront)
+            XCTAssertNotNil(pid)
+            if let pid {
+                XCTAssertEqual(kill(pid, 0), 0, "\(storefront.rawValue) owned process should be alive before cancel")
+            }
+
+            cancelCoordinator.cancel(id: entryID)
+            XCTAssertEqual(cancelCoordinator.state.entry(id: entryID)?.status, .stopping)
+            XCTAssertTrue(cancelCoordinator.state.hasActiveDownload)
+            await cancelCoordinator.waitForActiveWorkerExit()
+
+            if let pid {
+                XCTAssertNotEqual(kill(pid, 0), 0, "\(storefront.rawValue) owned process must have exited after cancel")
+            }
+            XCTAssertNil(cancelCoordinator.state.entry(id: entryID), "\(storefront.rawValue) cancelled entry must be removed")
+            XCTAssertFalse(fm.fileExists(atPath: partialDir.path), "\(storefront.rawValue) partial install must be cleaned up on cancel")
+            if let resumeFile {
+                XCTAssertFalse(fm.fileExists(atPath: resumeFile.path), "Epic .resume file must be cleaned up on cancel")
+            }
+            print("[DevQueueTrace] phase=cancel storefront=\(storefront.rawValue) pid=\(pid ?? -1) exited=true partialRemoved=true")
+        }
+
+        let cancelMaxLive = await cancelConcurrency.maxLive
+        let cancelOrder = await cancelConcurrency.order
+        XCTAssertEqual(cancelMaxLive, 1, "No duplicate worker allowed during cancel sequence")
+        XCTAssertEqual(cancelOrder, [.steam, .gog, .epic])
+        XCTAssertTrue(fm.fileExists(atPath: preExistingEpic.appendingPathComponent("existing.exe").path), "Pre-existing install must remain intact")
+
+        // MARK: Phase 2 — Restart / resume after relaunch (Steam, GOG, Epic)
+        let persistence = DownloadQueuePersistence(fileURL: queueFile)
+        let relaunchReady = StoreReadySignals()
+        let relaunchPIDs = StorePIDMap()
+        let relaunchSteamDir = steamRoot.appendingPathComponent("570", isDirectory: true)
+        let relaunchGOGDir = gogRoot.appendingPathComponent("1446213994", isDirectory: true)
+        let relaunchEpicDir = epicGamesRoot.appendingPathComponent("CatnipInstall", isDirectory: true)
+
+        let session1Concurrency = ConcurrencyRecorder()
+        let coordinator1 = DownloadQueueCoordinator { entry, handle, emit in
+            await session1Concurrency.enter(entry.storefront)
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 1.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+            _ = try DownloadPartialInstallCleaner.preparePartialDirectory(relaunchSteamDir, ownerKey: entry.deduplicationKey)
+            do {
+                let result = try await owned.run(
+                    executableURL: activeTransferScript,
+                    arguments: [relaunchSteamDir.path, "steam-resume.part", "", " 40.00% game/dota2.exe"]
+                ) { line in
+                    if line.contains("ACTIVE_TRANSFER") {
+                        if let pid = owned.processIdentifier {
+                            relaunchPIDs.set(pid, for: entry.storefront)
+                        }
+                        Task { @MainActor in
+                            emit(.progress(DownloadTelemetry(percent: 40, detail: "40.00% game/dota2.exe")))
+                            await relaunchReady.signal(entry.storefront)
+                        }
+                    }
+                }
+                await session1Concurrency.leave()
+                if handle.isStopRequested || result.wasStopped { throw CancellationError() }
+                return DownloadWorkerOutcome()
+            } catch {
+                await session1Concurrency.leave()
+                throw error
+            }
+        }
+
+        let steamEntry = DownloadQueueEntry(storefront: .steam, appID: "570", title: "Dota 2", origin: .spotlight)
+        let gogEntry = DownloadQueueEntry(storefront: .gog, appID: "1446213994", title: "Cyberpunk", origin: .console)
+        let epicEntry = DownloadQueueEntry(storefront: .epic, appID: "Catnip", title: "Hades", origin: .console)
+
+        guard case .enqueued(let steamID) = coordinator1.enqueue(steamEntry),
+              case .enqueued(let gogID) = coordinator1.enqueue(gogEntry),
+              case .enqueued(let epicID) = coordinator1.enqueue(epicEntry) else {
+            return XCTFail("Expected all three relaunch-phase entries to enqueue")
+        }
+
+        await relaunchReady.wait(.steam)
+        // Allow MainActor progress event (40%) to apply before simulating app quit.
+        await Task.yield()
+        await Task.yield()
+        let quitSteamPID = relaunchPIDs.get(for: .steam)
+        XCTAssertNotNil(quitSteamPID)
+        XCTAssertTrue(fm.fileExists(atPath: relaunchSteamDir.appendingPathComponent("steam-resume.part").path))
+
+        // Simulate Dev app quit during active transfer.
+        persistence.save(coordinator1.entriesForPersistence())
+        coordinator1.terminateForAppExit(gracePeriod: 2.0)
+        await coordinator1.waitForActiveWorkerExit()
+
+        if let quitSteamPID {
+            XCTAssertNotEqual(kill(quitSteamPID, 0), 0, "Active worker must exit cleanly on app quit")
+        }
+        XCTAssertTrue(
+            fm.fileExists(atPath: relaunchSteamDir.appendingPathComponent("steam-resume.part").path),
+            "Partial install files must be preserved across app exit for resume"
+        )
+        let session1MaxLive = await session1Concurrency.maxLive
+        XCTAssertEqual(session1MaxLive, 1)
+        print("[DevQueueTrace] phase=app-exit storefront=steam pid=\(quitSteamPID ?? -1) exited=true partialPreserved=true")
+
+        // Simulate Dev app relaunch into a brand-new coordinator backed by the persisted queue file.
+        let restored = persistence.load()
+        XCTAssertEqual(restored.count, 3)
+        XCTAssertEqual(restored[0].id, steamID)
+        XCTAssertEqual(restored[0].status, .paused)
+        XCTAssertEqual(restored[0].telemetry.percent, 40)
+        XCTAssertEqual(restored[1].id, gogID)
+        XCTAssertEqual(restored[1].status, .queued)
+        XCTAssertEqual(restored[2].id, epicID)
+        XCTAssertEqual(restored[2].status, .queued)
+
+        let session2Concurrency = ConcurrencyRecorder()
+        let coordinator2 = DownloadQueueCoordinator(initialEntries: restored) { entry, handle, emit in
+            await session2Concurrency.enter(entry.storefront)
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 1.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+
+            let dest: URL
+            let requirePartial: String
+            let finalExe: String
+            let manifestName: String
+            let progressLine: String
+            switch entry.storefront {
+            case .steam:
+                dest = relaunchSteamDir
+                _ = try DownloadPartialInstallCleaner.preparePartialDirectory(dest, ownerKey: entry.deduplicationKey)
+                requirePartial = "steam-resume.part"
+                finalExe = "dota2.exe"
+                manifestName = "appmanifest_570.acf"
+                progressLine = "100.00% game/dota2.exe"
+            case .gog:
+                dest = relaunchGOGDir
+                _ = try DownloadPartialInstallCleaner.preparePartialDirectory(dest, ownerKey: entry.deduplicationKey)
+                requirePartial = ""
+                finalExe = "cyberpunk.exe"
+                manifestName = ""
+                progressLine = "Downloaded: 100.0% (2.00/2.00 GB) 25.0 MB/s ETA: 00:00:00"
+            case .epic:
+                dest = relaunchEpicDir
+                _ = try DownloadPartialInstallCleaner.preparePartialDirectory(dest, ownerKey: entry.deduplicationKey)
+                requirePartial = ""
+                finalExe = "hades.exe"
+                manifestName = ""
+                progressLine = "[DLManager] INFO: = Progress: 100.0% (1000.0/1000.0 MiB), Running for 00:00:20, ETA: 00:00:00"
+            }
+
+            do {
+                let result = try await owned.run(
+                    executableURL: completeTransferScript,
+                    arguments: [dest.path, requirePartial, finalExe, manifestName, progressLine]
+                ) { line in
+                    if !line.isEmpty {
+                        Task { @MainActor in
+                            emit(.progress(DownloadTelemetry(percent: 100, detail: line)))
+                        }
+                    }
+                }
+                await session2Concurrency.leave()
+                if handle.isStopRequested || result.wasStopped { throw CancellationError() }
+                guard result.terminationStatus == 0 else {
+                    throw NSError(domain: "DownloadQueueTests", code: Int(result.terminationStatus))
+                }
+                DownloadPartialInstallCleaner.markCompleted(dest)
+                return DownloadWorkerOutcome(executablePath: dest.appendingPathComponent(finalExe).path)
+            } catch {
+                await session2Concurrency.leave()
+                throw error
+            }
+        }
+
+        // Resume Steam after relaunch; GOG and Epic must follow automatically in FIFO order.
+        coordinator2.resume(id: steamID)
+        while coordinator2.state.hasActiveDownload || !coordinator2.state.queuedEntries.isEmpty {
+            await coordinator2.waitForActiveWorkerExit()
+        }
+
+        XCTAssertEqual(coordinator2.state.entry(id: steamID)?.status, .completed)
+        XCTAssertEqual(coordinator2.state.entry(id: gogID)?.status, .completed)
+        XCTAssertEqual(coordinator2.state.entry(id: epicID)?.status, .completed)
+
+        XCTAssertTrue(fm.fileExists(atPath: relaunchSteamDir.appendingPathComponent("dota2.exe").path))
+        XCTAssertTrue(fm.fileExists(atPath: relaunchGOGDir.appendingPathComponent("cyberpunk.exe").path))
+        XCTAssertTrue(fm.fileExists(atPath: relaunchEpicDir.appendingPathComponent("hades.exe").path))
+
+        // Partial markers must be cleared upon completion.
+        XCTAssertFalse(fm.fileExists(atPath: relaunchSteamDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path))
+        XCTAssertFalse(fm.fileExists(atPath: relaunchGOGDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path))
+        XCTAssertFalse(fm.fileExists(atPath: relaunchEpicDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path))
+
+        let session2Order = await session2Concurrency.order
+        let session2MaxLive = await session2Concurrency.maxLive
+        XCTAssertEqual(session2Order, [.steam, .gog, .epic])
+        XCTAssertEqual(session2MaxLive, 1, "No duplicate worker allowed after relaunch resume")
+        print("[DevQueueTrace] phase=relaunch-resume order=steam,gog,epic maxLiveWorkers=\(session2MaxLive) orphanedPartials=0")
+    }
 }
 
 // MARK: - Deterministic Test Helpers
@@ -741,5 +1171,41 @@ private actor ConcurrencyRecorder {
 
     func leave() {
         live -= 1
+    }
+}
+
+private actor StoreReadySignals {
+    private var signaled: Set<DownloadStorefront> = []
+    private var waiters: [DownloadStorefront: [CheckedContinuation<Void, Never>]] = [:]
+
+    func signal(_ storefront: DownloadStorefront) {
+        signaled.insert(storefront)
+        if let list = waiters.removeValue(forKey: storefront) {
+            list.forEach { $0.resume() }
+        }
+    }
+
+    func wait(_ storefront: DownloadStorefront) async {
+        if signaled.contains(storefront) { return }
+        await withCheckedContinuation { continuation in
+            waiters[storefront, default: []].append(continuation)
+        }
+    }
+}
+
+private final class StorePIDMap: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pids: [DownloadStorefront: Int32] = [:]
+
+    func set(_ pid: Int32, for storefront: DownloadStorefront) {
+        lock.lock()
+        pids[storefront] = pid
+        lock.unlock()
+    }
+
+    func get(for storefront: DownloadStorefront) -> Int32? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pids[storefront]
     }
 }
