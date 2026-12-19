@@ -28,16 +28,18 @@ enum LocalEventGuard {
     @MainActor
     static func canHandle(
         window: NSWindow?,
-        isMenuTracking: Bool = NativeMenuCommands.shared.isTracking,
-        hasModalWindow: Bool = NSApp.modalWindow != nil,
+        isMenuTracking: Bool? = nil,
+        hasModalWindow: Bool? = nil,
         textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing,
         allowSheetWindow: Bool = false
     ) -> Bool {
-        guard !isMenuTracking,
+        let menuTracking = isMenuTracking ?? NativeMenuCommands.shared.isTracking
+        let modalWindow = hasModalWindow ?? (NSApp?.modalWindow != nil)
+        guard !menuTracking,
               let window,
               allowSheetWindow || !window.isSheet,
               window.attachedSheet == nil,
-              !hasModalWindow else {
+              !modalWindow else {
             return false
         }
         if textFieldPolicy == .ignoreWhileEditing, window.firstResponder is NSText {
@@ -98,11 +100,11 @@ enum KeyDownActionMapper {
 
 private final class LocalEventMonitorBox {
     var token: Any?
-    var isEnabled: () -> Bool = { true }
+    var isEnabled: @MainActor () -> Bool = { true }
     var textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing
     var allowModifierKeys: Bool = false
     var allowSheetWindow: Bool = false
-    var handler: (NSEvent) -> NSEvent? = { $0 }
+    var handler: @MainActor (NSEvent) -> NSEvent? = { $0 }
 
     deinit {
         remove()
@@ -118,12 +120,13 @@ private final class LocalEventMonitorBox {
 
 /// Owns a local `.keyDown` `NSEvent` monitor across `onAppear`/`onDisappear` and enforces
 /// default AppKit modal, menu-tracking, sheet, text-field, and modifier-key safety guards.
+@MainActor
 struct LocalKeyDownMonitor: ViewModifier {
-    let isEnabled: () -> Bool
+    let isEnabled: @MainActor () -> Bool
     let textFieldPolicy: LocalKeyDownTextFieldPolicy
     let allowModifierKeys: Bool
     let allowSheetWindow: Bool
-    let handler: (NSEvent) -> NSEvent?
+    let handler: @MainActor (NSEvent) -> NSEvent?
 
     @State private var box = LocalEventMonitorBox()
 
@@ -163,11 +166,12 @@ struct LocalKeyDownMonitor: ViewModifier {
 }
 
 /// Owns a local `.scrollWheel` `NSEvent` monitor sharing `LocalEventGuard` modal safety checks.
+@MainActor
 struct LocalScrollWheelMonitor: ViewModifier {
-    let isEnabled: () -> Bool
+    let isEnabled: @MainActor () -> Bool
     let textFieldPolicy: LocalKeyDownTextFieldPolicy
     let allowSheetWindow: Bool
-    let handler: (NSEvent) -> NSEvent?
+    let handler: @MainActor (NSEvent) -> NSEvent?
 
     @State private var box = LocalEventMonitorBox()
 
@@ -203,13 +207,14 @@ struct LocalScrollWheelMonitor: ViewModifier {
 }
 
 /// Owns a local `NSEvent` monitor for an arbitrary event mask sharing `LocalEventGuard` modal safety checks.
+@MainActor
 struct LocalEventMonitor: ViewModifier {
     let mask: NSEvent.EventTypeMask
-    let isEnabled: () -> Bool
+    let isEnabled: @MainActor () -> Bool
     let textFieldPolicy: LocalKeyDownTextFieldPolicy
     let allowModifierKeys: Bool
     let allowSheetWindow: Bool
-    let handler: (NSEvent) -> NSEvent?
+    let handler: @MainActor (NSEvent) -> NSEvent?
 
     @State private var box = LocalEventMonitorBox()
 
@@ -250,11 +255,11 @@ struct LocalEventMonitor: ViewModifier {
 
 extension View {
     func onLocalKeyDown(
-        isEnabled: @escaping () -> Bool = { true },
+        isEnabled: @escaping @MainActor () -> Bool = { true },
         textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing,
         allowModifierKeys: Bool = false,
         allowSheetWindow: Bool = false,
-        perform handler: @escaping (NSEvent) -> NSEvent?
+        perform handler: @escaping @MainActor (NSEvent) -> NSEvent?
     ) -> some View {
         modifier(LocalKeyDownMonitor(
             isEnabled: isEnabled,
@@ -266,10 +271,10 @@ extension View {
     }
 
     func onLocalScrollWheel(
-        isEnabled: @escaping () -> Bool = { true },
+        isEnabled: @escaping @MainActor () -> Bool = { true },
         textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing,
         allowSheetWindow: Bool = false,
-        perform handler: @escaping (NSEvent) -> NSEvent?
+        perform handler: @escaping @MainActor (NSEvent) -> NSEvent?
     ) -> some View {
         modifier(LocalScrollWheelMonitor(
             isEnabled: isEnabled,
@@ -281,11 +286,11 @@ extension View {
 
     func onLocalEvents(
         matching mask: NSEvent.EventTypeMask,
-        isEnabled: @escaping () -> Bool = { true },
+        isEnabled: @escaping @MainActor () -> Bool = { true },
         textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing,
         allowModifierKeys: Bool = false,
         allowSheetWindow: Bool = false,
-        perform handler: @escaping (NSEvent) -> NSEvent?
+        perform handler: @escaping @MainActor (NSEvent) -> NSEvent?
     ) -> some View {
         modifier(LocalEventMonitor(
             mask: mask,
