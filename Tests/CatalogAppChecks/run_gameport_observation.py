@@ -250,6 +250,11 @@ final class ObservableConsoleModel {
         }
     }
 
+    func finishStorageMove() {
+        storageMoveProgress = nil
+        busy = nil
+    }
+
     func refresh(games: [StubGame]) {
         assignIfChanged(\.checksCount, to: checksCount)
         assignIfChanged(\.recipesCount, to: recipesCount)
@@ -385,23 +390,72 @@ enum GamePortObservationCheck {
         require(downloadHits.value == 50, "steamDownload observer received all 50 ticks (got \(downloadHits.value))")
 
         // 2c. 50 storageMoveProgress sub-percent ticks (0.1% .. 5.0% -> only 6 rounded pct transitions)
-        for i in 1...50 {
+        // Re-arm each single-view observer only after its one-shot onChange fires, matching SwiftUI's
+        // observation lifecycle (registering a new tracker on every unchanged tick stacks duplicate
+        // observers that all fire together on the next rounded percentage change).
+        var moveProgressObserverArmed = false
+        var busyObserverArmed = false
+        func armMoveProgressObserverIfNeeded() {
+            guard !moveProgressObserverArmed else { return }
+            moveProgressObserverArmed = true
             withObservationTracking {
                 _ = model.storageMoveProgress
             } onChange: {
                 moveProgressHits.increment()
             }
+        }
+        func armBusyObserverIfNeeded() {
+            guard !busyObserverArmed else { return }
+            busyObserverArmed = true
             withObservationTracking {
                 _ = model.busy
             } onChange: {
                 busyHits.increment()
             }
-            model.applyStorageMoveTick(StubMoveProgress(fraction: Double(i) / 1000.0, currentItem: "file_\(i)"))
         }
+        for i in 1...50 {
+            armMoveProgressObserverIfNeeded()
+            armBusyObserverIfNeeded()
+            let moveBefore = moveProgressHits.value
+            let busyBefore = busyHits.value
+            model.applyStorageMoveTick(StubMoveProgress(fraction: Double(i) / 1000.0, currentItem: "file_\(i)"))
+            if moveProgressHits.value != moveBefore {
+                moveProgressObserverArmed = false
+            }
+            if busyHits.value != busyBefore {
+                busyObserverArmed = false
+            }
+        }
+        let busyHitsDuringTicks = busyHits.value
         require(spotlightHits.value == 0, "50 storageMoveProgress ticks caused 0 Spotlight invalidations (got \(spotlightHits.value))")
         require(collectionHits.value == 0, "50 storageMoveProgress ticks caused 0 Collection invalidations (got \(collectionHits.value))")
         require(moveProgressHits.value == 50, "storageMoveProgress observer received all 50 ticks (got \(moveProgressHits.value))")
-        require(busyHits.value == 6, "busy only notified on rounded percentage changes (expected 6, got \(busyHits.value))")
+        require(busyHitsDuringTicks == 6, "busy only notified on rounded percentage changes (expected 6, got \(busyHitsDuringTicks))")
+
+        // Verify completion transitions (100% tick and finishStorageMove clearing busy/storageMoveProgress) remain observable
+        armMoveProgressObserverIfNeeded()
+        armBusyObserverIfNeeded()
+        let moveBeforeComplete = moveProgressHits.value
+        let busyBeforeComplete = busyHits.value
+        model.applyStorageMoveTick(StubMoveProgress(fraction: 1.0, currentItem: "complete"))
+        if moveProgressHits.value != moveBeforeComplete {
+            moveProgressObserverArmed = false
+        }
+        if busyHits.value != busyBeforeComplete {
+            busyObserverArmed = false
+        }
+        require(moveProgressHits.value == moveBeforeComplete + 1, "100% tick notified storageMoveProgress observer (got \(moveProgressHits.value - moveBeforeComplete))")
+        require(busyHits.value == busyBeforeComplete + 1, "100% tick notified busy observer (got \(busyHits.value - busyBeforeComplete))")
+
+        armMoveProgressObserverIfNeeded()
+        armBusyObserverIfNeeded()
+        let moveBeforeFinish = moveProgressHits.value
+        let busyBeforeFinish = busyHits.value
+        model.finishStorageMove()
+        require(moveProgressHits.value == moveBeforeFinish + 1, "finishStorageMove notified storageMoveProgress observer (got \(moveProgressHits.value - moveBeforeFinish))")
+        require(busyHits.value == busyBeforeFinish + 1, "finishStorageMove notified busy observer (got \(busyHits.value - busyBeforeFinish))")
+        require(spotlightHits.value == 0, "storage move completion caused 0 Spotlight invalidations (got \(spotlightHits.value))")
+        require(collectionHits.value == 0, "storage move completion caused 0 Collection invalidations (got \(collectionHits.value))")
 
         // 2d. No-op refresh() with unchanged catalog + @ObservationIgnored cache mutations
         model.refresh(games: catalog)
@@ -471,7 +525,7 @@ enum GamePortObservationCheck {
         print(
             "BENCHMARK: 100 say + 50 steamDownload + 50 storageMove + 1 no-op refresh | "
             + "baseline ObservableObject: Spotlight=\(baselineSpotlightHits) Collection=\(baselineCollectionHits) | "
-            + "post-fix @Observable: Spotlight=0 Collection=0 busy_on_50_subpct_ticks=\(busyHits.value)"
+            + "post-fix @Observable: Spotlight=0 Collection=0 busy_on_50_subpct_ticks=\(busyHitsDuringTicks)"
         )
 
         exit(failures == 0 ? 0 : 1)
