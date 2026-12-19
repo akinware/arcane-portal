@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var settingsStore: AppSettingsStore?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // Temporary source-only probe for CI cache verification (reverted immediately after).
         SeleneFonts.register()
     }
 
