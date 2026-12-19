@@ -74,6 +74,7 @@ struct SteamDownloadSession: Identifiable, Equatable {
 /// The Steam download dialog over Spotlight. It observes GamePort itself so only this layer redraws as the
 /// download reports progress, not the whole app shell.
 struct SpotlightSteamDownloadOverlay: View {
+    let viewModel: AppViewModel
     @ObservedObject var gp = GamePortConsoleModel.shared
 
     static func isShowing(_ gp: GamePortConsoleModel) -> Bool {
@@ -82,7 +83,8 @@ struct SpotlightSteamDownloadOverlay: View {
 
     var body: some View {
         if Self.isShowing(gp) {
-            SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction)
+            SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction,
+                                 canHandleInput: { viewModel.allowsScreenInput })
                 .transition(.opacity)
         }
     }
@@ -93,6 +95,7 @@ struct SteamQRDownloadSheet: View {
     @Environment(\.seleneCanvas) private var canvas
     @ObservedObject var gp = GamePortConsoleModel.shared
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
+    var canHandleInput: () -> Bool = { true }
 
     @State private var focus: SeleneConfirmButton = .confirm
     @State private var keyMonitor: Any?
@@ -389,7 +392,11 @@ struct SteamQRDownloadSheet: View {
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            guard canHandleInput(),
+                  !NativeMenuCommands.shared.isTracking,
+                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
+                  NSApp.modalWindow == nil,
+                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
             switch event.keyCode {
             case 123: handleGamepad(.navigateLeft)
             case 124: handleGamepad(.navigateRight)
