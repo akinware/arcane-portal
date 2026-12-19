@@ -217,7 +217,11 @@ extension AppShellView {
         .background(StartupWindowView(fullscreen: settings.settings.startInFullscreen) {
             viewModel.isWindowSettling = false
         })
-        .focusedSceneValue(\.nxMenuAvailability, nativeMenuAvailability)
+        .modifier(NativeMenuAvailabilityModifier(
+            spotlightSelection: viewModel.spotlightStore,
+            librarySelection: viewModel.librarySelectionStore,
+            availability: { nativeMenuAvailability }
+        ))
         .overlay {
             SessionCardLayer(presenter: sessionCard, game: playedGame,
                              metadata: store.storeMetadata, artwork: artwork)
@@ -424,5 +428,19 @@ extension AppShellView {
                 sessionCard.ended(summary, enabled: settings.settings.showsSessionCard)
             }
         }
+    }
+}
+
+/// Observes selection stores locally so native menu availability updates on cursor moves
+/// without forcing `AppShellView` to subscribe to `spotlightStore` or `librarySelectionStore`.
+private struct NativeMenuAvailabilityModifier: ViewModifier {
+    @ObservedObject var spotlightSelection: SpotlightSelectionStore
+    @ObservedObject var librarySelection: LibrarySelectionStore
+    let availability: () -> NativeMenuAvailability
+
+    func body(content: Content) -> some View {
+        let _ = spotlightSelection.state
+        let _ = librarySelection.state
+        content.focusedSceneValue(\.nxMenuAvailability, availability())
     }
 }

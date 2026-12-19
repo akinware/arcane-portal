@@ -72,6 +72,8 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var matchedOwnedSteamRecipes: [Recipe] = []
     @Published var unifiedGames: [UnifiedHubGame] = []
     @Published var unifiedGamesByID: [UUID: UnifiedHubGame] = [:]
+    /// Monotonically incremented whenever unified games, hub favorites, or hub hidden state change.
+    var hubProjectionRevision: UInt64 = 0
     /// Arcane's play history: the Windows games' own sessions count in their play time and last played.
     weak var playHistory: PlaySessionStore? {
         didSet { rebuildUnifiedGames() }
@@ -230,6 +232,7 @@ final class GamePortConsoleModel: ObservableObject {
         list = list.map { $0.counting(launcherPlaytime(for: $0), history: playHistory) }
         unifiedGames = list
         unifiedGamesByID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        hubProjectionRevision &+= 1
     }
 
     /// Reads again what the launchers counted (a game just quit: its Steam or Highball wrote its time), then the tiles.

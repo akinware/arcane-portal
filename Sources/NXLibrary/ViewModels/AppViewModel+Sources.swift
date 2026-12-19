@@ -3,7 +3,47 @@ import NXLibraryCore
 
 extension AppViewModel {
     var visibleCatalogGames: [CatalogGame] {
-        CatalogLibraryProjection.visible(games: catalogGames, sources: catalogSourceConfigurations)
+        catalogProjection.visibleGames
+    }
+    var visibleCatalogGamesByID: [UUID: CatalogGame] {
+        catalogProjection.visibleGamesByID
+    }
+    var visibleCatalogSteamAppIDs: Set<Int> {
+        catalogProjection.visibleSteamAppIDs
+    }
+    func filteredCatalogGames(query: LibraryQuery, playSessions: PlaySessionStore?) -> [CatalogGame] {
+        if let playSessions {
+            return catalogProjection.filteredGames(
+                query: query,
+                history: playSessions,
+                historyRevision: playSessions.historyRevision,
+                hasHistory: true
+            )
+        }
+        return catalogProjection.filteredGames(
+            query: query,
+            history: NoPlayHistory(),
+            historyRevision: 0,
+            hasHistory: false
+        )
+    }
+    func filteredHubGames(hub: GamePortConsoleModel, filter: LibraryFilter, uninstalledSteam: Bool) -> [UnifiedHubGame] {
+        let key = HubProjectionKey(
+            hubRevision: hub.hubProjectionRevision,
+            catalogRevision: catalogProjection.revision,
+            filter: filter,
+            uninstalledSteam: uninstalledSteam
+        )
+        if let cached = cachedHubProjection, cached.key == key {
+            return cached.games
+        }
+        let games = hub.visibleHubGames(
+            filter: filter,
+            besidesSteamAppIDs: visibleCatalogSteamAppIDs,
+            uninstalledSteam: uninstalledSteam
+        )
+        cachedHubProjection = (key: key, games: games)
+        return games
     }
     func setCatalogFavorite(_ game: CatalogGame) {
         do { applyCatalog(try catalogRepository.toggleFavorite(for: game.id)) }
@@ -23,6 +63,6 @@ extension AppViewModel {
         default: id = nil
         }
         guard let id else { return nil }
-        return visibleCatalogGames.first { $0.id == id }
+        return visibleCatalogGamesByID[id]
     }
 }

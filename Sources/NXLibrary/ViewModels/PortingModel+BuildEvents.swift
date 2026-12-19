@@ -7,7 +7,7 @@ import ArcanePorting
 /// A running porting: the engine's events, the stage timer, the end of the build and its errors.
 extension PortingModel {
     func handleBuildEvent(_ event: BuildEvent) {
-        app.portingProgress?.apply(event)
+        app.portingProgressStore.apply(event)
         switch event {
         case .stage(let k, let n, let name, let step):
             let now = Date()
@@ -141,7 +141,7 @@ extension PortingModel {
                              finalApp: URL, tempDir: URL) {
         stopStageElapsedTimer()
         currentBuildCacheURL = nil
-        app.portingProgress?.finish(success: result.success)
+        app.portingProgressStore.finish(success: result.success)
         app.isBuilding = false
         self.isCancellingBuild = false
         buildService = nil
@@ -180,7 +180,7 @@ extension PortingModel {
                     // A new app has the build's icon: the player's goes back on (AppIconModel).
                     game.appIconPending = true
                 }
-                if let seconds = app.portingProgress?.finishingElapsed, seconds > 0 {
+                if let seconds = app.portingProgressStore.progress?.finishingElapsed, seconds > 0 {
                     lastPortingFinishSeconds = seconds
                 }
                 self.progressFraction = 1

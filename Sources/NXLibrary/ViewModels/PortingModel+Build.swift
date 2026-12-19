@@ -395,7 +395,7 @@ extension PortingModel {
         self.totalStages = 0
         self.etaSeconds = nil
         self.buildStages.removeAll()
-        app.portingProgress = PortingProgress()
+        app.portingProgressStore.begin()
         app.frontGameID = target.id
         app.logs.append(LogEntry(level: .info,
                              message: L10n.format("Build started for %@ (%@).", [String(describing: target.name), String(describing: titleId)])))
