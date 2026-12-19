@@ -13,6 +13,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 ### Changed
 
 - **Unified GamePort copy and streamlined Epic/GOG sign-in.** Renderer, processor/runner, engine, and performance toggle names now share one consistent plain-language vocabulary across Settings → Windows (GamePort), the Windows Games screen, and Windows Game Options, while internal tool names and open-source license notes live in optional info popovers and Settings → About → Licenses. Signing in to Epic Games or GOG now uses a single embedded web authentication sheet with automatic callback capture and a full-redirect-URL paste fallback, and signed-in GOG accounts list searchable owned Windows titles with Download buttons (keeping manual Game ID entry as a collapsible fallback).
+- **Responsive library browsing during Windows downloads and background jobs.** `GamePortConsoleModel` now uses Swift `@Observable` with equality-guarded refreshes and tracked preference state (`hubFavorites`, `hubHidden`, `hubRunners`), so high-frequency console logs, Steam download ticks, storage-move progress, and unchanged refreshes no longer redraw Spotlight, Collection, or other unrelated screens.
 - **Faster library and playtime lookups.** `PlaySessionStore` now indexes per-game session aggregates so browsing Spotlight, Collection, Search, Game Details, and the Windows hub no longer linearly scans recent sessions on every refresh.
 
 ### Fixed

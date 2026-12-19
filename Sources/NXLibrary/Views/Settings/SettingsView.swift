@@ -40,7 +40,7 @@ struct SettingsView: View {
     /// A palette change redraws the whole screen; selection and focus live here and survive it.
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject private var igdb = IGDBSettings.shared
-    @ObservedObject private var gp = GamePortConsoleModel.shared
+    private var gp = GamePortConsoleModel.shared
     @State private var storageMoveFocus: SeleneConfirmButton = .cancel
     @Environment(\.nxAppLocale) private var localization
 
