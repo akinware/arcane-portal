@@ -145,9 +145,11 @@ final class GameLaunchOptionsTests: XCTestCase {
     func testCatalogRepositoryPersistsSteamLaunchArgumentsAcrossReload() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = CatalogStore(directory: dir, kinds: .init([SteamCatalogGame.self]))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let store = CatalogStore(directory: dir, kinds: .base, legacy: nil)
+        var doc = try store.loadOrMigrate()
         let steamGame = SteamCatalogGame(appID: 570, name: "Dota 2")
-        var doc = CatalogDocument()
         doc.games = [CatalogGame(steam: steamGame)]
         _ = try store.save(doc, expectedRevision: doc.revision)
 
@@ -155,11 +157,180 @@ final class GameLaunchOptionsTests: XCTestCase {
         let updated = try repo.setSteamLaunchArguments("  -novid -windowed  ", for: steamGame.id)
         XCTAssertEqual(updated.games.first?.steamGame?.launchArguments, "-novid -windowed")
 
-        let reloaded = try repo.load()
+        // Simulate app relaunch with a fresh store and repository instance.
+        let relaunchedRepo = CatalogRepository(store: CatalogStore(directory: dir, kinds: .base, legacy: nil))
+        let reloaded = try relaunchedRepo.load()
         XCTAssertEqual(reloaded.games.first?.steamGame?.launchArguments, "-novid -windowed")
 
-        let cleared = try repo.setSteamLaunchArguments("   ", for: steamGame.id)
+        let cleared = try relaunchedRepo.setSteamLaunchArguments("   ", for: steamGame.id)
         XCTAssertEqual(cleared.games.first?.steamGame?.launchArguments, "")
+        let afterClear = try CatalogRepository(store: CatalogStore(directory: dir, kinds: .base, legacy: nil)).load()
+        XCTAssertEqual(afterClear.games.first?.steamGame?.launchArguments, "")
+    }
+
+    func testLegacyCatalogJSONWithoutLaunchArgumentsSurvivesDecodeUpdateReconcileAndRelaunch() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let steamRoot = dir.appendingPathComponent("steam-root", isDirectory: true)
+        try FileManager.default.createDirectory(at: steamRoot, withIntermediateDirectories: true)
+        let resolvedSteamRoot = steamRoot.resolvingSymlinksInPath().standardizedFileURL
+
+        let gameID = UUID()
+        let revision = UUID()
+        let legacyCatalogJSON = """
+        {
+          "schemaVersion": 1,
+          "revision": "\(revision.uuidString)",
+          "legacyOrigin": { "kind": "absent" },
+          "sources": [
+            { "integration": "steam", "isEnabled": true, "rootURL": "\(resolvedSteamRoot.absoluteString)" }
+          ],
+          "games": [
+            {
+              "integration": "steam",
+              "personalization": { "namespace": "steam", "key": "steam-620" },
+              "data": {
+                "id": "\(gameID.uuidString)",
+                "appID": 620,
+                "name": "Portal 2",
+                "isFavorite": true,
+                "isHidden": false,
+                "hasBeenRecognized": true,
+                "needsInstallationReview": false,
+                "installations": []
+              }
+            }
+          ]
+        }
+        """
+        try Data(legacyCatalogJSON.utf8).write(to: dir.appendingPathComponent("catalog.json"))
+
+        // 1. Decode legacy catalog.json (no launchArguments key).
+        let store = CatalogStore(directory: dir, kinds: .base, legacy: nil)
+        let repo = CatalogRepository(store: store)
+        let initial = try repo.load()
+        XCTAssertEqual(initial.games.count, 1)
+        XCTAssertEqual(initial.games[0].steamGame?.launchArguments, "")
+        XCTAssertEqual(
+            SteamPlayState.launchURL(appID: 620, launchArguments: initial.games[0].steamGame?.launchArguments ?? "")?.absoluteString,
+            "steam://run/620"
+        )
+
+        // 2. Persist modern launch arguments.
+        _ = try repo.setSteamLaunchArguments(#"  -novid -title "Portal 2"  "#, for: gameID)
+
+        // 3. Simulate relaunch with a brand-new CatalogStore & CatalogRepository.
+        let relaunched = CatalogRepository(store: CatalogStore(directory: dir, kinds: .base, legacy: nil))
+        let loaded = try relaunched.load()
+        XCTAssertEqual(loaded.games[0].steamGame?.launchArguments, #"-novid -title "Portal 2""#)
+        XCTAssertEqual(
+            SteamPlayState.launchURL(appID: 620, launchArguments: loaded.games[0].steamGame?.launchArguments ?? "")?.absoluteString,
+            "steam://run/620//-novid%20-title%20%22Portal%202%22/"
+        )
+
+        // 4. Survive a Steam catalog rescan/reconciliation and another relaunch.
+        let steamSource = try XCTUnwrap(loaded.source(.steam))
+        let snapshot = SteamLibrarySnapshot(
+            libraries: [SteamLibraryObservation(root: resolvedSteamRoot, isReadable: true, isComplete: true)],
+            games: [
+                SteamGameObservation(
+                    appID: 620,
+                    name: "Portal 2",
+                    installationURL: resolvedSteamRoot.appendingPathComponent("steamapps/common/Portal 2"),
+                    libraryURL: resolvedSteamRoot,
+                    reportedSizeBytes: 1_000,
+                    buildID: "12345",
+                    nativeApps: [],
+                    state: .unavailable
+                ),
+            ],
+            issues: []
+        )
+        let reconciled = try relaunched.applySteam(snapshot, expectedSource: steamSource)
+        XCTAssertEqual(reconciled.games[0].steamGame?.launchArguments, #"-novid -title "Portal 2""#)
+
+        let afterReconcileRelaunch = try CatalogRepository(store: CatalogStore(directory: dir, kinds: .base, legacy: nil)).load()
+        XCTAssertEqual(afterReconcileRelaunch.games[0].steamGame?.launchArguments, #"-novid -title "Portal 2""#)
+    }
+
+    func testLegacyImportMigrationAndModernLaunchOptionsSurviveRelaunch() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let legacyID = UUID()
+        let modernID = UUID()
+        let legacyPayload = Data(#"{"legacy":true}"#.utf8)
+        try legacyPayload.write(to: dir.appendingPathComponent("legacy-library.json"))
+
+        let legacyImport = CatalogLegacyImport(primary: "legacy-library.json", backup: "legacy-library.json.bak") { _, origin in
+            let legacyGame = SteamCatalogGame(id: legacyID, appID: 570, name: "Dota 2")
+            let modernGame = SteamCatalogGame(id: modernID, appID: 730, name: "Counter-Strike 2", launchArguments: "-novid -high")
+            return CatalogDocument(
+                legacyOrigin: origin,
+                sources: [CatalogSourceConfiguration(integration: .steam, isEnabled: false)],
+                games: [CatalogGame(steam: legacyGame), CatalogGame(steam: modernGame)]
+            )
+        }
+
+        // First launch runs migration from legacy-library.json into catalog.json.
+        let store = CatalogStore(directory: dir, kinds: .base, legacy: legacyImport)
+        let repo = CatalogRepository(store: store)
+        let migrated = try repo.load()
+        XCTAssertEqual(migrated.legacyOrigin.kind, .primary)
+        XCTAssertEqual(migrated.games.first(where: { $0.id == legacyID })?.steamGame?.launchArguments, "")
+        XCTAssertEqual(migrated.games.first(where: { $0.id == modernID })?.steamGame?.launchArguments, "-novid -high")
+
+        // Update migrated legacy game with modern launch arguments.
+        _ = try repo.setSteamLaunchArguments("-dx11 -windowed", for: legacyID)
+
+        // Relaunch with a new CatalogStore configured with the same legacy import (verifies legacy fingerprint & persisted catalog).
+        let relaunchedRepo = CatalogRepository(store: CatalogStore(directory: dir, kinds: .base, legacy: legacyImport))
+        let relaunched = try relaunchedRepo.load()
+        XCTAssertEqual(relaunched.legacyOrigin, migrated.legacyOrigin)
+        XCTAssertEqual(relaunched.games.first(where: { $0.id == legacyID })?.steamGame?.launchArguments, "-dx11 -windowed")
+        XCTAssertEqual(relaunched.games.first(where: { $0.id == modernID })?.steamGame?.launchArguments, "-novid -high")
+    }
+
+    func testWindowsLaunchOptionsLegacyAndModernSurviveDecodeMigrationAndRelaunch() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        // 1. Legacy profile without launch-options.json hydrates from profile.environment.
+        let fallbackEnv = ["WINEDLLOVERRIDES": "d3dcompiler_47=n,b", "DXVK_HUD": "fps"]
+        let hydrated = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertEqual(hydrated.launchArguments, "")
+        XCTAssertEqual(hydrated.environmentVariables.map(\.key), ["DXVK_HUD", "WINEDLLOVERRIDES"])
+
+        // 2. Legacy partial launch-options.json (missing launchArguments and env-var id) decodes cleanly.
+        let partialLegacyJSON = #"{"environmentVariables":[{"key":"DXVK_HUD","value":"fps"}]}"#
+        try Data(partialLegacyJSON.utf8).write(to: WindowsLaunchOptionsStore.fileURL(in: dir))
+        let decodedPartial = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertEqual(decodedPartial.launchArguments, "")
+        XCTAssertEqual(decodedPartial.environmentVariables.map(\.key), ["DXVK_HUD"])
+        XCTAssertEqual(decodedPartial.environmentVariables.map(\.value), ["fps"])
+
+        // 3. Migrate/save modern options and verify relaunch preserves order, tokens, and precedence over stale fallback.
+        var modern = decodedPartial
+        modern.launchArguments = #"  -dx11 -title "My Game"  "#
+        modern.environmentVariables.append(LaunchEnvironmentVariable(key: "MTL_HUD_ENABLED", value: "1"))
+        try WindowsLaunchOptionsStore.save(modern, profileDirectory: dir)
+
+        let relaunched = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: ["STALE_KEY": "stale"])
+        XCTAssertEqual(relaunched.launchArguments, #"-dx11 -title "My Game""#)
+        XCTAssertEqual(relaunched.tokenizedArguments, ["-dx11", "-title", "My Game"])
+        XCTAssertEqual(relaunched.environmentVariables.map(\.key), ["DXVK_HUD", "MTL_HUD_ENABLED"])
+        XCTAssertEqual(relaunched.mergedEnvironment, ["DXVK_HUD": "fps", "MTL_HUD_ENABLED": "1"])
+
+        // 4. Clearing options persists explicitly so relaunch does not re-hydrate stale fallback environment.
+        try WindowsLaunchOptionsStore.save(WindowsGameLaunchOptions(), profileDirectory: dir)
+        let afterClear = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertTrue(afterClear.isEmpty)
+        XCTAssertEqual(afterClear.launchArguments, "")
+        XCTAssertEqual(afterClear.environmentVariables, [])
     }
 
     // MARK: - Diagnostic Report Redaction & Summaries
