@@ -32,6 +32,7 @@ final class DownloadQueueManager {
     @ObservationIgnored private var logHandler: (String) -> Void
     @ObservationIgnored private var refreshHandler: () -> Void
     @ObservationIgnored private var failureHandler: (UUID, String, String) -> Void
+    @ObservationIgnored private var activeStateChangedHandler: (Bool) -> Void
 
     @ObservationIgnored private var estimator = DownloadTelemetryEstimator()
     @ObservationIgnored private var lastDirectorySampleDate: Date = .distantPast
@@ -47,7 +48,8 @@ final class DownloadQueueManager {
         isMovingStorageProvider: @escaping () -> Bool = { false },
         logHandler: @escaping (String) -> Void = { _ in },
         refreshHandler: @escaping () -> Void = {},
-        failureHandler: @escaping (UUID, String, String) -> Void = { _, _, _ in }
+        failureHandler: @escaping (UUID, String, String) -> Void = { _, _, _ in },
+        activeStateChangedHandler: @escaping (Bool) -> Void = { _ in }
     ) {
         self.persistence = persistence
         self.gameportProvider = gameportProvider
@@ -55,6 +57,7 @@ final class DownloadQueueManager {
         self.logHandler = logHandler
         self.refreshHandler = refreshHandler
         self.failureHandler = failureHandler
+        self.activeStateChangedHandler = activeStateChangedHandler
 
         let loaded = persistence.load()
         self.state = DownloadQueueState(entries: loaded)
@@ -69,13 +72,15 @@ final class DownloadQueueManager {
         isMovingStorageProvider: @escaping () -> Bool,
         logHandler: @escaping (String) -> Void,
         refreshHandler: @escaping () -> Void,
-        failureHandler: @escaping (UUID, String, String) -> Void = { _, _, _ in }
+        failureHandler: @escaping (UUID, String, String) -> Void = { _, _, _ in },
+        activeStateChangedHandler: @escaping (Bool) -> Void = { _ in }
     ) {
         self.gameportProvider = gameportProvider
         self.isMovingStorageProvider = isMovingStorageProvider
         self.logHandler = logHandler
         self.refreshHandler = refreshHandler
         self.failureHandler = failureHandler
+        self.activeStateChangedHandler = activeStateChangedHandler
     }
 
     private func wireCoordinator() {
@@ -99,8 +104,13 @@ final class DownloadQueueManager {
 
         coordinator.onStateChanged = { [weak self] in
             guard let self else { return }
+            let wasActive = self.state.activeEntry != nil
             self.state = self.coordinator.state
             self.persist()
+            let isActive = self.state.activeEntry != nil
+            if wasActive != isActive {
+                self.activeStateChangedHandler(isActive)
+            }
         }
 
         coordinator.onWorkerCompleted = { [weak self] entry, outcome in
