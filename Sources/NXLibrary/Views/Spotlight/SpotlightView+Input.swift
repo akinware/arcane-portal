@@ -6,8 +6,12 @@ import ArcanePorting
 /// Spotlight's controller, keyboard and pointer input.
 extension SpotlightView {
     func handle(_ action: GamepadAction) {
-        // The entrance plays to its end: no press skips it or acts underneath.
-        guard entrance.takesInput else { return }
+        if !entrance.takesInput {
+            guard entrance.canSkip else { return }
+            landEntrance()
+            // Never activate an obscured or moving tile on the first confirm while skipping the entrance.
+            if action == .confirm { return }
+        }
         if viewer != nil { return handleViewer(action) }
         if achievementsScreen != nil { return handleAchievements(action) }
         if viewModel.spotlight.isLifted { return handleLifted(action) }
@@ -466,7 +470,7 @@ extension SpotlightView {
 
     func installKeyMonitor() {
         guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown]) { event in
             // An alert or sheet owns Return and Esc; consuming them here would
             // replay the action that raised the alert.
             guard !router.isMenuPresented,
@@ -480,76 +484,100 @@ extension SpotlightView {
                   window.attachedSheet == nil,
                   NSApp.modalWindow == nil,
                   !(window.firstResponder is NSText) else { return event }
-            // The entrance plays to its end: keys and the wheel are taken; ⌘, ⌃ and ⌥ shortcuts still pass.
-            if !entrance.takesInput {
-                let shortcut = event.type == .keyDown
-                    && !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-                return shortcut ? event : nil
+            return handleSpotlightMonitorEvent(event)
+        }
+    }
+
+    /// Processes a Spotlight keyboard, scroll-wheel, or left-mouse-down monitor event once window and overlay
+    /// guards have passed.
+    func handleSpotlightMonitorEvent(_ event: NSEvent) -> NSEvent? {
+        // First non-shortcut input skips `.waiting` or `.playing`; `.covered` stays blocked, and ⌘/⌃/⌥ pass.
+        if !entrance.takesInput {
+            if event.type == .keyDown,
+               !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                return event
             }
-            if event.type == .scrollWheel {
-                // The Achievements screen's list takes the wheel on its own offset, like a mod panel's
-                // description: a notch glides, a trackpad follows the fingers; the page beneath stays.
-                if let screen = achievementsScreen {
-                    let dy = event.scrollingDeltaY
-                    if abs(dy) >= abs(event.scrollingDeltaX) {
-                        let precise = event.hasPreciseScrollingDeltas
-                        screen.wheel(by: -(precise ? dy : dy * canvas.u(48)), animated: !precise && !reduceMotion)
-                    }
-                    return nil
-                }
-                // An open mod panel takes the wheel: its description scrolls, the page beneath stays.
-                if let panel = [modsHost, storeHost.panel].first(where: \.isPanelOpen) {
-                    let dy = event.scrollingDeltaY
-                    if abs(dy) >= abs(event.scrollingDeltaX) {
-                        panel.scrollDetail(by: event.hasPreciseScrollingDeltas ? dy : dy * canvas.u(48),
-                                           precise: event.hasPreciseScrollingDeltas)
-                    }
-                    return nil
-                }
-                return selectedItem == .card(.mods) ? scrollStore(with: event) : scrollPage(with: event)
+            guard entrance.canSkip else {
+                return event.type == .leftMouseDown ? event : nil
             }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            if modsHost.isPanelOpen || storeHost.isPanelOpen {
-                // The mod detail or Find the game panel owns the arrows, Return and Esc.
-                guard let action = ModsBandHost.panelAction(keyCode: event.keyCode) else { return event }
-                handle(action)
+            if event.type == .scrollWheel,
+               event.scrollingDeltaX == 0, event.scrollingDeltaY == 0 {
                 return nil
             }
-            if viewer != nil {
-                // The viewer owns the keyboard: arrows page, Esc closes, the rest is swallowed.
-                switch event.keyCode {
-                case 123: handle(.navigateLeft)
-                case 124: handle(.navigateRight)
-                case 53: handle(.cancel)
-                case 12: handle(.tabPrevious)
-                case 14: handle(.tabNext)
-                case 36, 49, 125, 126, 7, 16, 48: break
-                default: return event
+            landEntrance()
+            if event.type == .leftMouseDown {
+                // Consume the first click during `.waiting` or `.playing` so obscured or moving tiles are never activated.
+                return nil
+            }
+            if event.type == .keyDown, event.keyCode == 36 || event.keyCode == 49 {
+                // Consume Return/Space during `.waiting` or `.playing` so obscured or moving tiles are never activated.
+                return nil
+            }
+        }
+        if event.type == .leftMouseDown { return event }
+        if event.type == .scrollWheel {
+            // The Achievements screen's list takes the wheel on its own offset, like a mod panel's
+            // description: a notch glides, a trackpad follows the fingers; the page beneath stays.
+            if let screen = achievementsScreen {
+                let dy = event.scrollingDeltaY
+                if abs(dy) >= abs(event.scrollingDeltaX) {
+                    let precise = event.hasPreciseScrollingDeltas
+                    screen.wheel(by: -(precise ? dy : dy * canvas.u(48)), animated: !precise && !reduceMotion)
                 }
                 return nil
             }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 125: action = .navigateDown
-            case 126: action = .navigateUp
-            case 36, 49: action = .confirm
-            case 53:
-                // On the row Esc falls through to the shell, which opens the Menu.
-                guard viewModel.spotlight.focus != .row || viewModel.spotlight.isLifted
-                        || cardMenu != nil else { return event }
-                action = .cancel
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            case 12: action = .tabPrevious      // Q
-            case 14: action = .tabNext          // E
-            default: return event
+            // An open mod panel takes the wheel: its description scrolls, the page beneath stays.
+            if let panel = [modsHost, storeHost.panel].first(where: \.isPanelOpen) {
+                let dy = event.scrollingDeltaY
+                if abs(dy) >= abs(event.scrollingDeltaX) {
+                    panel.scrollDetail(by: event.hasPreciseScrollingDeltas ? dy : dy * canvas.u(48),
+                                       precise: event.hasPreciseScrollingDeltas)
+                }
+                return nil
             }
+            return selectedItem == .card(.mods) ? scrollStore(with: event) : scrollPage(with: event)
+        }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        guard modifiers.isEmpty else { return event }
+        if modsHost.isPanelOpen || storeHost.isPanelOpen {
+            // The mod detail or Find the game panel owns the arrows, Return and Esc.
+            guard let action = ModsBandHost.panelAction(keyCode: event.keyCode) else { return event }
             handle(action)
             return nil
         }
+        if viewer != nil {
+            // The viewer owns the keyboard: arrows page, Esc closes, the rest is swallowed.
+            switch event.keyCode {
+            case 123: handle(.navigateLeft)
+            case 124: handle(.navigateRight)
+            case 53: handle(.cancel)
+            case 12: handle(.tabPrevious)
+            case 14: handle(.tabNext)
+            case 36, 49, 125, 126, 7, 16, 48: break
+            default: return event
+            }
+            return nil
+        }
+        let action: GamepadAction
+        switch event.keyCode {
+        case 123: action = .navigateLeft
+        case 124: action = .navigateRight
+        case 125: action = .navigateDown
+        case 126: action = .navigateUp
+        case 36, 49: action = .confirm
+        case 53:
+            // On the row Esc falls through to the shell, which opens the Menu.
+            guard viewModel.spotlight.focus != .row || viewModel.spotlight.isLifted
+                    || cardMenu != nil else { return event }
+            action = .cancel
+        case 7: action = .secondaryAction   // X
+        case 16: action = .contextAction    // Y
+        case 12: action = .tabPrevious      // Q
+        case 14: action = .tabNext          // E
+        default: return event
+        }
+        handle(action)
+        return nil
     }
 
     // MARK: - Wheel and trackpad
