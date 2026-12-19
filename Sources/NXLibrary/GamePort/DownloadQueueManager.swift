@@ -36,16 +36,8 @@ final class DownloadQueueManager: ObservableObject {
     private var directorySizeTask: Task<Void, Never>?
     private var sampledSteamBytes: Int64?
 
-    private struct EpicInstallBaseline {
-        let baseDir: URL
-        let configDir: URL
-        let beforeNames: Set<String>
-    }
-
     /// Optional per-entry error callbacks (e.g. Spotlight game error banners for Epic downloads).
     private var entryErrorCallbacks: [UUID: @MainActor (Error) -> Void] = [:]
-    /// Snapshots of Epic `gamesDir` taken before fresh installs so cancellation removes only newly created partial dirs.
-    private var epicInstallBaselines: [UUID: EpicInstallBaseline] = [:]
 
     init(
         persistence: DownloadQueuePersistence = DownloadQueuePersistence(),
@@ -124,12 +116,6 @@ final class DownloadQueueManager: ObservableObject {
                     self.logHandler("✓ Downloaded \(entry.title)\(exeName.map { " (\($0))" } ?? "")")
                 }
             case .epic:
-                if let baseline = self.epicInstallBaselines.removeValue(forKey: entry.id) {
-                    DownloadPartialInstallCleaner.clearPartialMarkers(
-                        in: baseline.baseDir,
-                        ownerKey: entry.deduplicationKey
-                    )
-                }
                 self.logHandler("✓ Downloaded \(entry.title) (Epic Games)")
             case .gog:
                 self.logHandler("✓ Downloaded \(entry.title) (GOG)")
@@ -153,13 +139,6 @@ final class DownloadQueueManager: ObservableObject {
             guard let self else { return }
             self.activeQRCode = nil
             self.stopDirectorySampling()
-            if entry.storefront == .epic, let baseline = self.epicInstallBaselines[entry.id] {
-                DownloadPartialInstallCleaner.markNewChildDirectoriesAsPartial(
-                    in: baseline.baseDir,
-                    beforeNames: baseline.beforeNames,
-                    ownerKey: entry.deduplicationKey
-                )
-            }
             self.logHandler("⏸ Paused \(entry.title)")
         }
 
@@ -436,15 +415,7 @@ final class DownloadQueueManager: ObservableObject {
     func terminateForAppExit(gameport _: GamePort) {
         persist()
         stopDirectorySampling()
-        let activeEpic = activeEntry.flatMap { $0.storefront == .epic ? $0 : nil }
         coordinator.terminateForAppExit(gracePeriod: 2.0)
-        if let activeEpic, let baseline = epicInstallBaselines[activeEpic.id] {
-            DownloadPartialInstallCleaner.markNewChildDirectoriesAsPartial(
-                in: baseline.baseDir,
-                beforeNames: baseline.beforeNames,
-                ownerKey: activeEpic.deduplicationKey
-            )
-        }
     }
 
     // MARK: - Storefront Workers (strictly owned child processes)
@@ -660,18 +631,26 @@ final class DownloadQueueManager: ObservableObject {
         guard kit.epic.isSignedIn else { throw GamePortError.missing("Sign in to Epic Games first") }
         let targetBase = kit.epic.gamesDir
         let configDir = kit.epic.configDir
-        try FileManager.default.createDirectory(at: targetBase, withIntermediateDirectories: true)
-        if !DownloadPartialInstallCleaner.isEpicAppInstalled(appID: entry.appID, configDir: configDir) {
-            let beforeNames = DownloadPartialInstallCleaner.snapshotChildNames(in: targetBase)
-            await MainActor.run {
-                if self.epicInstallBaselines[entry.id] == nil {
-                    self.epicInstallBaselines[entry.id] = EpicInstallBaseline(
-                        baseDir: targetBase,
-                        configDir: configDir,
-                        beforeNames: beforeNames
-                    )
-                }
-            }
+        let alreadyInstalled = DownloadPartialInstallCleaner.isEpicAppInstalled(
+            appID: entry.appID,
+            configDir: configDir
+        )
+        let downloadBasePath: URL
+        if alreadyInstalled {
+            try FileManager.default.createDirectory(at: targetBase, withIntermediateDirectories: true)
+            downloadBasePath = targetBase
+        } else {
+            let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+                baseDir: targetBase,
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            try DownloadPartialInstallCleaner.preparePartialDirectory(stagingDir, ownerKey: ownerKey)
+            downloadBasePath = stagingDir
         }
 
         let initialStatus = await MainActor.run { () -> String in
@@ -680,7 +659,7 @@ final class DownloadQueueManager: ObservableObject {
         }
         await emit(.preparing(statusLine: initialStatus))
 
-        let args = ["install", entry.appID, "--platform", "Windows", "--base-path", targetBase.path, "-y"]
+        let args = ["install", entry.appID, "--platform", "Windows", "--base-path", downloadBasePath.path, "-y"]
         var env = ProcessInfo.processInfo.environment
         env["LEGENDARY_CONFIG_PATH"] = kit.epic.configDir.path
 
@@ -706,6 +685,9 @@ final class DownloadQueueManager: ObservableObject {
         }
         guard procResult.terminationStatus == 0 else {
             throw GamePortError.process("legendary install \(entry.appID)", procResult.terminationStatus)
+        }
+        if !alreadyInstalled {
+            DownloadPartialInstallCleaner.markCompleted(downloadBasePath)
         }
         return DownloadWorkerOutcome()
     }
@@ -847,15 +829,20 @@ final class DownloadQueueManager: ObservableObject {
                 ownerKey: entry.deduplicationKey
             )
         case .epic:
-            let baseline = epicInstallBaselines.removeValue(forKey: entry.id)
-            let baseDir = baseline?.baseDir ?? kit.epic.gamesDir
-            let configDir = baseline?.configDir ?? kit.epic.configDir
+            let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+                baseDir: kit.epic.gamesDir,
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(
+                appID: entry.appID,
+                entryID: entry.id
+            )
             _ = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
                 appID: entry.appID,
-                ownerKey: entry.deduplicationKey,
-                baseDir: baseDir,
-                configDir: configDir,
-                beforeNames: baseline?.beforeNames
+                ownerKey: ownerKey,
+                stagingDir: stagingDir,
+                configDir: kit.epic.configDir
             )
         }
     }

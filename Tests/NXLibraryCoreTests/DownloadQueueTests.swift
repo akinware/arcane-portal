@@ -625,33 +625,209 @@ final class DownloadQueueTests: XCTestCase {
         ))
         XCTAssertTrue(fm.fileExists(atPath: steamCompleted.path))
 
-        // 3. Epic cleanup removes only the cancelled app's marked partial dir and leaves another paused app intact.
+        // 3. Epic cleanup removes only the cancelled entry's owned staging dir and leaves another paused entry and unmarked siblings intact.
         let epicBase = root.appendingPathComponent("epic/games", isDirectory: true)
         let epicConfig = root.appendingPathComponent("epic/config", isDirectory: true)
         let epicTmp = epicConfig.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: epicBase, withIntermediateDirectories: true)
         try fm.createDirectory(at: epicTmp, withIntermediateDirectories: true)
 
-        let pausedAppA = epicBase.appendingPathComponent("GameA", isDirectory: true)
-        let pausedAppB = epicBase.appendingPathComponent("GameB", isDirectory: true)
-        _ = try DownloadPartialInstallCleaner.preparePartialDirectory(pausedAppA, ownerKey: "epic:AppA")
-        _ = try DownloadPartialInstallCleaner.preparePartialDirectory(pausedAppB, ownerKey: "epic:AppB")
+        let entryAID = UUID()
+        let entryBID = UUID()
+        let stagingA = DownloadPartialInstallCleaner.epicStagingDirectory(baseDir: epicBase, appID: "AppA", entryID: entryAID)
+        let stagingB = DownloadPartialInstallCleaner.epicStagingDirectory(baseDir: epicBase, appID: "AppB", entryID: entryBID)
+        let ownerA = DownloadPartialInstallCleaner.epicOwnerKey(appID: "AppA", entryID: entryAID)
+        let ownerB = DownloadPartialInstallCleaner.epicOwnerKey(appID: "AppB", entryID: entryBID)
+        XCTAssertTrue(try DownloadPartialInstallCleaner.preparePartialDirectory(stagingA, ownerKey: ownerA))
+        XCTAssertTrue(try DownloadPartialInstallCleaner.preparePartialDirectory(stagingB, ownerKey: ownerB))
         try Data("resumeA".utf8).write(to: epicTmp.appendingPathComponent("AppA.resume"))
         try Data("resumeB".utf8).write(to: epicTmp.appendingPathComponent("AppB.resume"))
 
-        // Cancel AppA without in-memory baseline (simulating cancel after app relaunch).
+        // Attempting to claim stagingB with ownerA must fail and leave stagingB untouched.
+        XCTAssertFalse(try DownloadPartialInstallCleaner.preparePartialDirectory(stagingB, ownerKey: ownerA))
+        XCTAssertFalse(DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(stagingB, ownerKey: ownerA))
+        XCTAssertTrue(fm.fileExists(atPath: stagingB.path))
+
+        // Cancel AppA (no in-memory baseline needed; dedicated staging path is deterministic from entryID).
         let removed = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
             appID: "AppA",
-            ownerKey: "epic:AppA",
-            baseDir: epicBase,
-            configDir: epicConfig,
-            beforeNames: nil
+            ownerKey: ownerA,
+            stagingDir: stagingA,
+            configDir: epicConfig
         )
         XCTAssertEqual(removed.count, 2)
-        XCTAssertFalse(fm.fileExists(atPath: pausedAppA.path))
+        XCTAssertFalse(fm.fileExists(atPath: stagingA.path))
         XCTAssertFalse(fm.fileExists(atPath: epicTmp.appendingPathComponent("AppA.resume").path))
-        XCTAssertTrue(fm.fileExists(atPath: pausedAppB.path), "Unrelated paused Epic partial install must remain intact")
+        XCTAssertTrue(fm.fileExists(atPath: stagingB.path), "Unrelated paused Epic partial install must remain intact")
         XCTAssertTrue(fm.fileExists(atPath: epicTmp.appendingPathComponent("AppB.resume").path))
+    }
+
+    @MainActor
+    func testEpicStagingPreservesUnrelatedFileAndDirectoryAcrossPauseRelaunchAndCancel() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("epic-staging-isolation-\(UUID().uuidString)", isDirectory: true)
+        let binDir = root.appendingPathComponent("bin", isDirectory: true)
+        let epicGamesRoot = root.appendingPathComponent("epic/games", isDirectory: true)
+        let epicConfigRoot = root.appendingPathComponent("epic/config", isDirectory: true)
+        let epicTmpRoot = epicConfigRoot.appendingPathComponent("tmp", isDirectory: true)
+        let preExistingEpic = epicGamesRoot.appendingPathComponent("PreExistingEpic", isDirectory: true)
+        let queueFile = root.appendingPathComponent("download-queue.json")
+
+        for dir in [binDir, epicGamesRoot, epicConfigRoot, epicTmpRoot, preExistingEpic] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try Data("keep-existing".utf8).write(to: preExistingEpic.appendingPathComponent("existing.exe"))
+        defer { try? fm.removeItem(at: root) }
+
+        let transferScript = binDir.appendingPathComponent("epic-active-transfer.sh")
+        let scriptBody = """
+        #!/bin/sh
+        STAGING_BASE="$1"
+        RESUME_FILE="$2"
+        mkdir -p "$STAGING_BASE/SugarInstall"
+        printf 'epic-partial-bytes' > "$STAGING_BASE/SugarInstall/game.pak.part"
+        mkdir -p "$(dirname "$RESUME_FILE")"
+        printf 'resume-token' > "$RESUME_FILE"
+        echo "[DLManager] INFO: = Progress: 33.0% (330.0/1000.0 MiB), Running for 00:00:10, ETA: 00:00:20"
+        echo "ACTIVE_TRANSFER"
+        exec /bin/sleep 30
+        """
+        try scriptBody.write(to: transferScript, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: transferScript.path)
+
+        let ready = ReadySignal()
+        let activePID = PIDBox()
+        let coordinator1 = DownloadQueueCoordinator { entry, handle, emit in
+            let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+                baseDir: epicGamesRoot,
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            _ = try DownloadPartialInstallCleaner.preparePartialDirectory(stagingDir, ownerKey: ownerKey)
+
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 1.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+            let resumePath = epicTmpRoot.appendingPathComponent("\(entry.appID).resume").path
+            let result = try await owned.run(
+                executableURL: transferScript,
+                arguments: [stagingDir.path, resumePath]
+            ) { line in
+                if line.contains("ACTIVE_TRANSFER") {
+                    if let pid = owned.processIdentifier {
+                        activePID.set(pid)
+                    }
+                    Task { @MainActor in
+                        emit(.progress(DownloadTelemetry(percent: 33, detail: "33.0%")))
+                        await ready.signal()
+                    }
+                }
+            }
+            if handle.isStopRequested || result.wasStopped {
+                throw CancellationError()
+            }
+            return DownloadWorkerOutcome()
+        }
+
+        let epicEntry = DownloadQueueEntry(storefront: .epic, appID: "Sugar", title: "Rocket League", origin: .console)
+        guard case .enqueued(let entryID) = coordinator1.enqueue(epicEntry) else {
+            return XCTFail("Expected Epic entry to enqueue")
+        }
+
+        await ready.wait()
+        await Task.yield()
+        await Task.yield()
+
+        let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: epicGamesRoot,
+            appID: epicEntry.appID,
+            entryID: entryID
+        )
+        let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(
+            appID: epicEntry.appID,
+            entryID: entryID
+        )
+        let resumeFile = epicTmpRoot.appendingPathComponent("Sugar.resume")
+        XCTAssertTrue(fm.fileExists(atPath: stagingDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path))
+        XCTAssertTrue(fm.fileExists(atPath: stagingDir.appendingPathComponent("SugarInstall/game.pak.part").path))
+        XCTAssertTrue(fm.fileExists(atPath: resumeFile.path))
+
+        // Create an unrelated file AND an unrelated directory in the shared games directory DURING active transfer.
+        let unrelatedFile = epicGamesRoot.appendingPathComponent("user-notes.txt")
+        let unrelatedDir = epicGamesRoot.appendingPathComponent("UserCreatedFolder", isDirectory: true)
+        let unrelatedDirPayload = unrelatedDir.appendingPathComponent("important.dat")
+        try Data("do-not-delete-file".utf8).write(to: unrelatedFile)
+        try fm.createDirectory(at: unrelatedDir, withIntermediateDirectories: true)
+        try Data("do-not-delete-dir".utf8).write(to: unrelatedDirPayload)
+
+        // 1. Pause during transfer: unrelated file and directory must survive and must NOT be marked as owned.
+        coordinator1.pause(id: entryID)
+        XCTAssertEqual(coordinator1.state.entry(id: entryID)?.status, .stopping)
+        await coordinator1.waitForActiveWorkerExit()
+
+        if let pid = activePID.get() {
+            XCTAssertNotEqual(kill(pid, 0), 0, "Owned Epic worker must have exited after pause")
+        }
+        XCTAssertEqual(coordinator1.state.entry(id: entryID)?.status, .paused)
+        XCTAssertTrue(fm.fileExists(atPath: stagingDir.appendingPathComponent("SugarInstall/game.pak.part").path))
+        XCTAssertTrue(fm.fileExists(atPath: resumeFile.path))
+        XCTAssertTrue(fm.fileExists(atPath: unrelatedFile.path), "Unrelated file must survive pause")
+        XCTAssertTrue(fm.fileExists(atPath: unrelatedDirPayload.path), "Unrelated directory must survive pause")
+        XCTAssertFalse(
+            fm.fileExists(atPath: unrelatedDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path),
+            "Pausing must never mark an unrelated directory as owned"
+        )
+
+        // 2. Relaunch into a fresh coordinator backed by persisted queue state.
+        let persistence = DownloadQueuePersistence(fileURL: queueFile)
+        persistence.save(coordinator1.entriesForPersistence())
+        let restored = persistence.load()
+        XCTAssertEqual(restored.count, 1)
+        XCTAssertEqual(restored[0].id, entryID)
+        XCTAssertEqual(restored[0].status, .paused)
+
+        let coordinator2 = DownloadQueueCoordinator(initialEntries: restored) { _, _, _ in
+            DownloadWorkerOutcome()
+        }
+        coordinator2.onWorkerCancelled = { entry in
+            let entryStaging = DownloadPartialInstallCleaner.epicStagingDirectory(
+                baseDir: epicGamesRoot,
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            let entryOwner = DownloadPartialInstallCleaner.epicOwnerKey(
+                appID: entry.appID,
+                entryID: entry.id
+            )
+            _ = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
+                appID: entry.appID,
+                ownerKey: entryOwner,
+                stagingDir: entryStaging,
+                configDir: epicConfigRoot
+            )
+        }
+
+        XCTAssertTrue(fm.fileExists(atPath: unrelatedFile.path), "Unrelated file must survive relaunch")
+        XCTAssertTrue(fm.fileExists(atPath: unrelatedDirPayload.path), "Unrelated directory must survive relaunch")
+
+        // 3. Cancel after relaunch: only the dedicated staging directory and .resume file are removed;
+        //    the unrelated file, unrelated directory, and pre-existing install must all survive intact.
+        coordinator2.cancel(id: entryID)
+        XCTAssertNil(coordinator2.state.entry(id: entryID))
+        XCTAssertFalse(fm.fileExists(atPath: stagingDir.path), "Owned Epic staging dir must be removed on cancel")
+        XCTAssertFalse(fm.fileExists(atPath: resumeFile.path), "Epic .resume file must be removed on cancel")
+        XCTAssertEqual(try String(contentsOf: unrelatedFile, encoding: .utf8), "do-not-delete-file")
+        XCTAssertEqual(try String(contentsOf: unrelatedDirPayload, encoding: .utf8), "do-not-delete-dir")
+        XCTAssertTrue(fm.fileExists(atPath: preExistingEpic.appendingPathComponent("existing.exe").path))
+        // Sanity check that ownerKey was non-empty and entry-scoped.
+        XCTAssertTrue(ownerKey.contains(entryID.uuidString))
     }
 
     @MainActor
@@ -723,7 +899,6 @@ final class DownloadQueueTests: XCTestCase {
         let cancelConcurrency = ConcurrencyRecorder()
         let activeReady = StoreReadySignals()
         let activePIDs = StorePIDMap()
-        let epicBeforeNames = DownloadPartialInstallCleaner.snapshotChildNames(in: epicGamesRoot)
 
         let cancelCoordinator = DownloadQueueCoordinator { entry, handle, emit in
             await cancelConcurrency.enter(entry.storefront)
@@ -751,7 +926,14 @@ final class DownloadQueueTests: XCTestCase {
                 resumePath = ""
                 progressLine = "Downloaded: 42.0% (0.84/2.00 GB) 20.0 MB/s ETA: 00:00:58"
             case .epic:
-                dest = epicGamesRoot.appendingPathComponent("SugarInstall", isDirectory: true)
+                let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+                    baseDir: epicGamesRoot,
+                    appID: entry.appID,
+                    entryID: entry.id
+                )
+                let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(appID: entry.appID, entryID: entry.id)
+                _ = try DownloadPartialInstallCleaner.preparePartialDirectory(stagingDir, ownerKey: ownerKey)
+                dest = stagingDir.appendingPathComponent("SugarInstall", isDirectory: true)
                 partialName = "epic.part"
                 resumePath = epicTmpRoot.appendingPathComponent("\(entry.appID).resume").path
                 progressLine = "[DLManager] INFO: = Progress: 28.0% (280.0/1000.0 MiB), Running for 00:00:10, ETA: 00:00:25"
@@ -796,12 +978,17 @@ final class DownloadQueueTests: XCTestCase {
                 let dest = gogRoot.appendingPathComponent(entry.appID, isDirectory: true)
                 _ = DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(dest, ownerKey: entry.deduplicationKey)
             case .epic:
+                let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+                    baseDir: epicGamesRoot,
+                    appID: entry.appID,
+                    entryID: entry.id
+                )
+                let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(appID: entry.appID, entryID: entry.id)
                 _ = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
                     appID: entry.appID,
-                    ownerKey: entry.deduplicationKey,
-                    baseDir: epicGamesRoot,
-                    configDir: epicConfigRoot,
-                    beforeNames: epicBeforeNames
+                    ownerKey: ownerKey,
+                    stagingDir: stagingDir,
+                    configDir: epicConfigRoot
                 )
             }
         }
@@ -816,10 +1003,15 @@ final class DownloadQueueTests: XCTestCase {
             return XCTFail("Expected all three cancel-phase entries to enqueue")
         }
 
+        let cancelEpicStaging = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: epicGamesRoot,
+            appID: cancelEpic.appID,
+            entryID: cancelEpicID
+        )
         let cancelCases: [(DownloadStorefront, UUID, URL, URL?)] = [
             (.steam, cancelSteamID, steamRoot.appendingPathComponent("730", isDirectory: true), nil),
             (.gog, cancelGOGID, gogRoot.appendingPathComponent("1207658924", isDirectory: true), nil),
-            (.epic, cancelEpicID, epicGamesRoot.appendingPathComponent("SugarInstall", isDirectory: true), epicTmpRoot.appendingPathComponent("Sugar.resume")),
+            (.epic, cancelEpicID, cancelEpicStaging, epicTmpRoot.appendingPathComponent("Sugar.resume")),
         ]
 
         for (storefront, entryID, partialDir, resumeFile) in cancelCases {

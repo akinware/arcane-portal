@@ -379,10 +379,12 @@ public final class DownloadQueueCoordinator {
 /// while preserving partial files across pause/relaunch and never deleting pre-existing installs.
 public enum DownloadPartialInstallCleaner {
     public static let partialMarkerName = ".arcane-download-partial"
+    public static let epicStagingRootName = ".arcane-staging"
 
-    /// Creates `directory` and writes `.arcane-download-partial` with `ownerKey` if the directory
-    /// did not already exist (or already carried a partial marker from an earlier paused run).
-    /// Returns `true` if `directory` is owned as a fresh partial download.
+    /// Creates `directory` and immediately writes `.arcane-download-partial` with `ownerKey` when
+    /// the directory did not already exist (establishing positive ownership at creation).
+    /// If `directory` already existed, returns `true` only if it already carries a matching marker
+    /// for `ownerKey`, and never writes a marker into or claims an unrelated existing directory.
     @discardableResult
     public static func preparePartialDirectory(
         _ directory: URL,
@@ -391,16 +393,12 @@ public enum DownloadPartialInstallCleaner {
     ) throws -> Bool {
         let marker = directory.appendingPathComponent(partialMarkerName)
         let existedBefore = fileManager.fileExists(atPath: directory.path)
-        let hadMarker = fileManager.fileExists(atPath: marker.path)
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        if !existedBefore || hadMarker {
-            if !hadMarker {
-                let data = Data("\(ownerKey)\n".utf8)
-                fileManager.createFile(atPath: marker.path, contents: data)
-            }
-            return true
+        if !existedBefore {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let data = Data("\(ownerKey)\n".utf8)
+            return fileManager.createFile(atPath: marker.path, contents: data)
         }
-        return false
+        return matchesPartialMarker(in: directory, ownerKey: ownerKey, fileManager: fileManager)
     }
 
     /// Removes `.arcane-download-partial` from `directory` after a download completes cleanly.
@@ -435,9 +433,22 @@ public enum DownloadPartialInstallCleaner {
         }
     }
 
-    /// Snapshots immediate child entry names in a shared storefront directory (e.g. Epic `base-path`).
-    public static func snapshotChildNames(in directory: URL, fileManager: FileManager = .default) -> Set<String> {
-        Set((try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? [])
+    /// Returns a dedicated, entry-scoped staging directory under `baseDir/.arcane-staging/`
+    /// so Epic downloads never share a cleanup root with other installs or user folders.
+    public static func epicStagingDirectory(
+        baseDir: URL,
+        appID: String,
+        entryID: UUID
+    ) -> URL {
+        let safeApp = sanitizedPathComponent(appID, fallback: "app")
+        return baseDir
+            .appendingPathComponent(epicStagingRootName, isDirectory: true)
+            .appendingPathComponent("\(safeApp)-\(entryID.uuidString)", isDirectory: true)
+    }
+
+    /// Returns the positive ownership marker value bound to a specific Epic queue entry.
+    public static func epicOwnerKey(appID: String, entryID: UUID) -> String {
+        "epic:\(appID):\(entryID.uuidString)"
     }
 
     /// Returns `true` when `appID` is already registered in `configDir/installed.json`.
@@ -454,80 +465,29 @@ public enum DownloadPartialInstallCleaner {
         return json[appID] != nil
     }
 
-    /// Marks newly created child directories under `baseDir` (compared to `beforeNames`) with
-    /// `.arcane-download-partial` tagged with `ownerKey`.
-    @discardableResult
-    public static func markNewChildDirectoriesAsPartial(
-        in baseDir: URL,
-        beforeNames: Set<String>,
-        ownerKey: String,
-        fileManager: FileManager = .default
-    ) -> [URL] {
-        let added = snapshotChildNames(in: baseDir, fileManager: fileManager)
-            .subtracting(beforeNames)
-            .sorted()
-        var marked: [URL] = []
-        for name in added {
-            let child = baseDir.appendingPathComponent(name)
-            var isDir: ObjCBool = false
-            if fileManager.fileExists(atPath: child.path, isDirectory: &isDir), isDir.boolValue {
-                let marker = child.appendingPathComponent(partialMarkerName)
-                if !fileManager.fileExists(atPath: marker.path) {
-                    fileManager.createFile(atPath: marker.path, contents: Data("\(ownerKey)\n".utf8))
-                }
-                marked.append(child)
-            }
-        }
-        return marked
-    }
-
-    /// Clears `.arcane-download-partial` markers matching `ownerKey` inside `baseDir` upon completion.
-    public static func clearPartialMarkers(
-        in baseDir: URL,
-        ownerKey: String,
-        fileManager: FileManager = .default
-    ) {
-        for name in snapshotChildNames(in: baseDir, fileManager: fileManager) {
-            let child = baseDir.appendingPathComponent(name)
-            if matchesPartialMarker(in: child, ownerKey: ownerKey, fileManager: fileManager) {
-                markCompleted(child, fileManager: fileManager)
-            }
-        }
-    }
-
-    /// Removes partial Epic install directories (newly created vs. `beforeNames` and/or marked with
-    /// `ownerKey`) plus `configDir/tmp/<appID>.resume`, strictly when `appID` is not installed.
+    /// Removes ONLY the dedicated Epic staging directory when it carries positive ownership matching
+    /// `ownerKey`, plus `configDir/tmp/<appID>.resume`, strictly when `appID` is not installed.
+    /// Never enumerates or removes sibling files or directories in the shared Epic games directory.
     @discardableResult
     public static func cleanupCancelledEpicInstall(
         appID: String,
         ownerKey: String,
-        baseDir: URL,
+        stagingDir: URL,
         configDir: URL,
-        beforeNames: Set<String>? = nil,
         fileManager: FileManager = .default
     ) -> [URL] {
         guard !isEpicAppInstalled(appID: appID, configDir: configDir, fileManager: fileManager) else {
             return []
         }
         var removed: [URL] = []
-        var removedNames = Set<String>()
-        let currentNames = snapshotChildNames(in: baseDir, fileManager: fileManager)
 
-        if let beforeNames {
-            for name in currentNames.subtracting(beforeNames).sorted() {
-                let child = baseDir.appendingPathComponent(name)
-                if (try? fileManager.removeItem(at: child)) != nil {
-                    removed.append(child)
-                    removedNames.insert(name)
-                }
-            }
-        }
-
-        for name in currentNames.subtracting(removedNames).sorted() {
-            let child = baseDir.appendingPathComponent(name)
-            if matchesPartialMarker(in: child, ownerKey: ownerKey, fileManager: fileManager),
-               (try? fileManager.removeItem(at: child)) != nil {
-                removed.append(child)
+        if removePartialDirectoryIfOwned(stagingDir, ownerKey: ownerKey, fileManager: fileManager) {
+            removed.append(stagingDir)
+            let stagingRoot = stagingDir.deletingLastPathComponent()
+            if stagingRoot.lastPathComponent == epicStagingRootName,
+               let remaining = try? fileManager.contentsOfDirectory(atPath: stagingRoot.path),
+               remaining.isEmpty {
+                try? fileManager.removeItem(at: stagingRoot)
             }
         }
 
@@ -539,6 +499,14 @@ public enum DownloadPartialInstallCleaner {
             removed.append(resumeFile)
         }
         return removed
+    }
+
+    private static func sanitizedPathComponent(_ raw: String, fallback: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let mapped = trimmed.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }
+        let collapsed = String(mapped).trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        return collapsed.isEmpty ? fallback : collapsed
     }
 
     private static func matchesPartialMarker(
