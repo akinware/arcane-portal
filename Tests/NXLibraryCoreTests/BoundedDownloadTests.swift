@@ -262,4 +262,27 @@ final class BoundedDownloadTests: XCTestCase {
         let nonSteam = await steamClient.fetchImageData(from: url)
         XCTAssertNil(nonSteam, "Steam CDN client must reject non-Steam initial URLs")
     }
+
+    func testHTTPClientBlockPolicyReturnsRawRedirectAndUsesConfiguredInvalidURLError() async throws {
+        let client = URLSessionHTTPClient(
+            session: session(),
+            maxBytes: 10,
+            redirectPolicy: .block,
+            validateURL: { RemoteMediaURL.isTrusted($0, exactHosts: ["example.invalid"]) },
+            invalidURLError: .badURL,
+            requireExactResponseURL: true
+        )
+
+        do {
+            _ = try await client.data(for: URLRequest(url: URL(string: "https://other.invalid/page")!))
+            XCTFail("Expected configured URLError(.badURL) for disallowed host")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .badURL)
+        }
+
+        ChunkedStub.redirect = URL(string: "https://elsewhere.invalid/target")!
+        let (_, response) = try await client.data(for: URLRequest(url: url))
+        XCTAssertEqual(response.statusCode, 302)
+        XCTAssertEqual(response.url, url)
+    }
 }

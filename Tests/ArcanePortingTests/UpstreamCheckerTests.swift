@@ -114,4 +114,153 @@ final class UpstreamCheckerTests: XCTestCase {
             XCTFail("unexpected error: \(error)")
         }
     }
+
+    private func stubbedSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [UpstreamClientStub.self]
+        return URLSession(configuration: config)
+    }
+
+    func testURLSessionUpstreamClientAllowsValidGitHubResponsesAndRedirects() async throws {
+        UpstreamClientStub.reset()
+        UpstreamClientStub.chunks = [Data("ok".utf8)]
+        let client = URLSessionUpstreamClient(session: stubbedSession(), maxBytes: 1024)
+
+        let validURLs = [
+            "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...main",
+            "https://raw.githubusercontent.com/seedds/nxnative/06b7b3e/dm/gfx/tools/dmsh_chain.lock",
+        ]
+        for raw in validURLs {
+            let url = try XCTUnwrap(URL(string: raw))
+            let (data, response) = try await client.data(for: URLRequest(url: url))
+            XCTAssertEqual(response.statusCode, 200)
+            XCTAssertEqual(data, Data("ok".utf8))
+        }
+
+        let initial = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...main")!
+        let target = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...HEAD")!
+        UpstreamClientStub.redirect = target
+        let (redirectedData, redirectedResponse) = try await client.data(for: URLRequest(url: initial))
+        XCTAssertEqual(redirectedResponse.statusCode, 200)
+        XCTAssertEqual(redirectedResponse.url, target)
+        XCTAssertEqual(redirectedData, Data("ok".utf8))
+    }
+
+    func testURLSessionUpstreamClientRejectsNonHTTPSAndPrivateHosts() async throws {
+        UpstreamClientStub.reset()
+        UpstreamClientStub.chunks = [Data("ok".utf8)]
+        let client = URLSessionUpstreamClient(session: stubbedSession(), maxBytes: 1024)
+
+        let disallowed = [
+            "http://api.github.com/repos/seedds/nxnative/compare/06b7b3e...main",
+            "file:///etc/passwd",
+            "https://127.0.0.1/repos/seedds/nxnative",
+            "https://192.168.1.5/repos/seedds/nxnative",
+            "https://169.254.169.254/latest/meta-data",
+            "https://router.local/repos/seedds/nxnative",
+        ]
+        for raw in disallowed {
+            let url = try XCTUnwrap(URL(string: raw))
+            do {
+                _ = try await client.data(for: URLRequest(url: url))
+                XCTFail("Expected URLError(.unsupportedURL) for \(raw)")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .unsupportedURL, "Unexpected error for \(raw): \(error)")
+            }
+        }
+        XCTAssertTrue(UpstreamClientStub.snapshotRequested().isEmpty, "Disallowed URLs must not reach the network")
+
+        let initial = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...main")!
+        for badRedirect in ["http://api.github.com/final", "https://127.0.0.1/secret", "https://10.0.0.1/secret"] {
+            UpstreamClientStub.redirect = try XCTUnwrap(URL(string: badRedirect))
+            do {
+                _ = try await client.data(for: URLRequest(url: initial))
+                XCTFail("Expected URLError(.unsupportedURL) for redirect to \(badRedirect)")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .unsupportedURL, "Unexpected error for redirect \(badRedirect): \(error)")
+            }
+        }
+    }
+
+    func testURLSessionUpstreamClientRejectsOversizedResponses() async throws {
+        UpstreamClientStub.reset()
+        let url = URL(string: "https://api.github.com/repos/seedds/nxnative/compare/06b7b3e...main")!
+        let client = URLSessionUpstreamClient(session: stubbedSession(), maxBytes: 32)
+
+        UpstreamClientStub.declaredLength = 64
+        UpstreamClientStub.chunks = [Data(repeating: 0x41, count: 16)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url))
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum) for oversized Content-Length")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+
+        UpstreamClientStub.declaredLength = nil
+        UpstreamClientStub.chunks = [Data(repeating: 0x41, count: 20), Data(repeating: 0x42, count: 20)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url))
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum) for oversized streamed body")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+    }
+}
+
+private final class UpstreamClientStub: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) static var chunks: [Data] = []
+    nonisolated(unsafe) static var declaredLength: Int?
+    nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) private static var requested: [String] = []
+
+    static func reset() {
+        lock.lock()
+        chunks = []
+        declaredLength = nil
+        redirect = nil
+        requested = []
+        lock.unlock()
+    }
+
+    static func snapshotRequested() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requested
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let url = request.url!
+        Self.lock.lock()
+        Self.requested.append(url.absoluteString)
+        let redirectTarget = Self.redirect
+        let declared = Self.declaredLength
+        let payloadChunks = Self.chunks
+        Self.lock.unlock()
+
+        if let target = redirectTarget, url != target {
+            let response = HTTPURLResponse(
+                url: url, statusCode: 302, httpVersion: nil,
+                headerFields: ["Location": target.absoluteString]
+            )!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+
+        var headers: [String: String] = [:]
+        if let declared { headers["Content-Length"] = String(declared) }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in payloadChunks {
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
