@@ -643,8 +643,10 @@ final class DownloadQueueTests: XCTestCase {
         try Data("resumeA".utf8).write(to: epicTmp.appendingPathComponent("AppA.resume"))
         try Data("resumeB".utf8).write(to: epicTmp.appendingPathComponent("AppB.resume"))
 
-        // Attempting to claim or clean stagingB with ownerA must fail and leave both stagingB and AppB.resume untouched.
+        // Attempting to claim, clear, or clean stagingB with ownerA must fail and leave both stagingB and AppB.resume untouched.
         XCTAssertFalse(try DownloadPartialInstallCleaner.preparePartialDirectory(stagingB, ownerKey: ownerA))
+        XCTAssertFalse(DownloadPartialInstallCleaner.markCompleted(stagingB, ownerKey: ownerA))
+        XCTAssertTrue(fm.fileExists(atPath: stagingB.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path))
         XCTAssertFalse(DownloadPartialInstallCleaner.removePartialDirectoryIfOwned(stagingB, ownerKey: ownerA))
         let unownedRemoved = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
             appID: "AppB",
@@ -836,6 +838,221 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: preExistingEpic.appendingPathComponent("existing.exe").path))
         // Sanity check that ownerKey was non-empty and entry-scoped.
         XCTAssertTrue(ownerKey.contains(entryID.uuidString))
+    }
+
+    @MainActor
+    func testEpicWorkerRefusesForeignStagingMarkerAndPreservesInstalledGameUpdates() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("epic-worker-ownership-\(UUID().uuidString)", isDirectory: true)
+        let binDir = root.appendingPathComponent("bin", isDirectory: true)
+        let epicGamesRoot = root.appendingPathComponent("epic/games", isDirectory: true)
+        let epicConfigRoot = root.appendingPathComponent("epic/config", isDirectory: true)
+        let launchLog = root.appendingPathComponent("legendary-launches.log")
+
+        for dir in [binDir, epicGamesRoot, epicConfigRoot] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        defer { try? fm.removeItem(at: root) }
+
+        let mockLegendary = binDir.appendingPathComponent("mock-legendary.sh")
+        let scriptBody = """
+        #!/bin/sh
+        printf '%s\\n' "$*" >> "$TEST_LAUNCH_LOG"
+        BASE_PATH=""
+        PREV=""
+        for arg in "$@"; do
+            if [ "$PREV" = "--base-path" ]; then
+                BASE_PATH="$arg"
+            fi
+            PREV="$arg"
+        done
+        if [ -n "$TEST_SWAP_FOREIGN_MARKER" ] && [ -n "$BASE_PATH" ]; then
+            printf '%s\\n' "$TEST_SWAP_FOREIGN_MARKER" > "$BASE_PATH/.arcane-download-partial"
+        fi
+        echo "[DLManager] INFO: = Progress: 100.0% (100.0/100.0 MiB), Running for 00:00:01, ETA: 00:00:00"
+        exit 0
+        """
+        try scriptBody.write(to: mockLegendary, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mockLegendary.path)
+
+        let baseEnv: [String: String] = [
+            "PATH": "/usr/bin:/bin",
+            "TEST_LAUNCH_LOG": launchLog.path,
+        ]
+
+        // MARK: 1. Foreign marker in fresh Epic staging dir -> zero launches, safe failure, unchanged marker & contents
+        let foreignEntry = DownloadQueueEntry(
+            storefront: .epic,
+            appID: "Sugar",
+            title: "Rocket League",
+            origin: .console
+        )
+        let foreignStagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: epicGamesRoot,
+            appID: foreignEntry.appID,
+            entryID: foreignEntry.id
+        )
+        let foreignMarkerURL = foreignStagingDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName)
+        let foreignPayloadURL = foreignStagingDir.appendingPathComponent("foreign-payload.dat")
+        let foreignMarkerText = "epic:OtherApp:foreign-owner-id\n"
+        try fm.createDirectory(at: foreignStagingDir, withIntermediateDirectories: true)
+        try Data(foreignMarkerText.utf8).write(to: foreignMarkerURL)
+        try Data("keep-foreign-contents".utf8).write(to: foreignPayloadURL)
+
+        var recordedFailures: [(UUID, Error)] = []
+        let coordinator = DownloadQueueCoordinator { entry, handle, _ in
+            try await EpicDownloadWorker.run(
+                entry: entry,
+                binaryURL: mockLegendary,
+                gamesDir: epicGamesRoot,
+                configDir: epicConfigRoot,
+                handle: handle,
+                baseEnvironment: baseEnv
+            )
+        }
+        coordinator.onWorkerFailed = { entry, error, _ in
+            recordedFailures.append((entry.id, error))
+        }
+
+        guard case .enqueued(let foreignID) = coordinator.enqueue(foreignEntry) else {
+            return XCTFail("Expected foreign-marker Epic entry to enqueue")
+        }
+        await coordinator.waitForActiveWorkerExit()
+
+        XCTAssertEqual(coordinator.state.entry(id: foreignID)?.status, .failed)
+        XCTAssertEqual(recordedFailures.count, 1)
+        XCTAssertEqual(recordedFailures.first?.0, foreignID)
+        XCTAssertEqual(
+            recordedFailures.first?.1 as? EpicDownloadWorkerError,
+            .stagingOwnershipRefused(foreignStagingDir)
+        )
+        XCTAssertFalse(
+            fm.fileExists(atPath: launchLog.path),
+            "Refused Epic worker must perform zero process launches"
+        )
+        XCTAssertEqual(
+            try String(contentsOf: foreignMarkerURL, encoding: .utf8),
+            foreignMarkerText,
+            "Foreign owner marker must remain unchanged after refusal"
+        )
+        XCTAssertEqual(
+            try String(contentsOf: foreignPayloadURL, encoding: .utf8),
+            "keep-foreign-contents",
+            "Foreign staging directory contents must remain unchanged after refusal"
+        )
+
+        // Direct completion and cancel cleanup with our own ownerKey must also leave the foreign marker & contents intact.
+        let ourOwnerKey = DownloadPartialInstallCleaner.epicOwnerKey(appID: foreignEntry.appID, entryID: foreignEntry.id)
+        XCTAssertFalse(DownloadPartialInstallCleaner.markCompleted(foreignStagingDir, ownerKey: ourOwnerKey))
+        XCTAssertEqual(try String(contentsOf: foreignMarkerURL, encoding: .utf8), foreignMarkerText)
+        let cancelRemoved = DownloadPartialInstallCleaner.cleanupCancelledEpicInstall(
+            appID: foreignEntry.appID,
+            ownerKey: ourOwnerKey,
+            stagingDir: foreignStagingDir,
+            configDir: epicConfigRoot
+        )
+        XCTAssertTrue(cancelRemoved.isEmpty)
+        XCTAssertEqual(try String(contentsOf: foreignMarkerURL, encoding: .utf8), foreignMarkerText)
+        XCTAssertEqual(try String(contentsOf: foreignPayloadURL, encoding: .utf8), "keep-foreign-contents")
+
+        // MARK: 2. Existing installed-game update keeps working against gamesDir directly
+        let installedJSON = epicConfigRoot.appendingPathComponent("installed.json")
+        try Data("{\"InstalledApp\": {\"install_path\": \"\(epicGamesRoot.path)/InstalledApp\"}}".utf8).write(to: installedJSON)
+
+        let updateEntry = DownloadQueueEntry(
+            storefront: .epic,
+            appID: "InstalledApp",
+            title: "Installed Game",
+            origin: .console
+        )
+        guard case .enqueued(let updateID) = coordinator.enqueue(updateEntry) else {
+            return XCTFail("Expected installed Epic update entry to enqueue")
+        }
+        await coordinator.waitForActiveWorkerExit()
+
+        XCTAssertEqual(coordinator.state.entry(id: updateID)?.status, .completed)
+        let updateLines = try String(contentsOf: launchLog, encoding: .utf8)
+            .split(whereSeparator: \.isNewline)
+            .map(String.init)
+        XCTAssertEqual(updateLines.count, 1, "Installed-game update should launch legendary once")
+        XCTAssertTrue(
+            updateLines[0].contains("--base-path \(epicGamesRoot.path)"),
+            "Installed-game update must pass gamesDir directly as --base-path"
+        )
+        let updateStagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: epicGamesRoot,
+            appID: updateEntry.appID,
+            entryID: updateEntry.id
+        )
+        XCTAssertFalse(fm.fileExists(atPath: updateStagingDir.path))
+        XCTAssertFalse(fm.fileExists(atPath: epicGamesRoot.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path))
+
+        // MARK: 3. Fresh owned Epic install launches against stagingDir and clears only its matching marker on completion
+        let freshEntry = DownloadQueueEntry(
+            storefront: .epic,
+            appID: "FreshApp",
+            title: "Fresh Game",
+            origin: .console
+        )
+        guard case .enqueued(let freshID) = coordinator.enqueue(freshEntry) else {
+            return XCTFail("Expected fresh Epic entry to enqueue")
+        }
+        await coordinator.waitForActiveWorkerExit()
+
+        let freshStagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: epicGamesRoot,
+            appID: freshEntry.appID,
+            entryID: freshEntry.id
+        )
+        XCTAssertEqual(coordinator.state.entry(id: freshID)?.status, .completed)
+        let afterFreshLines = try String(contentsOf: launchLog, encoding: .utf8)
+            .split(whereSeparator: \.isNewline)
+            .map(String.init)
+        XCTAssertEqual(afterFreshLines.count, 2)
+        XCTAssertTrue(afterFreshLines[1].contains("--base-path \(freshStagingDir.path)"))
+        XCTAssertFalse(
+            fm.fileExists(atPath: freshStagingDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName).path),
+            "Matching partial marker must be removed after fresh Epic install completes"
+        )
+
+        // MARK: 4. Defense in depth: if marker no longer matches at completion, markCompleted must not delete it
+        let swappedMarker = "epic:SwappedOwner:foreign-at-completion"
+        var swapEnv = baseEnv
+        swapEnv["TEST_SWAP_FOREIGN_MARKER"] = swappedMarker
+        let swapCoordinator = DownloadQueueCoordinator { entry, handle, _ in
+            try await EpicDownloadWorker.run(
+                entry: entry,
+                binaryURL: mockLegendary,
+                gamesDir: epicGamesRoot,
+                configDir: epicConfigRoot,
+                handle: handle,
+                baseEnvironment: swapEnv
+            )
+        }
+        let swapEntry = DownloadQueueEntry(
+            storefront: .epic,
+            appID: "SwappedApp",
+            title: "Swapped Marker Game",
+            origin: .console
+        )
+        guard case .enqueued(let swapID) = swapCoordinator.enqueue(swapEntry) else {
+            return XCTFail("Expected swap-marker Epic entry to enqueue")
+        }
+        await swapCoordinator.waitForActiveWorkerExit()
+
+        let swapStagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: epicGamesRoot,
+            appID: swapEntry.appID,
+            entryID: swapEntry.id
+        )
+        let swapMarkerURL = swapStagingDir.appendingPathComponent(DownloadPartialInstallCleaner.partialMarkerName)
+        XCTAssertEqual(swapCoordinator.state.entry(id: swapID)?.status, .completed)
+        XCTAssertEqual(
+            try String(contentsOf: swapMarkerURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+            swappedMarker,
+            "Completion must not remove a marker that no longer matches the worker's ownerKey"
+        )
     }
 
     @MainActor
@@ -1195,7 +1412,7 @@ final class DownloadQueueTests: XCTestCase {
                 guard result.terminationStatus == 0 else {
                     throw NSError(domain: "DownloadQueueTests", code: Int(result.terminationStatus))
                 }
-                DownloadPartialInstallCleaner.markCompleted(dest)
+                DownloadPartialInstallCleaner.markCompleted(dest, ownerKey: entry.deduplicationKey)
                 return DownloadWorkerOutcome(executablePath: dest.appendingPathComponent(finalExe).path)
             } catch {
                 await session2Concurrency.leave()

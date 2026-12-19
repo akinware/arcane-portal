@@ -401,11 +401,23 @@ public enum DownloadPartialInstallCleaner {
         return matchesPartialMarker(in: directory, ownerKey: ownerKey, fileManager: fileManager)
     }
 
-    /// Removes `.arcane-download-partial` from `directory` after a download completes cleanly.
-    public static func markCompleted(_ directory: URL, fileManager: FileManager = .default) {
+    /// Removes `.arcane-download-partial` from `directory` after a download completes cleanly,
+    /// strictly when the marker still matches `ownerKey`. Returns `true` if a matching marker was removed.
+    @discardableResult
+    public static func markCompleted(
+        _ directory: URL,
+        ownerKey: String,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        guard matchesPartialMarker(in: directory, ownerKey: ownerKey, fileManager: fileManager) else {
+            return false
+        }
         let marker = directory.appendingPathComponent(partialMarkerName)
-        if fileManager.fileExists(atPath: marker.path) {
-            try? fileManager.removeItem(at: marker)
+        do {
+            try fileManager.removeItem(at: marker)
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -522,5 +534,154 @@ public enum DownloadPartialInstallCleaner {
             return false
         }
         return content == ownerKey
+    }
+}
+
+/// Errors raised by `EpicDownloadWorker` when staging ownership cannot be established
+/// or when the owned `legendary` process exits with a non-zero status.
+public enum EpicDownloadWorkerError: Error, LocalizedError, Equatable, Sendable {
+    case stagingOwnershipRefused(URL)
+    case processFailed(appID: String, status: Int32)
+
+    public var errorDescription: String? {
+        switch self {
+        case .stagingOwnershipRefused(let directory):
+            return "Could not claim the Epic Games staging folder (\(directory.lastPathComponent)) because it already belongs to another download or existing files."
+        case .processFailed(let appID, let status):
+            return "Epic Games download failed for \(appID) (exit status \(status))."
+        }
+    }
+}
+
+/// Resolved `--base-path` destination and optional partial-ownership key for an Epic download worker.
+public struct EpicDownloadTarget: Equatable, Sendable {
+    public let downloadBasePath: URL
+    public let ownerKey: String?
+    public let isExistingInstallUpdate: Bool
+
+    public init(downloadBasePath: URL, ownerKey: String?, isExistingInstallUpdate: Bool) {
+        self.downloadBasePath = downloadBasePath
+        self.ownerKey = ownerKey
+        self.isExistingInstallUpdate = isExistingInstallUpdate
+    }
+}
+
+/// Executes an Epic Games (`legendary`) download worker with affirmative staging ownership
+/// for fresh installs while preserving direct `--base-path` updates for already-installed games.
+public enum EpicDownloadWorker {
+    /// Resolves and prepares the `--base-path` for `entry`.
+    /// - For already-installed games (`configDir/installed.json` contains `entry.appID`),
+    ///   ensures `gamesDir` exists and returns it with `ownerKey == nil` so updates continue working.
+    /// - For fresh installs, prepares the entry-scoped staging directory and requires
+    ///   `DownloadPartialInstallCleaner.preparePartialDirectory` to return `true`; otherwise
+    ///   throws `EpicDownloadWorkerError.stagingOwnershipRefused` before any process is launched.
+    public static func prepareTarget(
+        entry: DownloadQueueEntry,
+        gamesDir: URL,
+        configDir: URL,
+        fileManager: FileManager = .default
+    ) throws -> EpicDownloadTarget {
+        let alreadyInstalled = DownloadPartialInstallCleaner.isEpicAppInstalled(
+            appID: entry.appID,
+            configDir: configDir,
+            fileManager: fileManager
+        )
+        if alreadyInstalled {
+            try fileManager.createDirectory(at: gamesDir, withIntermediateDirectories: true)
+            return EpicDownloadTarget(
+                downloadBasePath: gamesDir,
+                ownerKey: nil,
+                isExistingInstallUpdate: true
+            )
+        }
+
+        let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
+            baseDir: gamesDir,
+            appID: entry.appID,
+            entryID: entry.id
+        )
+        let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(
+            appID: entry.appID,
+            entryID: entry.id
+        )
+        let owned = try DownloadPartialInstallCleaner.preparePartialDirectory(
+            stagingDir,
+            ownerKey: ownerKey,
+            fileManager: fileManager
+        )
+        guard owned else {
+            throw EpicDownloadWorkerError.stagingOwnershipRefused(stagingDir)
+        }
+        return EpicDownloadTarget(
+            downloadBasePath: stagingDir,
+            ownerKey: ownerKey,
+            isExistingInstallUpdate: false
+        )
+    }
+
+    /// Runs a single owned `legendary` download worker for `entry`.
+    /// Refuses to launch `binaryURL` if staging ownership cannot be established for a fresh install,
+    /// and only clears `.arcane-download-partial` on completion if the marker still matches `ownerKey`.
+    public static func run(
+        entry: DownloadQueueEntry,
+        binaryURL: URL,
+        gamesDir: URL,
+        configDir: URL,
+        handle: DownloadWorkerHandle,
+        baseEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        onPreparing: (@Sendable () async -> Void)? = nil,
+        onOutputLine: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws -> DownloadWorkerOutcome {
+        let target = try prepareTarget(
+            entry: entry,
+            gamesDir: gamesDir,
+            configDir: configDir
+        )
+        if handle.isStopRequested {
+            throw CancellationError()
+        }
+        await onPreparing?()
+        if handle.isStopRequested {
+            throw CancellationError()
+        }
+
+        let args = [
+            "install", entry.appID,
+            "--platform", "Windows",
+            "--base-path", target.downloadBasePath.path,
+            "-y",
+        ]
+        var env = baseEnvironment
+        env["LEGENDARY_CONFIG_PATH"] = configDir.path
+
+        let owned = OwnedDownloadProcess()
+        handle.registerStop(
+            { owned.requestStop(gracePeriod: 2.0) },
+            sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+        )
+
+        let procResult = try await owned.run(
+            executableURL: binaryURL,
+            arguments: args,
+            environment: env,
+            onLine: onOutputLine
+        )
+
+        if handle.isStopRequested || procResult.wasStopped {
+            throw CancellationError()
+        }
+        guard procResult.terminationStatus == 0 else {
+            throw EpicDownloadWorkerError.processFailed(
+                appID: entry.appID,
+                status: procResult.terminationStatus
+            )
+        }
+        if let ownerKey = target.ownerKey {
+            DownloadPartialInstallCleaner.markCompleted(
+                target.downloadBasePath,
+                ownerKey: ownerKey
+            )
+        }
+        return DownloadWorkerOutcome()
     }
 }

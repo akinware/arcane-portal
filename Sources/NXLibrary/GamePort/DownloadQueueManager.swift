@@ -556,7 +556,7 @@ final class DownloadQueueManager: ObservableObject {
                     name: entry.title,
                     in: destination
                 )
-                DownloadPartialInstallCleaner.markCompleted(destination)
+                DownloadPartialInstallCleaner.markCompleted(destination, ownerKey: entry.deduplicationKey)
                 return DownloadWorkerOutcome(executablePath: exe?.path, updateChanged: updateChanged)
             }
 
@@ -629,67 +629,30 @@ final class DownloadQueueManager: ObservableObject {
     ) async throws -> DownloadWorkerOutcome {
         guard kit.epic.isInstalled else { throw GamePortError.missing("legendary is not installed") }
         guard kit.epic.isSignedIn else { throw GamePortError.missing("Sign in to Epic Games first") }
-        let targetBase = kit.epic.gamesDir
-        let configDir = kit.epic.configDir
-        let alreadyInstalled = DownloadPartialInstallCleaner.isEpicAppInstalled(
-            appID: entry.appID,
-            configDir: configDir
-        )
-        let downloadBasePath: URL
-        if alreadyInstalled {
-            try FileManager.default.createDirectory(at: targetBase, withIntermediateDirectories: true)
-            downloadBasePath = targetBase
-        } else {
-            let stagingDir = DownloadPartialInstallCleaner.epicStagingDirectory(
-                baseDir: targetBase,
-                appID: entry.appID,
-                entryID: entry.id
+        do {
+            return try await EpicDownloadWorker.run(
+                entry: entry,
+                binaryURL: kit.epic.binaryURL,
+                gamesDir: kit.epic.gamesDir,
+                configDir: kit.epic.configDir,
+                handle: handle,
+                onPreparing: { [weak self] in
+                    let initialStatus = await MainActor.run { () -> String in
+                        self?.logHandler("▶ Downloading \(entry.title) (Epic Games)")
+                        return L10n.text("Starting Epic Games download…")
+                    }
+                    await emit(.preparing(statusLine: initialStatus))
+                },
+                onOutputLine: { [weak self] line in
+                    guard !line.isEmpty else { return }
+                    Task { @MainActor [weak self] in
+                        self?.forwardStorefrontProgressLine(line, storefront: .epic, entryID: entry.id, emit: emit)
+                    }
+                }
             )
-            let ownerKey = DownloadPartialInstallCleaner.epicOwnerKey(
-                appID: entry.appID,
-                entryID: entry.id
-            )
-            try DownloadPartialInstallCleaner.preparePartialDirectory(stagingDir, ownerKey: ownerKey)
-            downloadBasePath = stagingDir
+        } catch EpicDownloadWorkerError.processFailed(let appID, let status) {
+            throw GamePortError.process("legendary install \(appID)", status)
         }
-
-        let initialStatus = await MainActor.run { () -> String in
-            self.logHandler("▶ Downloading \(entry.title) (Epic Games)")
-            return L10n.text("Starting Epic Games download…")
-        }
-        await emit(.preparing(statusLine: initialStatus))
-
-        let args = ["install", entry.appID, "--platform", "Windows", "--base-path", downloadBasePath.path, "-y"]
-        var env = ProcessInfo.processInfo.environment
-        env["LEGENDARY_CONFIG_PATH"] = kit.epic.configDir.path
-
-        let owned = OwnedDownloadProcess()
-        handle.registerStop(
-            { owned.requestStop(gracePeriod: 2.0) },
-            sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
-        )
-
-        let procResult = try await owned.run(
-            executableURL: kit.epic.binaryURL,
-            arguments: args,
-            environment: env
-        ) { [weak self] line in
-            guard !line.isEmpty else { return }
-            Task { @MainActor [weak self] in
-                self?.forwardStorefrontProgressLine(line, storefront: .epic, entryID: entry.id, emit: emit)
-            }
-        }
-
-        if handle.isStopRequested || procResult.wasStopped {
-            throw CancellationError()
-        }
-        guard procResult.terminationStatus == 0 else {
-            throw GamePortError.process("legendary install \(entry.appID)", procResult.terminationStatus)
-        }
-        if !alreadyInstalled {
-            DownloadPartialInstallCleaner.markCompleted(downloadBasePath)
-        }
-        return DownloadWorkerOutcome()
     }
 
     private nonisolated func runGOGWorker(
@@ -742,7 +705,7 @@ final class DownloadQueueManager: ObservableObject {
         guard procResult.terminationStatus == 0 else {
             throw GamePortError.process("gogdl download \(cleanID)", procResult.terminationStatus)
         }
-        DownloadPartialInstallCleaner.markCompleted(dest)
+        DownloadPartialInstallCleaner.markCompleted(dest, ownerKey: entry.deduplicationKey)
         return DownloadWorkerOutcome()
     }
 
