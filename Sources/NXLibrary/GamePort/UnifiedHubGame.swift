@@ -7,8 +7,8 @@ import NXLibraryCore
 /// One unified PC/Mac game tile displayed directly on Arcane's main Spotlight carousel.
 /// Combines GamePort PowerKit profiles, CrossOver bottle games, signed-in Mac Steam owned games,
 /// Battle.net, Epic Games, GOG, and Heroic installs into a single native console row.
-struct UnifiedHubGame: Identifiable, Equatable {
-    enum Kind: Equatable {
+struct UnifiedHubGame: Identifiable, Equatable, @unchecked Sendable {
+    enum Kind: Equatable, @unchecked Sendable {
         case profile(Profile, Recipe?)
         case ownedSteam(OwnedSteamGame, Recipe?)
         case crossOverBottle(CrossOverBottleLaunchItem)
@@ -135,7 +135,6 @@ struct UnifiedHubGame: Identifiable, Equatable {
 
         var items: [UnifiedHubGame] = []
         var seenAppIDs = Set<Int>()
-        var seenStoreIDs = Set<String>()
 
         func steamRemoteURLs(_ appID: Int?) -> (poster: URL?, hero: URL?, logo: URL?) {
             guard let id = appID else { return (nil, nil, nil) }
@@ -240,27 +239,11 @@ struct UnifiedHubGame: Identifiable, Equatable {
         }
 
         // 3. Installed Epic / GOG / Heroic games + owned Epic games
-        for game in storefrontGames + epicLibrary {
-            guard seenStoreIDs.insert(game.id).inserted else { continue }
-            let safeArtworkURL = game.artworkURL.flatMap { RemoteMediaURL.isPublicHTTPS($0) ? $0 : nil }
-            items.append(UnifiedHubGame(
-                id: stableUUID(for: "hub:store:\(game.id)"),
-                title: game.title,
-                runnerBadge: cxLabel,
-                storeBadge: game.store.displayName,
-                isReady: game.isInstalled,
-                supportsMacOS: false,
-                playtimeMinutes: 0,
-                lastPlayed: nil,
-                steamAppID: nil,
-                localArtwork: nil,
-                remotePosterURL: safeArtworkURL,
-                remoteHeroURL: safeArtworkURL,
-                remoteLogoURL: nil,
-                antiCheat: nil,
-                kind: .storefront(game)
-            ))
-        }
+        items.append(contentsOf: storefrontItems(
+            storefrontGames: storefrontGames,
+            epicLibrary: epicLibrary,
+            crossOverInstallation: crossOverInstallation
+        ))
 
         // 4. The Mac Steam library: played games (localconfig.vdf, with Steam's play time), then the never-played rest
         // (Steam's library cache), enriched with appinfo.vdf titles & OS support
@@ -306,5 +289,68 @@ struct UnifiedHubGame: Identifiable, Equatable {
         }
 
         return items
+    }
+
+    /// Pure in-memory construction of section 3 (installed Epic / GOG / Heroic games + owned Epic games).
+    static func storefrontItems(
+        storefrontGames: [StorefrontGame],
+        epicLibrary: [StorefrontGame],
+        crossOverInstallation: CrossOverInstallation?
+    ) -> [UnifiedHubGame] {
+        let cxLabel = crossOverInstallation.map { "CrossOver \($0.version ?? "")".trimmingCharacters(in: .whitespaces) } ?? "PowerKit"
+        var seenStoreIDs = Set<String>()
+        var result: [UnifiedHubGame] = []
+        for game in storefrontGames + epicLibrary {
+            guard seenStoreIDs.insert(game.id).inserted else { continue }
+            let safeArtworkURL = game.artworkURL.flatMap { RemoteMediaURL.isPublicHTTPS($0) ? $0 : nil }
+            result.append(UnifiedHubGame(
+                id: stableUUID(for: "hub:store:\(game.id)"),
+                title: game.title,
+                runnerBadge: cxLabel,
+                storeBadge: game.store.displayName,
+                isReady: game.isInstalled,
+                supportsMacOS: false,
+                playtimeMinutes: 0,
+                lastPlayed: nil,
+                steamAppID: nil,
+                localArtwork: nil,
+                remotePosterURL: safeArtworkURL,
+                remoteHeroURL: safeArtworkURL,
+                remoteLogoURL: nil,
+                antiCheat: nil,
+                kind: .storefront(game)
+            ))
+        }
+        return result
+    }
+
+    /// Replaces only the `.storefront` slice in a cached base `UnifiedHubGame` array without re-probing
+    /// local Steam artwork or depots, preserving exact section ordering (profiles, CrossOver, Highball,
+    /// storefronts, owned Steam).
+    static func replacingStorefrontItems(
+        in base: [UnifiedHubGame],
+        storefrontGames: [StorefrontGame],
+        epicLibrary: [StorefrontGame],
+        crossOverInstallation: CrossOverInstallation?
+    ) -> [UnifiedHubGame] {
+        let replacement = storefrontItems(
+            storefrontGames: storefrontGames,
+            epicLibrary: epicLibrary,
+            crossOverInstallation: crossOverInstallation
+        )
+        var beforeStorefronts: [UnifiedHubGame] = []
+        var afterStorefronts: [UnifiedHubGame] = []
+        beforeStorefronts.reserveCapacity(base.count)
+        for item in base {
+            switch item.kind {
+            case .profile, .crossOverBottle, .highball:
+                beforeStorefronts.append(item)
+            case .storefront:
+                continue
+            case .ownedSteam:
+                afterStorefronts.append(item)
+            }
+        }
+        return beforeStorefronts + replacement + afterStorefronts
     }
 }
