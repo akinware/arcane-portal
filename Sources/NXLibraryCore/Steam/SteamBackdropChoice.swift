@@ -35,6 +35,26 @@ public enum SteamBackdropChoice {
         return urls.filter { seen.insert($0).inserted }
     }
 
+    /// The chosen backdrop URL together with its already-downloaded bytes when probed.
+    public struct Selection: Equatable, Sendable {
+        public let url: URL
+        public let data: Data?
+
+        public init(url: URL, data: Data?) {
+            self.url = url
+            self.data = data
+        }
+    }
+
+    /// Maximum number of candidate downloads kept in flight at once.
+    public static let maxConcurrentProbes = 3
+
+    private enum ProbeOutcome: Sendable {
+        case matching(Data)
+        case nonMatching(Data)
+        case failed
+    }
+
     /// The first candidate whose image suits a full screen. When none does: `fallback` (Steam's library
     /// banner, shown cropped), else the first candidate that loaded at all. Nothing is kept here: the caller
     /// caches the choice.
@@ -47,6 +67,106 @@ public enum SteamBackdropChoice {
             if loaded == nil { loaded = url }
         }
         return fallback ?? loaded
+    }
+
+    /// Probes `urls` concurrently with a bounded concurrency limit while preserving strict priority order,
+    /// cancelling remaining in-flight probes as soon as the highest-priority screen-shaped candidate is
+    /// confirmed, and returning the winning URL along with its downloaded bytes.
+    public static func select(
+        _ urls: [URL],
+        fallback: URL?,
+        maxConcurrency: Int = maxConcurrentProbes,
+        data: @escaping @Sendable (URL) async -> Data?
+    ) async -> Selection? {
+        guard !Task.isCancelled else { return nil }
+        guard !urls.isEmpty else {
+            return fallback.map { Selection(url: $0, data: nil) }
+        }
+
+        let limit = max(1, maxConcurrency)
+        return await withTaskGroup(of: (Int, ProbeOutcome).self, returning: Selection?.self) { group in
+            var nextIndex = 0
+            var nextRequired = 0
+            var earliestMatchIndex: Int?
+            var outcomes: [Int: ProbeOutcome] = [:]
+            var firstLoaded: (url: URL, data: Data)?
+            var fallbackData: Data?
+
+            func enqueueNext(in group: inout TaskGroup<(Int, ProbeOutcome)>) {
+                guard !Task.isCancelled, nextIndex < urls.count else { return }
+                if let earliestMatchIndex, nextIndex >= earliestMatchIndex { return }
+                let index = nextIndex
+                let url = urls[index]
+                nextIndex += 1
+                group.addTask {
+                    guard !Task.isCancelled else { return (index, .failed) }
+                    guard let bytes = await data(url), !Task.isCancelled, let size = pixelSize(bytes) else {
+                        return (index, .failed)
+                    }
+                    if suits(width: size.width, height: size.height) {
+                        return (index, .matching(bytes))
+                    }
+                    return (index, .nonMatching(bytes))
+                }
+            }
+
+            let initialCount = min(limit, urls.count)
+            for _ in 0..<initialCount {
+                enqueueNext(in: &group)
+            }
+
+            for await (index, outcome) in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    return nil
+                }
+
+                outcomes[index] = outcome
+                if case .matching = outcome {
+                    earliestMatchIndex = min(earliestMatchIndex ?? index, index)
+                }
+
+                while let resolved = outcomes[nextRequired] {
+                    switch resolved {
+                    case .matching(let bytes):
+                        group.cancelAll()
+                        return Selection(url: urls[nextRequired], data: bytes)
+                    case .nonMatching(let bytes):
+                        if firstLoaded == nil {
+                            firstLoaded = (urls[nextRequired], bytes)
+                        }
+                        if let fallback, urls[nextRequired] == fallback, fallbackData == nil {
+                            fallbackData = bytes
+                        }
+                        nextRequired += 1
+                    case .failed:
+                        nextRequired += 1
+                    }
+                }
+
+                enqueueNext(in: &group)
+            }
+
+            guard !Task.isCancelled else { return nil }
+            if let fallback {
+                return Selection(url: fallback, data: fallbackData)
+            }
+            return firstLoaded.map { Selection(url: $0.url, data: $0.data) }
+        }
+    }
+
+    /// Persists a selected backdrop to `artwork`, storing already-downloaded bytes directly via
+    /// `ArtworkStore.store(_:titleID:kind:)` and falling back to `ArtworkStore.fetch` only when `data` is `nil`.
+    public static func persist(
+        _ selection: Selection,
+        titleID: String,
+        in artwork: ArtworkStore,
+        kind: ArtworkKind = .hero
+    ) async -> URL? {
+        if let data = selection.data {
+            return await artwork.store(data, titleID: titleID, kind: kind)
+        }
+        return await artwork.fetch(titleID: titleID, remoteURL: selection.url, kind: kind)
     }
 
     /// Store art for the name, from the sources that publish clean 16:9 heroes, and LaunchBox's fan art for

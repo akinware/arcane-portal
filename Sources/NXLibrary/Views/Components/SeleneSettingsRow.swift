@@ -203,7 +203,7 @@ struct SeleneSegmented<Value: Hashable>: View {
                 } label: {
                     Text(option.1)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(isSelected ? SeleneTheme.scrim : SeleneTheme.ink.opacity(0.5))
+                        .foregroundColor(isSelected ? SeleneTheme.onFocus : SeleneTheme.ink75)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(isSelected ? SeleneTheme.focus : Color.clear)

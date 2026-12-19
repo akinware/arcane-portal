@@ -300,7 +300,7 @@ struct SavesPanel: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard viewModel.gameForSettingsSheet?.id == game.id, let window = event.window,
-                  viewModel.gameWithInstallFailure == nil, viewModel.settingsNotice == nil,
+                  viewModel.allowsScreenInput,
                   !window.isSheet, window.attachedSheet == nil, NSApp.modalWindow == nil,
                   !(window.firstResponder is NSText), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
             let action: GamepadAction

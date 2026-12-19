@@ -2,7 +2,8 @@ import CoreGraphics
 
 /// Spotlight's entrance, the app's opening: a breath on the moving moonlight, then the game's background
 /// fades in as when moving between games, only slower, while the tiles fly in from the row's centre and
-/// grow, then the info rises; the top bar and the button hints come last. Nothing skips it. The shape is Selene's (`HomeNav.PlayIntro`) at a calmer pace.
+/// grow, then the info rises; the top bar and the button hints come last. First user input skips a waiting
+/// or playing entrance to `.landed`. The shape is Selene's (`HomeNav.PlayIntro`) at a calmer pace.
 /// Lengths in stage units, times in seconds.
 public enum SpotlightEntrance {
     /// How one tile comes in. A tile that only fades keeps its place and size.
@@ -124,8 +125,10 @@ public enum SpotlightEntrance {
         /// Row, info and background are held hidden until the flight starts.
         public var holdsHidden: Bool { self == .covered || self == .waiting }
 
-        /// Keys, clicks, the wheel and the controller reach Spotlight only once it has landed: the entrance
-        /// always plays to its end.
+        /// Keys, clicks, the wheel and the controller reach Spotlight directly once it has landed.
         public var takesInput: Bool { self == .landed }
+
+        /// Waiting and playing phases can be skipped straight to `.landed` on first input; `.covered` stays blocked.
+        public var canSkip: Bool { self == .waiting || self == .playing }
     }
 }

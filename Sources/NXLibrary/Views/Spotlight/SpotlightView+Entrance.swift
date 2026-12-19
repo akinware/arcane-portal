@@ -6,8 +6,8 @@ import NXLibraryCore
 /// the info and the art stay hidden over a shared moving moonlight. Once the cover has gone, the entrance waits for the
 /// breath on the moving moonlight and for the visible tiles' art (at most 1 s more), then the background fades in
 /// slowly, the tiles fly in from the centre while they grow and the info rises; the top bar and the button hints come in last.
-/// No key, click, wheel or controller press skips it (`Phase.takesInput`). Every later visit, Reduce motion and a
-/// launch on another screen land it at once.
+/// First user input during `.waiting` or `.playing` skips to `.landed` (`Phase.canSkip`), while `.covered`
+/// stays blocked. Every later visit, Reduce motion and a launch on another screen land it at once.
 extension SpotlightView {
     /// Drawn over Spotlight: the welcome until its fade has ended, or Setup (the first launch's pages come first).
     var isOverlaid: Bool { viewModel.isWelcomeOpen || viewModel.showSetupCheck }
@@ -88,8 +88,8 @@ extension SpotlightView {
         }
     }
 
-    /// Everything in its place at once, top bar and hints included, without animation: leaving, a resize mid-flight, Reduce
-    /// motion, or an entrance that is not due.
+    /// Everything in its place at once, top bar and hints included, without animation: first user input during
+    /// `.waiting` or `.playing`, leaving, a resize mid-flight, Reduce motion, or an entrance that is not due.
     func landEntrance() {
         land()
         guard !controlsShown else { return }
@@ -107,6 +107,7 @@ extension SpotlightView {
 
     private func land() {
         entranceWait?.cancel()
+        entranceWait = nil
         guard entrance != .landed else { return }
         var still = Transaction()
         still.disablesAnimations = true
