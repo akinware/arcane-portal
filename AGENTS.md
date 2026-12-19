@@ -75,7 +75,7 @@ The user performs interactive app and game checks. Never use computer-use tools 
 
 ```bash
 ruff check scripts/ Tests/
-bash -n scripts/*.sh
+for script in scripts/*.sh; do bash -n "$script"; done
 shellcheck scripts/*.sh
 python3 scripts/check_publication.py
 python3 scripts/check_localizations.py

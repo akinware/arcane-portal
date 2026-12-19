@@ -38,9 +38,21 @@ jobs:
           version: "0.17.8"
           args: check
           src: scripts/ Tests/
+      - name: Check shell script syntax
+        run: |
+          shopt -s nullglob
+          scripts=(scripts/*.sh)
+          if (( ${#scripts[@]} == 0 )); then
+            echo "No shell scripts matched scripts/*.sh" >&2
+            exit 1
+          fi
+          status=0
+          for script in "${scripts[@]}"; do
+            bash -n "$script" || status=1
+          done
+          exit "$status"
       - name: Lint shell scripts
         run: |
-          bash -n scripts/*.sh
           if ! command -v shellcheck >/dev/null 2>&1; then
             brew install shellcheck
           fi

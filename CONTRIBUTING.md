@@ -44,7 +44,7 @@ Open one pull request in each repository and link them.
 
    ~~~sh
    ruff check scripts/ Tests/
-   bash -n scripts/*.sh
+   for script in scripts/*.sh; do bash -n "$script"; done
    shellcheck scripts/*.sh
    python3 scripts/check_publication.py
    python3 scripts/check_localizations.py

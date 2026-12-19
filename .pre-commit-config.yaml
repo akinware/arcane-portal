@@ -25,7 +25,7 @@ repos:
     hooks:
       - id: bash-syntax
         name: bash -n syntax check
-        entry: bash -n
+        entry: bash -c 'status=0; for f in "$@"; do bash -n "$f" || status=1; done; exit "$status"' --
         language: system
         types: [shell]
         files: ^scripts/.*\.sh$
