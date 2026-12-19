@@ -90,6 +90,10 @@ struct SteamQRDownloadSheet: View {
             actions.append(FooterAction(id: "hide", title: "Hide", sound: .select) {
                 queue.hide()
             })
+        case .stopping:
+            actions.append(FooterAction(id: "hide", title: "Hide", sound: .select) {
+                queue.hide()
+            })
         case .paused:
             actions.append(FooterAction(id: "resume", title: "Resume", sound: .select) {
                 queue.resume(id: entry.id)
@@ -277,6 +281,8 @@ struct SteamQRDownloadSheet: View {
             }
         case .preparing:
             working(entry.telemetry.statusLine ?? L10n.text("Preparing download…"))
+        case .stopping:
+            working(entry.telemetry.statusLine ?? L10n.text("Stopping…"))
         case .downloading, .paused:
             downloadingView(entry)
         case .queued:
@@ -503,6 +509,7 @@ struct SteamQRDownloadSheet: View {
             if let speed = item.telemetry.formattedSpeed { parts.append(speed) }
             if let eta = item.telemetry.formattedETA { parts.append(L10n.format("ETA %@", [eta])) }
             if parts.count == 1 { parts.append(L10n.text("Downloading")) }
+        case .stopping: parts.append(L10n.text("Stopping"))
         case .paused: parts.append(L10n.text("Paused"))
         case .completed: parts.append(L10n.text("Completed"))
         case .failed: parts.append(L10n.text("Failed"))
@@ -530,6 +537,8 @@ struct SteamQRDownloadSheet: View {
             .buttonStyle(.plain)
             .seleneFont(12, .semibold)
             .foregroundColor(SeleneTheme.focus)
+        case .stopping:
+            ProgressView().controlSize(.mini)
         case .failed, .cancelled:
             Button(L10n.text("Try Again")) {
                 SoundEffectService.shared.play(.click)
@@ -774,6 +783,11 @@ struct SteamDownloadMiniStatus: View {
                             .monospacedDigit()
                             .foregroundColor(SeleneTheme.ink60)
                     }
+                } else if entry.status == .stopping {
+                    ProgressView().controlSize(.mini)
+                    Text(L10n.text("Stopping"))
+                        .seleneFont(12, .medium)
+                        .foregroundColor(SeleneTheme.ink75)
                 } else if entry.status == .paused {
                     Text(L10n.text("Paused"))
                         .seleneFont(12, .medium)
@@ -825,13 +839,15 @@ struct SteamDownloadMiniStatus: View {
                     .foregroundColor(SeleneTheme.focus)
                 }
 
-                Button(L10n.text("Cancel")) {
-                    SoundEffectService.shared.play(.back)
-                    queue.cancel(id: entry.id)
+                if entry.status != .stopping {
+                    Button(L10n.text("Cancel")) {
+                        SoundEffectService.shared.play(.back)
+                        queue.cancel(id: entry.id)
+                    }
+                    .buttonStyle(.plain)
+                    .seleneFont(12, .semibold)
+                    .foregroundColor(SeleneTheme.ink60)
                 }
-                .buttonStyle(.plain)
-                .seleneFont(12, .semibold)
-                .foregroundColor(SeleneTheme.ink60)
 
                 Button(L10n.text("Show")) {
                     SoundEffectService.shared.play(.click)

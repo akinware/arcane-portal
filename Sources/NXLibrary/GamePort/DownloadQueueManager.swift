@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import GamePortKit
 import NXLibraryCore
@@ -13,9 +12,9 @@ struct PendingDiskSpaceDownload: Identifiable, Equatable {
 /// Unified, non-blocking FIFO download queue manager for Steam (`DepotDownloader`),
 /// Epic Games (`legendary`), and GOG (`gogdl`).
 ///
-/// Runs at most one active download worker at a time, keeps `gp.busy` free so the rest of
-/// Arcane Portal stays interactive, persists queued and paused items across restarts, and
-/// cleanly terminates active child processes on pause, cancel, or app quit.
+/// Delegates queue execution to `DownloadQueueCoordinator` so at most one owned worker
+/// is live at a time, pause/cancel transition through `.stopping` until the owned child
+/// process confirms exit, and unrelated processes are never signalled by name/title match.
 @MainActor
 final class DownloadQueueManager: ObservableObject {
     @Published private(set) var state: DownloadQueueState
@@ -24,21 +23,14 @@ final class DownloadQueueManager: ObservableObject {
     @Published private(set) var activeQRCode: SteamQRCode?
     @Published var diskSpacePrompt: PendingDiskSpaceDownload?
 
-    private enum StopIntent {
-        case pause
-        case cancel
-    }
-
     private let persistence: DownloadQueuePersistence
+    private let coordinator: DownloadQueueCoordinator
     private var gameportProvider: () -> GamePort
     private var isMovingStorageProvider: () -> Bool
     private var logHandler: (String) -> Void
     private var refreshHandler: () -> Void
     private var failureHandler: (UUID, String, String) -> Void
 
-    private var activeTask: Task<Void, Never>?
-    private var activeEntryID: UUID?
-    private var stopIntent: StopIntent?
     private var estimator = DownloadTelemetryEstimator()
     private var lastDirectorySampleDate: Date = .distantPast
     private var directorySizeTask: Task<Void, Never>?
@@ -61,7 +53,13 @@ final class DownloadQueueManager: ObservableObject {
         self.logHandler = logHandler
         self.refreshHandler = refreshHandler
         self.failureHandler = failureHandler
-        self.state = DownloadQueueState(entries: persistence.load())
+
+        let loaded = persistence.load()
+        self.state = DownloadQueueState(entries: loaded)
+        self.coordinator = DownloadQueueCoordinator(initialEntries: loaded) { _, _, _ in
+            DownloadWorkerOutcome()
+        }
+        wireCoordinator()
     }
 
     func configure(
@@ -78,17 +76,117 @@ final class DownloadQueueManager: ObservableObject {
         self.failureHandler = failureHandler
     }
 
+    private func wireCoordinator() {
+        coordinator.canStartWorker = { [weak self] in
+            guard let self else { return false }
+            return !self.isMovingStorageProvider()
+        }
+
+        coordinator.errorMessageFormatter = { entry, error in
+            let fallback: String
+            switch entry.storefront {
+            case .steam:
+                fallback = "Could not download \(entry.title). Check your connection and Steam sign-in, then try again."
+            case .epic:
+                fallback = "Could not download \(entry.title) from Epic Games. Check your connection and Epic sign-in, then try again."
+            case .gog:
+                fallback = "Could not download \(entry.title) from GOG. Check your connection and GOG sign-in, then try again."
+            }
+            return GamePortErrorPresentation.message(for: error, fallback: fallback)
+        }
+
+        coordinator.onStateChanged = { [weak self] in
+            guard let self else { return }
+            self.state = self.coordinator.state
+            self.persist()
+        }
+
+        coordinator.onWorkerCompleted = { [weak self] entry, outcome in
+            guard let self else { return }
+            self.activeQRCode = nil
+            self.stopDirectorySampling()
+            self.entryErrorCallbacks.removeValue(forKey: entry.id)
+            switch entry.storefront {
+            case .steam:
+                switch outcome.updateChanged {
+                case false?: self.logHandler("✓ \(entry.title) is up to date")
+                case true?: self.logHandler("✓ Updated \(entry.title)")
+                case nil:
+                    let exeName = outcome.executablePath.map { URL(fileURLWithPath: $0).lastPathComponent }
+                    self.logHandler("✓ Downloaded \(entry.title)\(exeName.map { " (\($0))" } ?? "")")
+                }
+            case .epic:
+                self.logHandler("✓ Downloaded \(entry.title) (Epic Games)")
+            case .gog:
+                self.logHandler("✓ Downloaded \(entry.title) (GOG)")
+            }
+            self.refreshHandler()
+        }
+
+        coordinator.onWorkerFailed = { [weak self] entry, error, friendly in
+            guard let self else { return }
+            self.activeQRCode = nil
+            self.stopDirectorySampling()
+            self.logHandler("✗ \(entry.title): \(error)")
+            if let callback = self.entryErrorCallbacks.removeValue(forKey: entry.id) {
+                callback(error)
+            }
+            self.failureHandler(entry.id, entry.title, friendly)
+            self.refreshHandler()
+        }
+
+        coordinator.onWorkerPaused = { [weak self] entry in
+            guard let self else { return }
+            self.activeQRCode = nil
+            self.stopDirectorySampling()
+            self.logHandler("⏸ Paused \(entry.title)")
+        }
+
+        coordinator.onWorkerCancelled = { [weak self] entry in
+            guard let self else { return }
+            self.activeQRCode = nil
+            self.stopDirectorySampling()
+            self.entryErrorCallbacks.removeValue(forKey: entry.id)
+            self.logHandler("✗ Cancelled download of \(entry.title)")
+            self.refreshHandler()
+            if self.entries.isEmpty && self.diskSpacePrompt == nil {
+                self.isPresented = false
+            }
+        }
+
+        coordinator.setWorkerRunner { [weak self] entry, handle, emit in
+            guard let self else { throw CancellationError() }
+            let kit = await MainActor.run { () -> GamePort in
+                self.activeQRCode = nil
+                self.estimator.reset()
+                self.sampledSteamBytes = nil
+                self.lastDirectorySampleDate = .distantPast
+                self.stopDirectorySampling()
+                return self.gameportProvider()
+            }
+            switch entry.storefront {
+            case .steam:
+                return try await self.runSteamWorker(entry: entry, kit: kit, handle: handle, emit: emit)
+            case .epic:
+                return try await self.runEpicWorker(entry: entry, kit: kit, handle: handle, emit: emit)
+            case .gog:
+                return try await self.runGOGWorker(entry: entry, kit: kit, handle: handle, emit: emit)
+            }
+        }
+    }
+
     // MARK: - Derived state
 
     var entries: [DownloadQueueEntry] { state.entries }
     var activeEntry: DownloadQueueEntry? { state.activeEntry }
     var hasActiveDownload: Bool { state.hasActiveDownload }
+    var isStoppingActiveDownload: Bool { coordinator.isStoppingActiveWorker }
     var queuedEntries: [DownloadQueueEntry] { state.queuedEntries }
     var pausedEntries: [DownloadQueueEntry] { state.pausedEntries }
     var completedEntries: [DownloadQueueEntry] { state.completedEntries }
     var failedEntries: [DownloadQueueEntry] { state.failedEntries }
 
-    /// True when the compact status bar should be visible (active, queued, paused, or failed items).
+    /// True when the compact status bar should be visible (active, stopping, queued, paused, or failed items).
     var hasVisibleActivity: Bool {
         diskSpacePrompt != nil || entries.contains { $0.status.isPending || $0.status == .failed }
     }
@@ -114,8 +212,7 @@ final class DownloadQueueManager: ObservableObject {
     func hide() {
         isPresented = false
         if !hasActiveDownload && diskSpacePrompt == nil && queuedEntries.isEmpty && pausedEntries.isEmpty && failedEntries.isEmpty {
-            state.clearFinished()
-            persist()
+            coordinator.clearFinished()
         }
     }
 
@@ -186,7 +283,7 @@ final class DownloadQueueManager: ObservableObject {
         }
 
         if let existing = state.pendingEntry(storefront: entry.storefront, appID: entry.appID) {
-            if existing.status == .paused {
+            if existing.status == .paused || (existing.status == .stopping && coordinator.activeStopIntent == .pause) {
                 resume(id: existing.id)
             }
             present(from: origin)
@@ -237,19 +334,19 @@ final class DownloadQueueManager: ObservableObject {
         origin: DownloadOrigin,
         onError: (@MainActor (Error) -> Void)?
     ) {
-        let result = state.enqueue(entry)
+        let hadActive = hasActiveDownload
+        let result = coordinator.enqueue(entry, autoPump: false)
         switch result {
         case .alreadyPresent:
             present(from: origin)
             return
         case .enqueued(let id):
             if let onError { entryErrorCallbacks[id] = onError }
-            if hasActiveDownload {
+            if hadActive {
                 logHandler("▶ Queued \(entry.title) (\(entry.storefront.displayName))")
             }
-            persist()
             present(from: origin)
-            pumpQueue()
+            coordinator.pumpQueue()
         }
     }
 
@@ -257,20 +354,11 @@ final class DownloadQueueManager: ObservableObject {
 
     func pause(id: UUID) {
         guard let entry = state.entry(id: id) else { return }
-        if entry.status == .queued {
-            _ = state.markPaused(id)
-            logHandler("⏸ Paused \(entry.title)")
-            persist()
-            return
+        if entry.status.isActive && coordinator.activeEntryID == id {
+            activeQRCode = nil
+            stopDirectorySampling()
         }
-        guard entry.status.isActive, activeEntryID == id else { return }
-        stopIntent = .pause
-        activeQRCode = nil
-        _ = state.markPaused(id)
-        logHandler("⏸ Paused \(entry.title)")
-        persist()
-        terminateActiveWorker(for: entry, timeout: 2)
-        pumpQueue()
+        coordinator.pause(id: id, statusLine: L10n.text("Pausing…"))
     }
 
     func pauseActive() {
@@ -279,37 +367,24 @@ final class DownloadQueueManager: ObservableObject {
     }
 
     func resume(id: UUID) {
-        guard let entry = state.entry(id: id), entry.status == .paused else { return }
+        guard let entry = state.entry(id: id) else { return }
+        guard entry.status == .paused || (entry.status == .stopping && coordinator.activeStopIntent == .pause) else { return }
         if isMovingStorageProvider() {
             logHandler("✗ Wait for the GamePort storage move to finish before resuming \(entry.title).")
             return
         }
-        _ = state.resume(id)
         logHandler("▶ Resuming \(entry.title)")
-        persist()
-        pumpQueue()
+        coordinator.resume(id: id, restartingStatusLine: L10n.text("Restarting…"))
     }
 
     func cancel(id: UUID) {
         guard let entry = state.entry(id: id) else { return }
         entryErrorCallbacks.removeValue(forKey: id)
-        if entry.status.isActive && activeEntryID == id {
-            stopIntent = .cancel
+        if entry.status.isActive && coordinator.activeEntryID == id {
             activeQRCode = nil
-            _ = state.remove(id)
-            logHandler("✗ Cancelled download of \(entry.title)")
-            persist()
-            terminateActiveWorker(for: entry, timeout: 2)
-            refreshHandler()
-            pumpQueue()
-        } else {
-            _ = state.remove(id)
-            logHandler("✗ Removed \(entry.title) from download queue")
-            persist()
+            stopDirectorySampling()
         }
-        if entries.isEmpty && diskSpacePrompt == nil {
-            isPresented = false
-        }
+        coordinator.cancel(id: id, statusLine: L10n.text("Cancelling…"))
     }
 
     func cancelActive() {
@@ -319,10 +394,8 @@ final class DownloadQueueManager: ObservableObject {
 
     func retry(id: UUID) {
         guard let entry = state.entry(id: id) else { return }
-        guard state.retry(id) else { return }
         logHandler("▶ Retrying \(entry.title)")
-        persist()
-        pumpQueue()
+        coordinator.retry(id: id)
     }
 
     func remove(id: UUID) {
@@ -330,118 +403,192 @@ final class DownloadQueueManager: ObservableObject {
     }
 
     func clearFinished() {
-        state.clearFinished()
-        persist()
+        coordinator.clearFinished()
         if entries.isEmpty && diskSpacePrompt == nil {
             isPresented = false
         }
     }
 
-    /// Cleanly terminates any running child download process on `NSApplication.willTerminateNotification`
+    /// Cleanly terminates strictly the owned active child process on `NSApplication.willTerminateNotification`
     /// while persisting paused/queued entries (with any active item saved as `.paused`) for next launch.
-    func terminateForAppExit(gameport: GamePort) {
+    func terminateForAppExit(gameport _: GamePort) {
         persist()
-        guard let active = activeEntry else { return }
-        stopIntent = .pause
-        activeTask?.cancel()
-        activeTask = nil
-        directorySizeTask?.cancel()
-        directorySizeTask = nil
-        activeEntryID = nil
-        Self.stopStorefrontProcess(for: active, gameport: gameport, timeout: 2)
+        stopDirectorySampling()
+        coordinator.terminateForAppExit(gracePeriod: 2.0)
     }
 
-    // MARK: - Queue Execution (single active worker)
+    // MARK: - Storefront Workers (strictly owned child processes)
 
-    private func pumpQueue() {
-        guard activeTask == nil, !hasActiveDownload else { return }
-        guard !isMovingStorageProvider() else { return }
-        guard let nextID = state.nextRunnableID(), let entry = state.entry(id: nextID) else { return }
-
-        stopIntent = nil
-        activeEntryID = nextID
-        activeQRCode = nil
-        estimator.reset()
-        sampledSteamBytes = nil
-        lastDirectorySampleDate = .distantPast
-
-        let kit = gameportProvider()
-        switch entry.storefront {
-        case .steam:
-            startSteamWorker(entry: entry, kit: kit)
-        case .epic:
-            startEpicWorker(entry: entry, kit: kit)
-        case .gog:
-            startGOGWorker(entry: entry, kit: kit)
-        }
-    }
-
-    private func startSteamWorker(entry: DownloadQueueEntry, kit: GamePort) {
+    private nonisolated func runSteamWorker(
+        entry: DownloadQueueEntry,
+        kit: GamePort,
+        handle: DownloadWorkerHandle,
+        emit: @escaping @MainActor (DownloadWorkerEvent) -> Void
+    ) async throws -> DownloadWorkerOutcome {
         guard let appID = entry.steamAppID else {
-            finishWithFailure(id: entry.id, title: entry.title, error: GamePortError.invalid("Invalid Steam AppID \(entry.appID)"))
-            return
+            throw GamePortError.invalid("Invalid Steam AppID \(entry.appID)")
         }
-        let downloader = kit.steamQRDownloader
-        let account = ExternalDiscovery.macSteamAccountName()
-        let silent = downloader.canSignInSilently(preferredAccount: account)
-        let initialStatus = silent
-            ? L10n.text("Signing in to Steam…")
-            : L10n.text("Requesting a sign-in QR code…")
-        _ = state.markPreparing(entry.id, statusLine: initialStatus)
-        persist()
-        logHandler(entry.isUpdate
-            ? "▶ Checking \(entry.title) for updates (Steam \(appID))"
-            : "▶ Downloading \(entry.title) (Steam \(appID))")
+        let tool = kit.steamQRDownloader.tool
+        let depots = kit.steamQRDownloader.depots
+        let destination = depots.depotDirectory(appID: appID)
+        let preferredAccount = ExternalDiscovery.macSteamAccountName()
+        let silent = tool.cachedAccount(preferred: preferredAccount) != nil
 
-        let depotDir = kit.steamDepot.depotDirectory(appID: appID)
-        let entryID = entry.id
-        let title = entry.title
+        let initialStatus = await MainActor.run { () -> String in
+            let msg = silent
+                ? L10n.text("Signing in to Steam…")
+                : L10n.text("Requesting a sign-in QR code…")
+            self.logHandler(entry.isUpdate
+                ? "▶ Checking \(entry.title) for updates (Steam \(appID))"
+                : "▶ Downloading \(entry.title) (Steam \(appID))")
+            return msg
+        }
+        await emit(.preparing(statusLine: initialStatus))
 
-        activeTask = Task { [weak self] in
-            let stream = downloader.download(appID: appID, title: title, preferredAccount: account)
-            do {
-                for try await event in stream {
-                    guard let self, self.activeEntryID == entryID else { return }
-                    self.applySteamEvent(event, entryID: entryID, title: title, depotDir: depotDir)
+        if !tool.isInstalled {
+            if handle.isStopRequested { throw CancellationError() }
+            await emit(.preparing(statusLine: "Installing DepotDownloader \(DepotDownloaderTool.version)…"))
+            try await tool.install { msg in
+                Task { @MainActor in
+                    emit(.preparing(statusLine: msg))
                 }
-                guard let self, self.activeEntryID == entryID else { return }
-                self.finishActiveSlotAndPump()
-            } catch is CancellationError {
-                return
-            } catch {
-                guard let self, self.activeEntryID == entryID else { return }
-                if self.stopIntent != nil { return }
-                self.finishWithFailure(
-                    id: entryID,
-                    title: title,
-                    error: error,
-                    fallback: "Could not download \(title). Check your connection and Steam sign-in, then try again."
-                )
             }
         }
+        if handle.isStopRequested { throw CancellationError() }
+
+        let fm = FileManager.default
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tool.homeDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: destination.appendingPathComponent(".DepotDownloader"), withIntermediateDirectories: true)
+
+        let manifest = SteamDepotManager.appManifestURL(appID: appID, in: destination)
+        let updating = fm.fileExists(atPath: manifest.path)
+        let before = SteamDepotManager.downloadedManifests(in: destination)
+
+        var login: DepotDownloaderTool.Login
+        if let acct = tool.cachedAccount(preferred: preferredAccount) {
+            login = .remembered(account: acct)
+        } else {
+            login = .qrCode
+        }
+
+        var attempt = 0
+        while true {
+            attempt += 1
+            if handle.isStopRequested { throw CancellationError() }
+            if case .remembered(let acct) = login {
+                await emit(.status("Signing in as \(acct) (remembered)…"))
+            }
+
+            let arguments = DepotDownloaderTool.arguments(appID: appID, directory: destination, login: login, validate: false)
+            var env = ProcessInfo.processInfo.environment
+            env["HOME"] = tool.homeDir.path
+            env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+            env["DOTNET_NOLOGO"] = "1"
+
+            let logURL = tool.logsDir.appendingPathComponent("\(appID).log")
+            try? fm.createDirectory(at: tool.logsDir, withIntermediateDirectories: true)
+            let redacted = Self.redactedSteamArguments(arguments)
+            fm.createFile(atPath: logURL.path, contents: Data("$ DepotDownloader \(redacted.joined(separator: " "))\n".utf8))
+            let logFile = try? FileHandle(forWritingTo: logURL)
+            logFile?.seekToEndOfFile()
+            defer { try? logFile?.close() }
+
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 2.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+
+            let parserBox = SteamParserBox(before: before, manifest: manifest, destination: destination, logFile: logFile)
+            let procResult = try await owned.run(
+                executableURL: tool.binaryURL,
+                arguments: arguments,
+                environment: env,
+                currentDirectoryURL: tool.toolDir
+            ) { [weak self] line in
+                let parsed = parserBox.consume(line)
+                if parsed.needsQRStop {
+                    // Stop strictly this owned process because DepotDownloader would block on stdin.
+                    owned.requestStop(gracePeriod: 1.0)
+                }
+                for event in parsed.events {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        self.forwardSteamEvent(event, entryID: entry.id, depotDir: destination, emit: emit)
+                    }
+                }
+            }
+
+            if handle.isStopRequested || (procResult.wasStopped && parserBox.needsQR == nil) {
+                throw CancellationError()
+            }
+
+            if let account = parserBox.signedInAccount, login != .anonymous {
+                tool.rememberAccount(account)
+            }
+
+            if let needsQR = parserBox.needsQR {
+                if case .remembered(let acct) = login, attempt == 1 {
+                    tool.forgetAccount(acct)
+                    await emit(.status("Remembered sign-in expired (\(needsQR)). Showing a QR code…"))
+                    login = .qrCode
+                    continue
+                }
+                throw SteamQRDownloadError.signInFailed(needsQR)
+            }
+
+            if procResult.terminationStatus == 0 && parserBox.fatal == nil {
+                var updateChanged: Bool?
+                if updating {
+                    let changed = SteamDepotManager.downloadedManifests(in: destination) != before
+                    updateChanged = changed
+                    await emit(.updateChecked(changed: changed))
+                }
+                let exe = SteamDepotManager.mainExecutable(appID: appID, in: destination, preferredName: entry.title, paths: kit.paths)
+                try SteamDepotManager.markDownloadComplete(
+                    appID: appID,
+                    name: entry.title,
+                    in: destination
+                )
+                return DownloadWorkerOutcome(executablePath: exe?.path, updateChanged: updateChanged)
+            }
+
+            if parserBox.lastError?.hasPrefix("Unable to login to Steam3") == true, arguments.contains("-username") {
+                if case .remembered(let acct) = login, attempt == 1 {
+                    tool.forgetAccount(acct)
+                    await emit(.status("Remembered sign-in expired. Showing a QR code…"))
+                    login = .qrCode
+                    continue
+                }
+            }
+
+            let detail = parserBox.failureDetail()
+            let message = [detail, "log: \(logURL.path)"].compactMap { $0 }.joined(separator: " — ")
+            throw SteamQRDownloadError.failed(status: procResult.terminationStatus, detail: message)
+        }
     }
 
-    private func applySteamEvent(_ event: SteamQRDownloadEvent, entryID: UUID, title: String, depotDir: URL) {
+    private func forwardSteamEvent(
+        _ event: SteamQRDownloadEvent,
+        entryID: UUID,
+        depotDir: URL,
+        emit: @MainActor (DownloadWorkerEvent) -> Void
+    ) {
+        guard coordinator.activeEntryID == entryID, !coordinator.isStoppingActiveWorker else { return }
         switch event {
         case .installingTool(let msg):
-            _ = state.markPreparing(entryID, statusLine: msg)
+            emit(.preparing(statusLine: msg))
         case .status(let msg):
-            _ = state.updateEntry(entryID) { item in
-                item.telemetry.statusLine = msg
-                if item.status == .queued { item.status = .preparing }
-            }
+            emit(.status(msg))
         case .qrCode(let code):
             activeQRCode = code
-            _ = state.markAwaitingSignIn(entryID, statusLine: L10n.text("Waiting for approval in the Steam Mobile App…"))
+            emit(.awaitingSignIn(statusLine: L10n.text("Waiting for approval in the Steam Mobile App…")))
         case .waitingForMobileApproval:
-            _ = state.markAwaitingSignIn(entryID, statusLine: L10n.text("Waiting for approval in the Steam Mobile App…"))
+            emit(.awaitingSignIn(statusLine: L10n.text("Waiting for approval in the Steam Mobile App…")))
         case .signedIn(let acct):
             activeQRCode = nil
-            _ = state.updateEntry(entryID) { item in
-                item.account = acct
-                item.status = .preparing
-                item.telemetry.statusLine = L10n.format("Signed in as %@ — preparing download…", [acct])
-            }
+            emit(.signedIn(account: acct, statusLine: L10n.format("Signed in as %@ — preparing download…", [acct])))
         case .downloading(let pct, let detail):
             activeQRCode = nil
             scheduleSteamDirectorySample(depotDir: depotDir, entryID: entryID)
@@ -460,119 +607,121 @@ final class DownloadQueueManager: ObservableObject {
             telemetry.bytesPerSecond = sample.bytesPerSecond
             telemetry.etaSeconds = sample.etaSeconds
             telemetry.detail = detail
-            _ = state.markDownloading(entryID, telemetry: telemetry, now: now)
+            emit(.progress(telemetry))
         case .updateChecked(let changed):
-            _ = state.updateEntry(entryID) { $0.updateChanged = changed }
-        case .completed(_, let exe):
-            activeQRCode = nil
-            let changed = state.entry(id: entryID)?.updateChanged
-            switch changed {
-            case false?: logHandler("✓ \(title) is up to date")
-            case true?: logHandler("✓ Updated \(title)")
-            case nil: logHandler("✓ Downloaded \(title)\(exe.map { " (\($0.lastPathComponent))" } ?? "")")
-            }
-            _ = state.markCompleted(entryID, executablePath: exe?.path, updateChanged: changed)
-            entryErrorCallbacks.removeValue(forKey: entryID)
-            persist()
-            refreshHandler()
+            emit(.updateChecked(changed: changed))
+        case .completed:
+            break
         }
     }
 
-    private func scheduleSteamDirectorySample(depotDir: URL, entryID: UUID) {
-        let now = Date()
-        guard now.timeIntervalSince(lastDirectorySampleDate) >= 2.5, directorySizeTask == nil else { return }
-        lastDirectorySampleDate = now
-        directorySizeTask = Task.detached(priority: .utility) { [weak self] in
-            let bytes = Self.quickDirectorySize(at: depotDir, maxFiles: 12_000)
-            await MainActor.run {
-                guard let self else { return }
-                self.directorySizeTask = nil
-                if self.activeEntryID == entryID, let bytes {
-                    self.sampledSteamBytes = bytes
-                }
+    private nonisolated func runEpicWorker(
+        entry: DownloadQueueEntry,
+        kit: GamePort,
+        handle: DownloadWorkerHandle,
+        emit: @escaping @MainActor (DownloadWorkerEvent) -> Void
+    ) async throws -> DownloadWorkerOutcome {
+        guard kit.epic.isInstalled else { throw GamePortError.missing("legendary is not installed") }
+        guard kit.epic.isSignedIn else { throw GamePortError.missing("Sign in to Epic Games first") }
+        let targetBase = kit.epic.gamesDir
+        try FileManager.default.createDirectory(at: targetBase, withIntermediateDirectories: true)
+
+        let initialStatus = await MainActor.run { () -> String in
+            self.logHandler("▶ Downloading \(entry.title) (Epic Games)")
+            return L10n.text("Starting Epic Games download…")
+        }
+        await emit(.preparing(statusLine: initialStatus))
+
+        let args = ["install", entry.appID, "--platform", "Windows", "--base-path", targetBase.path, "-y"]
+        var env = ProcessInfo.processInfo.environment
+        env["LEGENDARY_CONFIG_PATH"] = kit.epic.configDir.path
+
+        let owned = OwnedDownloadProcess()
+        handle.registerStop(
+            { owned.requestStop(gracePeriod: 2.0) },
+            sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+        )
+
+        let procResult = try await owned.run(
+            executableURL: kit.epic.binaryURL,
+            arguments: args,
+            environment: env
+        ) { [weak self] line in
+            guard !line.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                self?.forwardStorefrontProgressLine(line, storefront: .epic, entryID: entry.id, emit: emit)
             }
         }
+
+        if handle.isStopRequested || procResult.wasStopped {
+            throw CancellationError()
+        }
+        guard procResult.terminationStatus == 0 else {
+            throw GamePortError.process("legendary install \(entry.appID)", procResult.terminationStatus)
+        }
+        return DownloadWorkerOutcome()
     }
 
-    private func startEpicWorker(entry: DownloadQueueEntry, kit: GamePort) {
-        let entryID = entry.id
-        let appName = entry.appID
-        let title = entry.title
-        _ = state.markPreparing(entryID, statusLine: L10n.text("Starting Epic Games download…"))
-        persist()
-        logHandler("▶ Downloading \(title) (Epic Games)")
+    private nonisolated func runGOGWorker(
+        entry: DownloadQueueEntry,
+        kit: GamePort,
+        handle: DownloadWorkerHandle,
+        emit: @escaping @MainActor (DownloadWorkerEvent) -> Void
+    ) async throws -> DownloadWorkerOutcome {
+        guard kit.gog.isInstalled else { throw GamePortError.missing("gogdl is not installed") }
+        guard kit.gog.isSignedIn else { throw GamePortError.missing("Sign in to GOG first") }
+        let cleanID = entry.appID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanID.isEmpty, cleanID.allSatisfy(\.isNumber) else {
+            throw GamePortError.invalid("GOG game ID must be numeric")
+        }
+        let dest = kit.gog.gamesDir.appendingPathComponent(cleanID, isDirectory: true)
+        try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
 
-        activeTask = Task { [weak self] in
-            do {
-                let progress: ProgressHandler = { [weak self] line in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.activeEntryID == entryID else { return }
-                        self.applyStorefrontProgressLine(line, storefront: .epic, entryID: entryID)
-                    }
-                }
-                _ = try await kit.epic.download(appName: appName, progress: progress)
-                guard let self, self.activeEntryID == entryID else { return }
-                self.logHandler("✓ Downloaded \(title) (Epic Games)")
-                _ = self.state.markCompleted(entryID)
-                self.entryErrorCallbacks.removeValue(forKey: entryID)
-                self.persist()
-                self.refreshHandler()
-                self.finishActiveSlotAndPump()
-            } catch is CancellationError {
-                return
-            } catch {
-                guard let self, self.activeEntryID == entryID else { return }
-                if self.stopIntent != nil { return }
-                self.finishWithFailure(
-                    id: entryID,
-                    title: title,
-                    error: error,
-                    fallback: "Could not download \(title) from Epic Games. Check your connection and Epic sign-in, then try again."
-                )
+        let initialStatus = await MainActor.run { () -> String in
+            self.logHandler("▶ Downloading \(entry.title) (GOG)")
+            return L10n.text("Starting GOG download…")
+        }
+        await emit(.preparing(statusLine: initialStatus))
+
+        let args = [
+            "--auth-config-path", kit.gog.authConfigURL.path,
+            "download", cleanID,
+            "--platform", "windows",
+            "--path", dest.path,
+        ]
+
+        let owned = OwnedDownloadProcess()
+        handle.registerStop(
+            { owned.requestStop(gracePeriod: 2.0) },
+            sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+        )
+
+        let procResult = try await owned.run(
+            executableURL: kit.gog.binaryURL,
+            arguments: args
+        ) { [weak self] line in
+            guard !line.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                self?.forwardStorefrontProgressLine(line, storefront: .gog, entryID: entry.id, emit: emit)
             }
         }
-    }
 
-    private func startGOGWorker(entry: DownloadQueueEntry, kit: GamePort) {
-        let entryID = entry.id
-        let gameID = entry.appID
-        let title = entry.title
-        _ = state.markPreparing(entryID, statusLine: L10n.text("Starting GOG download…"))
-        persist()
-        logHandler("▶ Downloading \(title) (GOG)")
-
-        activeTask = Task { [weak self] in
-            do {
-                let progress: ProgressHandler = { [weak self] line in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.activeEntryID == entryID else { return }
-                        self.applyStorefrontProgressLine(line, storefront: .gog, entryID: entryID)
-                    }
-                }
-                _ = try await kit.gog.download(gameID: gameID, progress: progress)
-                guard let self, self.activeEntryID == entryID else { return }
-                self.logHandler("✓ Downloaded \(title) (GOG)")
-                _ = self.state.markCompleted(entryID)
-                self.entryErrorCallbacks.removeValue(forKey: entryID)
-                self.persist()
-                self.refreshHandler()
-                self.finishActiveSlotAndPump()
-            } catch is CancellationError {
-                return
-            } catch {
-                guard let self, self.activeEntryID == entryID else { return }
-                if self.stopIntent != nil { return }
-                self.finishWithFailure(
-                    id: entryID,
-                    title: title,
-                    error: error,
-                    fallback: "Could not download \(title) from GOG. Check your connection and GOG sign-in, then try again."
-                )
-            }
+        if handle.isStopRequested || procResult.wasStopped {
+            throw CancellationError()
         }
+        guard procResult.terminationStatus == 0 else {
+            throw GamePortError.process("gogdl download \(cleanID)", procResult.terminationStatus)
+        }
+        return DownloadWorkerOutcome()
     }
 
-    private func applyStorefrontProgressLine(_ line: String, storefront: DownloadStorefront, entryID: UUID) {
+    private func forwardStorefrontProgressLine(
+        _ line: String,
+        storefront: DownloadStorefront,
+        entryID: UUID,
+        emit: @MainActor (DownloadWorkerEvent) -> Void
+    ) {
+        guard coordinator.activeEntryID == entryID, !coordinator.isStoppingActiveWorker else { return }
         let parsed = storefront == .epic
             ? DownloadProgressParser.parseLegendaryLine(line)
             : DownloadProgressParser.parseGOGLine(line)
@@ -594,112 +743,45 @@ final class DownloadQueueManager: ObservableObject {
             telemetry.etaSeconds = sample.etaSeconds
             telemetry.detail = parsed.detail ?? line
             telemetry.statusLine = nil
-            _ = state.markDownloading(entryID, telemetry: telemetry, now: now)
-        } else {
-            telemetry.statusLine = line
-            _ = state.updateEntry(entryID) { item in
-                item.telemetry = telemetry
+            emit(.progress(telemetry))
+        } else if line.contains("Finished") || line.contains("Done") || line.contains("ERROR") {
+            emit(.status(line))
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func scheduleSteamDirectorySample(depotDir: URL, entryID: UUID) {
+        let now = Date()
+        guard now.timeIntervalSince(lastDirectorySampleDate) >= 2.5, directorySizeTask == nil else { return }
+        lastDirectorySampleDate = now
+        directorySizeTask = Task.detached(priority: .utility) { [weak self] in
+            let bytes = Self.quickDirectorySize(at: depotDir, maxFiles: 12_000)
+            await MainActor.run {
+                guard let self else { return }
+                self.directorySizeTask = nil
+                if self.coordinator.activeEntryID == entryID, let bytes {
+                    self.sampledSteamBytes = bytes
+                }
             }
         }
     }
 
-    private func finishWithFailure(id: UUID, title: String, error: Error, fallback: String? = nil) {
-        activeQRCode = nil
-        let friendly = GamePortErrorPresentation.message(
-            for: error,
-            fallback: fallback ?? "Could not download \(title). Check your connection and try again."
-        )
-        _ = state.markFailed(id, message: friendly)
-        logHandler("✗ \(title): \(error)")
-        if let callback = entryErrorCallbacks.removeValue(forKey: id) {
-            callback(error)
-        }
-        failureHandler(id, title, friendly)
-        persist()
-        refreshHandler()
-        finishActiveSlotAndPump()
-    }
-
-    private func finishActiveSlotAndPump() {
-        activeTask = nil
+    private func stopDirectorySampling() {
         directorySizeTask?.cancel()
         directorySizeTask = nil
-        activeEntryID = nil
-        stopIntent = nil
-        pumpQueue()
-    }
-
-    private func terminateActiveWorker(for entry: DownloadQueueEntry, timeout: TimeInterval) {
-        activeTask?.cancel()
-        activeTask = nil
-        directorySizeTask?.cancel()
-        directorySizeTask = nil
-        activeEntryID = nil
-        let kit = gameportProvider()
-        Task.detached(priority: .userInitiated) {
-            Self.stopStorefrontProcess(for: entry, gameport: kit, timeout: timeout)
-        }
     }
 
     private func persist() {
-        persistence.save(state.entries)
+        persistence.save(coordinator.entriesForPersistence())
     }
 
-    // MARK: - Process Termination & Disk Sampling Helpers
-
-    private nonisolated static func stopStorefrontProcess(for entry: DownloadQueueEntry, gameport: GamePort, timeout: TimeInterval) {
-        switch entry.storefront {
-        case .steam:
-            if let appID = entry.steamAppID {
-                let dir = gameport.steamDepot.depotDirectory(appID: appID)
-                gameport.steamQRDownloader.tool.stopRunning(directory: dir, timeout: timeout)
-            } else {
-                gameport.steamQRDownloader.tool.stopRunning(directory: nil, timeout: timeout)
-            }
-        case .epic:
-            stopMatchingProcesses(binaryPath: gameport.epic.binaryURL.path, argumentToken: entry.appID, timeout: timeout)
-        case .gog:
-            stopMatchingProcesses(binaryPath: gameport.gog.binaryURL.path, argumentToken: entry.appID, timeout: timeout)
+    private nonisolated static func redactedSteamArguments(_ arguments: [String]) -> [String] {
+        var out = arguments
+        if let i = out.firstIndex(of: "-username"), i + 1 < out.count {
+            out[i + 1] = "<account>"
         }
-    }
-
-    private nonisolated static func stopMatchingProcesses(binaryPath: String, argumentToken: String, timeout: TimeInterval) {
-        let pids = matchingPIDs(binaryPath: binaryPath, argumentToken: argumentToken)
-        guard !pids.isEmpty else { return }
-        pids.forEach { kill($0, SIGTERM) }
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, pids.contains(where: { kill($0, 0) == 0 }) {
-            usleep(100_000)
-        }
-        pids.filter { kill($0, 0) == 0 }.forEach { kill($0, SIGKILL) }
-    }
-
-    private nonisolated static func matchingPIDs(binaryPath: String, argumentToken: String) -> [Int32] {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/ps")
-        proc.arguments = ["-axww", "-o", "pid=,command="]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-        } catch {
-            return []
-        }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
-        let output = String(decoding: data, as: UTF8.self)
-        return output.split(separator: "\n").compactMap { raw in
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard let space = line.firstIndex(of: " "),
-                  let pid = Int32(line[..<space]) else { return nil }
-            let command = line[space...].trimmingCharacters(in: .whitespaces)
-            guard command.hasPrefix(binaryPath + " ") || command == binaryPath else { return nil }
-            if !argumentToken.isEmpty {
-                guard command.contains(" \(argumentToken) ") || command.hasSuffix(" \(argumentToken)") else { return nil }
-            }
-            return pid
-        }
+        return out
     }
 
     private nonisolated static func quickDirectorySize(at url: URL, maxFiles: Int) -> Int64? {
@@ -721,5 +803,97 @@ final class DownloadQueueManager: ObservableObject {
             }
         }
         return total
+    }
+}
+
+/// Thread-safe holder for `DepotDownloaderOutputParser` state during a single owned Steam worker run.
+private final class SteamParserBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var parser = DepotDownloaderOutputParser()
+    private let before: Set<String>
+    private let manifest: URL
+    private let destination: URL
+    private let logFile: FileHandle?
+    private var manifestRemoved = false
+    private var recent: [String] = []
+    private var _needsQR: String?
+    private var _fatal: String?
+
+    init(before: Set<String>, manifest: URL, destination: URL, logFile: FileHandle?) {
+        self.before = before
+        self.manifest = manifest
+        self.destination = destination
+        self.logFile = logFile
+    }
+
+    var signedInAccount: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return parser.signedInAccount
+    }
+
+    var lastError: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return parser.lastError
+    }
+
+    var needsQR: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _needsQR
+    }
+
+    var fatal: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _fatal
+    }
+
+    func failureDetail() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _fatal
+            ?? parser.lastError
+            ?? recent.last(where: { !$0.hasPrefix("Disconnected from Steam") })
+            ?? recent.last
+    }
+
+    func consume(_ text: String) -> (events: [SteamQRDownloadEvent], needsQRStop: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isQRArt = !trimmed.isEmpty && trimmed.allSatisfy { $0 == "█" || $0 == " " }
+        if !isQRArt {
+            if let data = (text + "\n").data(using: .utf8) {
+                logFile?.write(data)
+            }
+            if !trimmed.isEmpty, !trimmed.hasPrefix("Pre-allocating "), !trimmed.contains("% ") {
+                recent.append(trimmed)
+                if recent.count > 12 { recent.removeFirst(recent.count - 12) }
+            }
+        }
+
+        let out = parser.consume(text)
+        for event in out.events {
+            if case .downloading = event, !manifestRemoved,
+               SteamDepotManager.downloadedManifests(in: destination) != before {
+                manifestRemoved = true
+                try? FileManager.default.removeItem(at: manifest)
+            }
+        }
+
+        var needsQRStop = false
+        switch out.failure {
+        case .needsQRLogin(let why)?:
+            _needsQR = why
+            needsQRStop = true
+        case .fatal(let why)?:
+            _fatal = why
+        case nil:
+            break
+        }
+        return (out.events, needsQRStop)
     }
 }

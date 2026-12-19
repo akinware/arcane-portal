@@ -29,31 +29,43 @@ public enum DownloadOrigin: String, Codable, Sendable, Equatable {
     case console
 }
 
+/// Stop intent requested for an active download worker while it is transitioning through `.stopping`.
+public enum DownloadStopIntent: String, Codable, Sendable, Equatable {
+    case pause
+    case cancel
+}
+
 /// Lifecycle state of one item in the unified download queue.
 public enum DownloadItemStatus: String, Codable, Sendable, Equatable {
     case queued
     case preparing
     case awaitingSignIn
     case downloading
+    case stopping
     case paused
     case completed
     case failed
     case cancelled
 
-    /// True while a worker process or sign-in flow is actively running for this item.
+    /// True while a worker process or sign-in flow is actively running or stopping for this item.
     public var isActive: Bool {
         switch self {
-        case .preparing, .awaitingSignIn, .downloading:
+        case .preparing, .awaitingSignIn, .downloading, .stopping:
             return true
         case .queued, .paused, .completed, .failed, .cancelled:
             return false
         }
     }
 
-    /// True while the item is still pending completion (active, queued, or paused).
+    /// True while an active worker has been asked to stop and has not yet confirmed exit.
+    public var isStopping: Bool {
+        self == .stopping
+    }
+
+    /// True while the item is still pending completion (active, stopping, queued, or paused).
     public var isPending: Bool {
         switch self {
-        case .queued, .preparing, .awaitingSignIn, .downloading, .paused:
+        case .queued, .preparing, .awaitingSignIn, .downloading, .stopping, .paused:
             return true
         case .completed, .failed, .cancelled:
             return false
@@ -650,7 +662,45 @@ public struct DownloadQueueState: Sendable, Equatable {
         return true
     }
 
-    /// Marks an active or queued item as paused while preserving downloaded progress.
+    /// Marks an active item as stopping while awaiting confirmed termination of its owned worker.
+    /// Keeps `isActive == true` so the queue will not pump another download until exit is confirmed.
+    @discardableResult
+    public mutating func markStopping(_ id: UUID, statusLine: String? = nil, now: Date = Date()) -> Bool {
+        guard let idx = entries.firstIndex(where: { $0.id == id }) else { return false }
+        switch entries[idx].status {
+        case .preparing, .awaitingSignIn, .downloading:
+            break
+        case .stopping:
+            if let statusLine { entries[idx].telemetry.statusLine = statusLine }
+            entries[idx].updatedAt = now
+            return true
+        case .queued, .paused, .completed, .failed, .cancelled:
+            return false
+        }
+        entries[idx].status = .stopping
+        entries[idx].telemetry.bytesPerSecond = nil
+        entries[idx].telemetry.etaSeconds = nil
+        entries[idx].telemetry.statusLine = statusLine ?? "Stopping…"
+        entries[idx].updatedAt = now
+        return true
+    }
+
+    /// Moves a `.stopping` item directly back to `.queued` after its previous worker has confirmed exit
+    /// (used when the player requests a same-entry resume while the worker is stopping).
+    @discardableResult
+    public mutating func markQueuedFromStopping(_ id: UUID, statusLine: String? = "Queued to resume", now: Date = Date()) -> Bool {
+        guard let idx = entries.firstIndex(where: { $0.id == id }) else { return false }
+        guard entries[idx].status == .stopping else { return false }
+        entries[idx].status = .queued
+        entries[idx].errorMessage = nil
+        entries[idx].telemetry.bytesPerSecond = nil
+        entries[idx].telemetry.etaSeconds = nil
+        entries[idx].telemetry.statusLine = statusLine
+        entries[idx].updatedAt = now
+        return true
+    }
+
+    /// Marks an active, stopping, or queued item as paused while preserving downloaded progress.
     @discardableResult
     public mutating func markPaused(_ id: UUID, now: Date = Date()) -> Bool {
         guard let idx = entries.firstIndex(where: { $0.id == id }) else { return false }

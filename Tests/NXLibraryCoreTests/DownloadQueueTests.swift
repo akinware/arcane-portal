@@ -1,3 +1,8 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import Foundation
 import XCTest
 @testable import NXLibraryCore
@@ -28,6 +33,11 @@ final class DownloadQueueTests: XCTestCase {
         // While Steam is active, no second download may start.
         XCTAssertNil(state.nextRunnableID())
 
+        // While Steam is stopping, it still occupies the active slot.
+        XCTAssertTrue(state.markStopping(steamID))
+        XCTAssertTrue(state.hasActiveDownload)
+        XCTAssertNil(state.nextRunnableID())
+
         // Completing Steam frees the slot for Epic next.
         XCTAssertTrue(state.markCompleted(steamID))
         XCTAssertFalse(state.hasActiveDownload)
@@ -47,6 +57,9 @@ final class DownloadQueueTests: XCTestCase {
         }
 
         XCTAssertTrue(state.markDownloading(id, telemetry: DownloadTelemetry(percent: 42.5, bytesPerSecond: 10_000_000, etaSeconds: 30)))
+        XCTAssertTrue(state.markStopping(id, statusLine: "Pausing…"))
+        XCTAssertEqual(state.entry(id: id)?.status, .stopping)
+        XCTAssertTrue(state.hasActiveDownload)
         XCTAssertTrue(state.markPaused(id))
         let paused = state.entry(id: id)
         XCTAssertEqual(paused?.status, .paused)
@@ -161,5 +174,540 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertNil(loaded[0].telemetry.bytesPerSecond)
         XCTAssertEqual(loaded[1].appID, "Sugar")
         XCTAssertEqual(loaded[1].status, .queued)
+    }
+
+    // MARK: - Deterministic Coordinator & Process Safety Tests
+
+    @MainActor
+    func testPauseAndCancelUseStoppingStateAndEnforceOneLiveWorker() async throws {
+        let gate = DeterministicWorkerGate()
+        let coordinator = DownloadQueueCoordinator { entry, handle, emit in
+            try await gate.runWorker(entry: entry, handle: handle, emit: emit)
+        }
+
+        let first = DownloadQueueEntry(storefront: .steam, appID: "730", title: "Counter-Strike 2", origin: .spotlight)
+        let second = DownloadQueueEntry(storefront: .epic, appID: "Sugar", title: "Rocket League", origin: .console)
+        let third = DownloadQueueEntry(storefront: .gog, appID: "1207658924", title: "The Witcher 3", origin: .console)
+
+        guard case .enqueued(let firstID) = coordinator.enqueue(first),
+              case .enqueued(let secondID) = coordinator.enqueue(second),
+              case .enqueued(let thirdID) = coordinator.enqueue(third) else {
+            return XCTFail("Expected all three entries to enqueue")
+        }
+
+        // Wait for first worker to start.
+        await gate.waitUntilLaunchCount(1)
+        XCTAssertEqual(await gate.liveWorkers, 1)
+        XCTAssertEqual(await gate.startedIDs, [firstID])
+
+        // Pause first: must enter `.stopping`, keep active slot, and NOT pump second yet.
+        coordinator.pause(id: firstID)
+        XCTAssertEqual(coordinator.state.entry(id: firstID)?.status, .stopping)
+        XCTAssertTrue(coordinator.state.hasActiveDownload)
+        XCTAssertTrue(coordinator.isStoppingActiveWorker)
+        XCTAssertEqual(await gate.stopSignalCount(for: firstID), 1)
+        await Task.yield()
+        await Task.yield()
+        XCTAssertEqual(await gate.startedIDs, [firstID], "Second worker must not start before first confirms exit")
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+
+        // Release first worker exit: only now does first become `.paused` and second start.
+        await gate.releaseLaunch(1, result: .failure(CancellationError()))
+        await gate.waitUntilLaunchCount(2)
+        XCTAssertEqual(coordinator.state.entry(id: firstID)?.status, .paused)
+        XCTAssertEqual(await gate.startedIDs, [firstID, secondID])
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+
+        // Cancel second: must enter `.stopping`, stay in queue, and NOT pump third yet.
+        coordinator.cancel(id: secondID)
+        XCTAssertEqual(coordinator.state.entry(id: secondID)?.status, .stopping)
+        XCTAssertTrue(coordinator.state.hasActiveDownload)
+        XCTAssertEqual(await gate.stopSignalCount(for: secondID), 1)
+        await Task.yield()
+        await Task.yield()
+        XCTAssertEqual(await gate.startedIDs, [firstID, secondID], "Third worker must not start before cancelled worker confirms exit")
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+
+        // Release second worker exit: second is removed and third starts.
+        await gate.releaseLaunch(2, result: .failure(CancellationError()))
+        await gate.waitUntilLaunchCount(3)
+        XCTAssertNil(coordinator.state.entry(id: secondID))
+        XCTAssertEqual(await gate.startedIDs, [firstID, secondID, thirdID])
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+
+        // Complete third worker cleanly.
+        await gate.releaseLaunch(3, result: .success(DownloadWorkerOutcome()))
+        await coordinator.waitForActiveWorkerExit()
+        XCTAssertEqual(coordinator.state.entry(id: thirdID)?.status, .completed)
+        XCTAssertFalse(coordinator.state.hasActiveDownload)
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+    }
+
+    @MainActor
+    func testSameEntryResumeWhileStoppingAndAfterPause() async throws {
+        let gate = DeterministicWorkerGate()
+        let coordinator = DownloadQueueCoordinator { entry, handle, emit in
+            try await gate.runWorker(entry: entry, handle: handle, emit: emit)
+        }
+
+        let entry = DownloadQueueEntry(storefront: .epic, appID: "Catnip", title: "Hades", origin: .spotlight)
+        guard case .enqueued(let entryID) = coordinator.enqueue(entry) else {
+            return XCTFail("Expected enqueue")
+        }
+
+        await gate.waitUntilLaunchCount(1)
+        await gate.emitOnLaunch(1, .progress(DownloadTelemetry(percent: 40)))
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.telemetry.percent, 40)
+
+        // Pause then immediately request resume on the SAME entry while launch #1 is still stopping.
+        coordinator.pause(id: entryID)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .stopping)
+
+        coordinator.resume(id: entryID)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .stopping)
+        await Task.yield()
+        await Task.yield()
+        XCTAssertEqual(await gate.launchCount, 1, "Same-entry resume must wait for stopping worker exit before relaunching")
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+
+        // Once launch #1 confirms exit, launch #2 starts automatically for the same entry.
+        await gate.releaseLaunch(1, result: .failure(CancellationError()))
+        await gate.waitUntilLaunchCount(2)
+        XCTAssertEqual(coordinator.activeEntryID, entryID)
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+
+        // Now pause, wait for full exit to `.paused`, and resume normally.
+        coordinator.pause(id: entryID)
+        await gate.releaseLaunch(2, result: .failure(CancellationError()))
+        await coordinator.waitForActiveWorkerExit()
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .paused)
+
+        coordinator.resume(id: entryID)
+        await gate.waitUntilLaunchCount(3)
+        await gate.releaseLaunch(3, result: .success(DownloadWorkerOutcome(executablePath: "/tmp/hades.exe")))
+        await coordinator.waitForActiveWorkerExit()
+
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .completed)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.executablePath, "/tmp/hades.exe")
+        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+    }
+
+    @MainActor
+    func testStaleCompletionAndStaleEventsAreIgnored() async throws {
+        let gate = DeterministicWorkerGate()
+        let coordinator = DownloadQueueCoordinator { entry, handle, emit in
+            try await gate.runWorker(entry: entry, handle: handle, emit: emit)
+        }
+
+        let entry = DownloadQueueEntry(storefront: .steam, appID: "440", title: "TF2", origin: .spotlight)
+        guard case .enqueued(let entryID) = coordinator.enqueue(entry) else {
+            return XCTFail("Expected enqueue")
+        }
+
+        await gate.waitUntilLaunchCount(1)
+        guard let token1 = coordinator.activeWorkerToken else {
+            return XCTFail("Expected active worker token for launch 1")
+        }
+        await gate.emitOnLaunch(1, .progress(DownloadTelemetry(percent: 25)))
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.telemetry.percent, 25)
+
+        // Pause and let launch #1 exit, then resume into launch #2.
+        coordinator.pause(id: entryID)
+        await gate.releaseLaunch(1, result: .failure(CancellationError()))
+        await coordinator.waitForActiveWorkerExit()
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .paused)
+
+        coordinator.resume(id: entryID)
+        await gate.waitUntilLaunchCount(2)
+        guard let token2 = coordinator.activeWorkerToken else {
+            return XCTFail("Expected active worker token for launch 2")
+        }
+        XCTAssertNotEqual(token1, token2)
+        await gate.emitOnLaunch(2, .progress(DownloadTelemetry(percent: 60)))
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.telemetry.percent, 60)
+
+        // Fire stale event and stale completions from launch #1 while launch #2 is active.
+        await gate.emitOnLaunch(1, .progress(DownloadTelemetry(percent: 5)))
+        coordinator.completeWorker(token: token1, entryID: entryID, result: .failure(CancellationError()))
+        coordinator.completeWorker(
+            token: token1,
+            entryID: entryID,
+            result: .success(DownloadWorkerOutcome(executablePath: "/stale/path.exe"))
+        )
+
+        // Launch #2 must remain completely unaffected.
+        XCTAssertEqual(coordinator.activeWorkerToken, token2)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .downloading)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.telemetry.percent, 60)
+        XCTAssertNil(coordinator.state.entry(id: entryID)?.executablePath)
+
+        // Now complete launch #2 cleanly.
+        await gate.releaseLaunch(2, result: .success(DownloadWorkerOutcome(executablePath: "/fresh/path.exe")))
+        await coordinator.waitForActiveWorkerExit()
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .completed)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.executablePath, "/fresh/path.exe")
+    }
+
+    @MainActor
+    func testIndependentProcessSafetyDoesNotTerminateSiblingWithIdenticalBinaryAndArgs() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("download-proc-safety-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let scriptURL = dir.appendingPathComponent("mock-downloader.sh")
+        let script = """
+        #!/bin/sh
+        echo "READY"
+        sleep 30
+        """
+        try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+        let sharedArgs = ["install", "SameApp", "--base-path", dir.path]
+
+        // 1. Spawn an independent sibling process with the exact same executable and arguments.
+        let sibling = Process()
+        sibling.executableURL = scriptURL
+        sibling.arguments = sharedArgs
+        let siblingPipe = Pipe()
+        sibling.standardOutput = siblingPipe
+        sibling.standardError = siblingPipe
+        sibling.standardInput = FileHandle.nullDevice
+        try sibling.run()
+        defer {
+            if sibling.isRunning {
+                sibling.terminate()
+                sibling.waitUntilExit()
+            }
+        }
+        // Wait until sibling emits READY so we know it is running.
+        _ = siblingPipe.fileHandleForReading.availableData
+        XCTAssertTrue(sibling.isRunning)
+        let siblingPID = sibling.processIdentifier
+        XCTAssertEqual(kill(siblingPID, 0), 0)
+
+        // 2. Start a queue worker owning a separate process with the exact same executable and arguments.
+        let readySignal = ReadySignal()
+        let ownedPIDBox = PIDBox()
+        let coordinator = DownloadQueueCoordinator { _, handle, _ in
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 1.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+            let result = try await owned.run(executableURL: scriptURL, arguments: sharedArgs) { line in
+                if line.contains("READY") {
+                    if let pid = owned.processIdentifier {
+                        ownedPIDBox.set(pid)
+                    }
+                    Task { await readySignal.signal() }
+                }
+            }
+            if handle.isStopRequested || result.wasStopped {
+                throw CancellationError()
+            }
+            return DownloadWorkerOutcome()
+        }
+
+        let entry = DownloadQueueEntry(storefront: .epic, appID: "SameApp", title: "SameApp", origin: .console)
+        guard case .enqueued(let entryID) = coordinator.enqueue(entry) else {
+            return XCTFail("Expected enqueue")
+        }
+
+        await readySignal.wait()
+        let ownedPID = ownedPIDBox.get()
+        XCTAssertNotNil(ownedPID)
+        XCTAssertNotEqual(ownedPID, siblingPID)
+
+        // 3. Pause the queue worker and await confirmed exit.
+        coordinator.pause(id: entryID)
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .stopping)
+        await coordinator.waitForActiveWorkerExit()
+
+        XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .paused)
+        // Owned process must be terminated, while independent sibling MUST still be alive.
+        if let ownedPID {
+            XCTAssertNotEqual(kill(ownedPID, 0), 0, "Owned worker process should have exited")
+        }
+        XCTAssertTrue(sibling.isRunning, "Independent sibling process must not be terminated")
+        XCTAssertEqual(kill(siblingPID, 0), 0, "Independent sibling PID must remain alive")
+    }
+
+    @MainActor
+    func testStoreRoutesExecuteIntoDisposableDestinations() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("download-store-routes-\(UUID().uuidString)", isDirectory: true)
+        let steamDest = root.appendingPathComponent("steam/730", isDirectory: true)
+        let epicDest = root.appendingPathComponent("epic", isDirectory: true)
+        let gogDest = root.appendingPathComponent("gog/1207658924", isDirectory: true)
+        let binDir = root.appendingPathComponent("bin", isDirectory: true)
+        let fm = FileManager.default
+        for dir in [steamDest, epicDest, gogDest, binDir] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        defer { try? fm.removeItem(at: root) }
+
+        func writeScript(_ name: String, body: String) throws -> URL {
+            let url = binDir.appendingPathComponent(name)
+            try body.write(to: url, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            return url
+        }
+
+        let steamScript = try writeScript("mock-depotdownloader.sh", body: """
+        #!/bin/sh
+        echo "Logging 'tester' into Steam3..."
+        echo " 50.00% game/cs2.exe"
+        mkdir -p "\(steamDest.path)"
+        touch "\(steamDest.path)/cs2.exe"
+        echo "100.00% game/cs2.exe"
+        """)
+        let epicScript = try writeScript("mock-legendary.sh", body: """
+        #!/bin/sh
+        echo "[DLManager] INFO: = Progress: 50.0% (500.0/1000.0 MiB), Running for 00:00:10, ETA: 00:00:10"
+        mkdir -p "\(epicDest.path)/Sugar"
+        touch "\(epicDest.path)/Sugar/RocketLeague.exe"
+        echo "[DLManager] INFO: = Progress: 100.0% (1000.0/1000.0 MiB), Running for 00:00:20, ETA: 00:00:00"
+        """)
+        let gogScript = try writeScript("mock-gogdl.sh", body: """
+        #!/bin/sh
+        echo "Downloaded: 75.0% (1.50/2.00 GB) 25.0 MB/s ETA: 00:00:20"
+        mkdir -p "\(gogDest.path)"
+        touch "\(gogDest.path)/witcher3.exe"
+        echo "Downloaded: 100.0% (2.00/2.00 GB) 25.0 MB/s ETA: 00:00:00"
+        """)
+
+        let concurrency = ConcurrencyRecorder()
+        let coordinator = DownloadQueueCoordinator { entry, handle, emit in
+            await concurrency.enter(entry.storefront)
+
+            let owned = OwnedDownloadProcess()
+            handle.registerStop(
+                { owned.requestStop(gracePeriod: 1.0) },
+                sync: { grace in owned.terminateSynchronously(gracePeriod: grace) }
+            )
+
+            let scriptURL: URL
+            let args: [String]
+            let expectedExe: URL
+            switch entry.storefront {
+            case .steam:
+                scriptURL = steamScript
+                args = ["-app", entry.appID, "-dir", steamDest.path]
+                expectedExe = steamDest.appendingPathComponent("cs2.exe")
+            case .epic:
+                scriptURL = epicScript
+                args = ["install", entry.appID, "--platform", "Windows", "--base-path", epicDest.path, "-y"]
+                expectedExe = epicDest.appendingPathComponent("Sugar/RocketLeague.exe")
+            case .gog:
+                scriptURL = gogScript
+                args = ["download", entry.appID, "--platform", "windows", "--path", gogDest.path]
+                expectedExe = gogDest.appendingPathComponent("witcher3.exe")
+            }
+
+            do {
+                let result = try await owned.run(executableURL: scriptURL, arguments: args) { line in
+                    Task { @MainActor in
+                        switch entry.storefront {
+                        case .steam:
+                            if line.contains("%") {
+                                emit(.progress(DownloadTelemetry(percent: 50, detail: line)))
+                            }
+                        case .epic:
+                            if let parsed = DownloadProgressParser.parseLegendaryLine(line) {
+                                emit(.progress(DownloadTelemetry(
+                                    percent: parsed.percent,
+                                    downloadedBytes: parsed.downloadedBytes,
+                                    totalBytes: parsed.totalBytes,
+                                    bytesPerSecond: parsed.bytesPerSecond,
+                                    etaSeconds: parsed.etaSeconds,
+                                    detail: parsed.detail
+                                )))
+                            }
+                        case .gog:
+                            if let parsed = DownloadProgressParser.parseGOGLine(line) {
+                                emit(.progress(DownloadTelemetry(
+                                    percent: parsed.percent,
+                                    downloadedBytes: parsed.downloadedBytes,
+                                    totalBytes: parsed.totalBytes,
+                                    bytesPerSecond: parsed.bytesPerSecond,
+                                    etaSeconds: parsed.etaSeconds,
+                                    detail: parsed.detail
+                                )))
+                            }
+                        }
+                    }
+                }
+                await concurrency.leave()
+                if handle.isStopRequested || result.wasStopped { throw CancellationError() }
+                guard result.terminationStatus == 0 else {
+                    throw NSError(domain: "DownloadQueueTests", code: Int(result.terminationStatus))
+                }
+                return DownloadWorkerOutcome(executablePath: expectedExe.path)
+            } catch {
+                await concurrency.leave()
+                throw error
+            }
+        }
+
+        let steamEntry = DownloadQueueEntry(storefront: .steam, appID: "730", title: "CS2", origin: .spotlight)
+        let epicEntry = DownloadQueueEntry(storefront: .epic, appID: "Sugar", title: "Rocket League", origin: .console)
+        let gogEntry = DownloadQueueEntry(storefront: .gog, appID: "1207658924", title: "Witcher 3", origin: .console)
+
+        guard case .enqueued(let steamID) = coordinator.enqueue(steamEntry),
+              case .enqueued(let epicID) = coordinator.enqueue(epicEntry),
+              case .enqueued(let gogID) = coordinator.enqueue(gogEntry) else {
+            return XCTFail("Expected all three store entries to enqueue")
+        }
+
+        // Wait until all three sequential workers finish.
+        while coordinator.state.hasActiveDownload || !coordinator.state.queuedEntries.isEmpty {
+            await coordinator.waitForActiveWorkerExit()
+        }
+
+        XCTAssertEqual(coordinator.state.entry(id: steamID)?.status, .completed)
+        XCTAssertEqual(coordinator.state.entry(id: epicID)?.status, .completed)
+        XCTAssertEqual(coordinator.state.entry(id: gogID)?.status, .completed)
+
+        XCTAssertTrue(fm.fileExists(atPath: steamDest.appendingPathComponent("cs2.exe").path))
+        XCTAssertTrue(fm.fileExists(atPath: epicDest.appendingPathComponent("Sugar/RocketLeague.exe").path))
+        XCTAssertTrue(fm.fileExists(atPath: gogDest.appendingPathComponent("witcher3.exe").path))
+
+        XCTAssertEqual(await concurrency.order, [.steam, .epic, .gog])
+        XCTAssertEqual(await concurrency.maxLive, 1)
+    }
+}
+
+// MARK: - Deterministic Test Helpers
+
+private actor DeterministicWorkerGate {
+    private(set) var liveWorkers = 0
+    private(set) var maxLiveWorkers = 0
+    private(set) var launchCount = 0
+    private(set) var startedIDs: [UUID] = []
+
+    private var stopSignals: [UUID: Int] = [:]
+    private var launchWaiters: [(target: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var releaseContinuations: [Int: CheckedContinuation<Result<DownloadWorkerOutcome, Error>, Never>] = [:]
+    private var pendingReleases: [Int: Result<DownloadWorkerOutcome, Error>] = [:]
+    private var emitters: [Int: @MainActor (DownloadWorkerEvent) -> Void] = [:]
+
+    func stopSignalCount(for id: UUID) -> Int {
+        stopSignals[id] ?? 0
+    }
+
+    func waitUntilLaunchCount(_ target: Int) async {
+        if launchCount >= target { return }
+        await withCheckedContinuation { continuation in
+            launchWaiters.append((target: target, continuation: continuation))
+        }
+    }
+
+    func emitOnLaunch(_ launch: Int, _ event: DownloadWorkerEvent) async {
+        guard let emit = emitters[launch] else { return }
+        await MainActor.run {
+            emit(event)
+        }
+    }
+
+    func releaseLaunch(_ launch: Int, result: Result<DownloadWorkerOutcome, Error>) {
+        if let continuation = releaseContinuations.removeValue(forKey: launch) {
+            continuation.resume(returning: result)
+        } else {
+            pendingReleases[launch] = result
+        }
+    }
+
+    func runWorker(
+        entry: DownloadQueueEntry,
+        handle: DownloadWorkerHandle,
+        emit: @escaping @MainActor (DownloadWorkerEvent) -> Void
+    ) async throws -> DownloadWorkerOutcome {
+        liveWorkers += 1
+        if liveWorkers > maxLiveWorkers { maxLiveWorkers = liveWorkers }
+        launchCount += 1
+        let myLaunch = launchCount
+        startedIDs.append(entry.id)
+        emitters[myLaunch] = emit
+
+        handle.registerStop { [weak self] in
+            Task {
+                await self?.recordStopSignal(for: entry.id)
+            }
+        }
+
+        let ready = launchWaiters.filter { myLaunch >= $0.target }
+        launchWaiters.removeAll { myLaunch >= $0.target }
+        ready.forEach { $0.continuation.resume() }
+
+        let result: Result<DownloadWorkerOutcome, Error>
+        if let queued = pendingReleases.removeValue(forKey: myLaunch) {
+            result = queued
+        } else {
+            result = await withCheckedContinuation { continuation in
+                releaseContinuations[myLaunch] = continuation
+            }
+        }
+
+        liveWorkers -= 1
+        return try result.get()
+    }
+
+    private func recordStopSignal(for id: UUID) {
+        stopSignals[id, default: 0] += 1
+    }
+}
+
+private actor ReadySignal {
+    private var signaled = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func signal() {
+        guard !signaled else { return }
+        signaled = true
+        let list = waiters
+        waiters.removeAll()
+        list.forEach { $0.resume() }
+    }
+
+    func wait() async {
+        if signaled { return }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+}
+
+private final class PIDBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int32?
+
+    func set(_ pid: Int32) {
+        lock.lock()
+        value = pid
+        lock.unlock()
+    }
+
+    func get() -> Int32? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+}
+
+private actor ConcurrencyRecorder {
+    private var live = 0
+    private(set) var maxLive = 0
+    private(set) var order: [DownloadStorefront] = []
+
+    func enter(_ storefront: DownloadStorefront) {
+        live += 1
+        if live > maxLive { maxLive = live }
+        order.append(storefront)
+    }
+
+    func leave() {
+        live -= 1
     }
 }
