@@ -6,10 +6,10 @@ confirmation/fallback handlers (`PendingConfirmation`, `dismissConfirmation`, `c
 `handleConfirmationAction`), and `NXLibraryCore.GamePortUninstallScope` against disposable
 temporary directories only. Never opens the app or touches any real library or user saves.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -428,7 +428,7 @@ func makeFile(_ url: URL, content: String) throws {
             timeout=60,
         )
         env = dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN))
-        result = subprocess.run([str(binary), str(fixture)], env=env, capture_output=True, text=True, timeout=30)
+        result = subprocess.run([str(binary), str(fixture)], check=False, env=env, capture_output=True, text=True, timeout=30)
         if result.returncode != 0:
             raise RuntimeError(f'Windows uninstall check failed (exit {result.returncode}):\n{result.stdout}{result.stderr}')
         print(result.stdout.strip())
