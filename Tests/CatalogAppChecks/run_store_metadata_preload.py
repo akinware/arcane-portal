@@ -7,10 +7,10 @@ Also runs a 200-game fixture benchmark (100 cached + 100 uncached across 3 local
 recording baseline synchronous vs post-fix main-thread latency, objectWillChange count, and
 localized directory-enumeration count.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -452,6 +452,7 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         result = subprocess.run(
             [str(executable), str(scratch)],
             env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)),
+            check=False,
         )
         raise SystemExit(result.returncode)
 

@@ -5,10 +5,10 @@ Verifies Escape/Cancel routing and fallthrough overrides, native menu tracking, 
 focused NSText fields (.ignoreWhileEditing vs .allowCustomHandler), modifier guards, fullscreen window
 routing, and SwiftUI modifier lifecycle.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 monitor_source = ROOT / 'Sources/NXLibrary/Views/Components/LocalKeyDownMonitor.swift'

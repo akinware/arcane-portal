@@ -4,10 +4,10 @@
 Compile the actual GameIconProvider: a game with no icon on disk is not read again on every
 draw of its tile, and an icon that arrives later shows once the game is forgotten or built.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN

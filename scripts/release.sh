@@ -34,7 +34,9 @@ fail() { echo "error: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || fail "the version must be dotted numbers, like 0.2.0"
 TAG="v$VERSION"
 if [ "$PUBLISH" = "1" ]; then
-  [ -n "$NOTES" ] && [ -f "$NOTES" ] || fail "--publish needs --notes <file> with the release notes"
+  if [ -z "$NOTES" ] || [ ! -f "$NOTES" ]; then
+    fail "--publish needs --notes <file> with the release notes"
+  fi
   command -v gh >/dev/null || fail "--publish needs the GitHub CLI (gh)"
   REPOSITORY="$(sed -n 's/.*defaultRepository: String? = "\([^"]*\)".*/\1/p' "$ROOT/Sources/NXLibraryCore/App/AppUpdate.swift")"
   [ -n "$REPOSITORY" ] || fail "no public update repository is configured"
@@ -66,7 +68,9 @@ python3 "$ROOT/scripts/check_publication.py" --runtime "$ROOT/work/Runtime"
 # update dialog warns about an Xcode to update first and the engine Setup downloads after the restart.
 MIN_XCODE="$(sed -n 's/.*minimumXcode: "\([0-9.]*\)".*/\1/p' "$ROOT/Sources/ArcanePorting/Setup/ToolchainRequirements.swift" | head -1)"
 ENGINE="$(sed -n 's/.*let pinnedEngineCommit = "\([0-9a-f]\{40\}\)".*/\1/p' "$ROOT/Sources/NXLibrary/ViewModels/AppViewModel.swift" | head -1)"
-[ -n "$MIN_XCODE" ] && [ -n "$ENGINE" ] || fail "could not read minimumXcode or pinnedEngineCommit from the sources"
+if [ -z "$MIN_XCODE" ] || [ -z "$ENGINE" ]; then
+  fail "could not read minimumXcode or pinnedEngineCommit from the sources"
+fi
 REQUIRES="<!-- nxlibrary-requires xcode=$MIN_XCODE engine=$ENGINE -->"
 echo "Requires: Xcode $MIN_XCODE, nxnative ${ENGINE:0:7}"
 

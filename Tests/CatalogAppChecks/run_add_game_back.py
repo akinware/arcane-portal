@@ -4,10 +4,10 @@
 A finished porting leaves Add Game; a failed new porting returns to its options; a Rebuild,
 which never filled the steps before Porting, closes. No window, game or player data.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 porting_source = ''.join(p.read_text() for p in sorted((ROOT / 'Sources/NXLibrary/ViewModels').glob('PortingModel*.swift')))

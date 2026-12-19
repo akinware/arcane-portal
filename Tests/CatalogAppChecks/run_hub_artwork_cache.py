@@ -5,12 +5,12 @@ Compiles the real GameArtLoader, TileArtMemo, SeleneHeroArt, and UnifiedHubTileA
 windows, network, or player data. Includes a 12-tile local artwork benchmark comparing synchronous
 NSImage(contentsOf:) against warm TileArtMemo redraws and off-thread hero decoding.
 """
-from pathlib import Path
 import os
 import struct
 import subprocess
 import tempfile
 import zlib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -303,6 +303,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
         )
         result = subprocess.run(
             [str(executable), str(scratch)],
+            check=False,
             env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)),
         )
         raise SystemExit(result.returncode)
