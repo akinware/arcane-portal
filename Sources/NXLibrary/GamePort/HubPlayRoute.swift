@@ -476,6 +476,7 @@ extension GamePortConsoleModel {
         var set = hubFavorites
         if !set.insert(game.id).inserted { set.remove(game.id) }
         AppData.preferences.set(set.map(\.uuidString).sorted(), forKey: Self.hubFavoritesKey)
+        hubProjectionRevision &+= 1
     }
 
     // MARK: - Hidden
@@ -533,6 +534,7 @@ extension GamePortConsoleModel {
         var set = hubHidden
         if hidden { set.insert(game.id) } else { set.remove(game.id) }
         AppData.preferences.set(set.map(\.uuidString).sorted(), forKey: Self.hubHiddenKey)
+        hubProjectionRevision &+= 1
     }
 
     /// The hidden Windows games still found on this Mac, by name.

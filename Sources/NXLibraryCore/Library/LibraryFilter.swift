@@ -19,7 +19,7 @@ public enum LibraryFilter: String, CaseIterable, Identifiable, Equatable {
     public var id: String { rawValue }
 }
 
-public struct LibraryQuery: Equatable {
+public struct LibraryQuery: Equatable, Hashable {
     public var filter: LibraryFilter
     public var searchText: String
 

@@ -61,7 +61,7 @@ extension AppViewModel {
                 if lastBuildGameID == id, outcome.pendingInstall == nil, outcome.status == .built {
                     porting.buildState = .succeeded; porting.buildSuccessPath = outcome.url.path
                     porting.buildError = nil; lastError = nil; porting.currentStageName = "Build completed"
-                    portingProgress?.finish(success: true)
+                    portingProgressStore.finish(success: true)
                 }
             } catch {
                 if let outcome { _ = persistBuildOutcome(outcome) }
