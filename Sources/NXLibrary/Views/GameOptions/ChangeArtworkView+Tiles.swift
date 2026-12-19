@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// A tile of the grid: its preview, its caption and whether it is the current art.
