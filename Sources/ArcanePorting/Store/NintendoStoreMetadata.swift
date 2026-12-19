@@ -140,11 +140,9 @@ public enum NintendoStoreError: Error, Equatable, LocalizedError {
     }
 }
 
-public protocol NintendoStoreHTTPClient {
-    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
-}
+public typealias NintendoStoreHTTPClient = HTTPClient
 
-public struct URLSessionNintendoStoreClient: NintendoStoreHTTPClient {
+public struct URLSessionNintendoStoreClient: NintendoStoreHTTPClient, Sendable {
     public static let defaultResponseLimit = 4_194_304
 
     private static let allowedHosts: Set<String> = [
@@ -189,23 +187,25 @@ public struct URLSessionNintendoStoreClient: NintendoStoreHTTPClient {
         return true
     }
 
-    private let session: URLSession
-    private let limit: Int
+    private let httpClient: URLSessionHTTPClient
 
     public init(session: URLSession? = nil, limit: Int = URLSessionNintendoStoreClient.defaultResponseLimit) {
-        self.session = session ?? Self.defaultSession
-        self.limit = limit
+        self.httpClient = URLSessionHTTPClient(
+            session: session ?? Self.defaultSession,
+            maxBytes: limit,
+            redirectPolicy: .block,
+            validateURL: Self.isAllowedRequestURL,
+            invalidURLError: .badURL,
+            requireExactResponseURL: true
+        )
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        guard let url = request.url, Self.isAllowedRequestURL(url) else {
-            throw URLError(.badURL)
-        }
-        let (data, response) = try await BoundedDownload.data(for: request, session: session, limit: limit)
-        guard let http = response as? HTTPURLResponse, http.url == url else {
-            throw URLError(.badServerResponse)
-        }
-        return (data, http)
+        try await httpClient.data(for: request)
+    }
+
+    public func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
+        try await httpClient.data(for: request, maxBytes: maxBytes)
     }
 }
 
