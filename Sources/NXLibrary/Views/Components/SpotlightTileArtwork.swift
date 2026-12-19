@@ -21,6 +21,7 @@ struct SpotlightTileArtwork: View {
 
     @ObservedObject private var picks = ArtworkPicks.shared
     @State private var better: NSImage?
+    @State private var loadedAutomaticKey: NSString?
     @State private var picked: NSImage?
     @State private var loadedPickKey: NSString?
     @State private var ownArt: NSImage?
@@ -53,7 +54,9 @@ struct SpotlightTileArtwork: View {
         return loadedOwnKey == iconStateKey ? ownArt : nil
     }
 
-    private var automaticImage: NSImage? { better ?? TileArtMemo.shared.object(forKey: automaticKey) }
+    private var automaticImage: NSImage? {
+        TileArtMemo.shared.object(forKey: automaticKey) ?? (loadedAutomaticKey == automaticKey ? better : nil)
+    }
 
     private var fallbackIconImage: NSImage? {
         if let cached = GameIconProvider.cachedIcon(for: game) { return cached }
@@ -87,7 +90,7 @@ struct SpotlightTileArtwork: View {
         .frame(width: side, height: side)
         .clipped()
         .preference(key: TileArtPendingKey.self, value: settled ? 0 : 1)
-        .task(id: "\(game.id)|\(game.url.path)|\(picks.revision)") {
+        .task(id: "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)") {
             defer { if !settled { settled = true } }
             let stateKey = iconStateKey
             if let url = picks.url(titleID: personalizations.nxnativeKey(for: game), slot: .icon) {
@@ -116,15 +119,21 @@ struct SpotlightTileArtwork: View {
             let key = automaticKey
             if let memo = TileArtMemo.shared.object(forKey: key) {
                 better = memo
+                loadedAutomaticKey = key
                 return
             }
             if let loaded = await loadIcon() {
                 guard !Task.isCancelled else { return }
                 TileArtMemo.store(loaded, for: key)
-                withAnimation(.easeInOut(duration: 0.2)) { better = loaded }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    better = loaded
+                    loadedAutomaticKey = key
+                }
                 return
             }
             guard !Task.isCancelled else { return }
+            better = nil
+            loadedAutomaticKey = nil
             let fallback = await GameIconProvider.loadIcon(for: game)
             guard !Task.isCancelled else { return }
             fallbackIcon = fallback

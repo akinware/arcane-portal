@@ -42,10 +42,20 @@ def check_static_invariants():
 
     for rel_path, expected in (
         ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'GameIconProvider.cachedSquareArt(for:'),
+        ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'loadedAutomaticKey'),
+        ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'guard !Task.isCancelled else { return }'),
         ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'GameIconProvider.cachedIcon(for:'),
+        ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'loadedIconKey'),
+        ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'guard !Task.isCancelled else { return }'),
         ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'GameIconProvider.cachedIcon(for:'),
+        ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'fallbackIconKey'),
+        ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'guard !Task.isCancelled else { return }'),
         ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'GameIconProvider.loadSquareArt(for:'),
+        ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'loadedArtKey'),
+        ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'guard !Task.isCancelled else { return }'),
         ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'GameIconProvider.loadSquareArt(for:'),
+        ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'fallbackTileKey'),
+        ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'guard !Task.isCancelled else { return }'),
     ):
         text = (ROOT / rel_path).read_text()
         assert expected in text, f'{rel_path} missing expected async/cache-only call: {expected}'
@@ -97,6 +107,77 @@ final class DecodeThreadProbe: @unchecked Sendable {
     }
 }
 
+final class SelectionGate: @unchecked Sendable {
+    let entered = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var armed = false
+
+    func arm() {
+        lock.lock()
+        armed = true
+        lock.unlock()
+    }
+
+    func blockIfArmed() {
+        lock.lock()
+        let shouldBlock = armed
+        if shouldBlock { armed = false }
+        lock.unlock()
+        if shouldBlock {
+            entered.signal()
+            _ = release.wait(timeout: .now() + 5)
+        }
+    }
+}
+
+@MainActor
+final class DetailSelectionHost {
+    var selectedGame: PortedGame
+    var fallbackIcon: NSImage?
+    var fallbackIconKey: String?
+    var squareArt: NSImage?
+    var squareArtKey: String?
+    private var loadTask: Task<Void, Never>?
+
+    init(game: PortedGame) {
+        self.selectedGame = game
+    }
+
+    func key(for game: PortedGame) -> String {
+        "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")"
+    }
+
+    var resolvedFallbackIcon: NSImage? {
+        let currentKey = key(for: selectedGame)
+        return GameIconProvider.cachedIcon(for: selectedGame) ?? (fallbackIconKey == currentKey ? fallbackIcon : nil)
+    }
+
+    var resolvedSquareArt: NSImage? {
+        let currentKey = key(for: selectedGame)
+        return GameIconProvider.cachedSquareArt(for: selectedGame) ?? (squareArtKey == currentKey ? squareArt : nil)
+    }
+
+    @discardableResult
+    func select(_ game: PortedGame) -> Task<Void, Never> {
+        loadTask?.cancel()
+        selectedGame = game
+        let taskKey = key(for: game)
+        let task = Task { @MainActor [weak self] in
+            let loadedIcon = await GameIconProvider.loadIcon(for: game)
+            guard !Task.isCancelled, let self, self.key(for: self.selectedGame) == taskKey else { return }
+            self.fallbackIcon = loadedIcon
+            self.fallbackIconKey = taskKey
+            let loadedSquare = await GameIconProvider.loadSquareArt(for: game)
+            guard !Task.isCancelled, self.key(for: self.selectedGame) == taskKey else { return }
+            self.squareArt = loadedSquare
+            self.squareArtKey = taskKey
+        }
+        loadTask = task
+        return task
+    }
+}
+
 @main struct Check {
     @MainActor static func main() async throws {
         var failures = 0
@@ -109,6 +190,7 @@ final class DecodeThreadProbe: @unchecked Sendable {
         let smallPNG = try Data(contentsOf: fixtureDir.appendingPathComponent("small.png"))
         let largePNG = try Data(contentsOf: fixtureDir.appendingPathComponent("large.png"))
         let benchPNG = try Data(contentsOf: fixtureDir.appendingPathComponent("bench.png"))
+        let bluePNG = try Data(contentsOf: fixtureDir.appendingPathComponent("blue.png"))
 
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("icon-cache-\(UUID().uuidString)")
         let workspace = root.appendingPathComponent("workspace")
@@ -297,8 +379,80 @@ final class DecodeThreadProbe: @unchecked Sendable {
                 String(format: "50-tile main-thread cache-only lookup (%.4f ms) is sub-millisecond and faster than sync I/O (%.2f ms)",
                        cacheMs, syncMs))
 
+        // 6. Switching selection during an in-flight async load must not publish stale details
+        func rgb(_ image: NSImage?) -> String? {
+            guard let data = image?.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: data),
+                  let pixel = bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.deviceRGB) else { return nil }
+            let r = Int((pixel.redComponent * 255).rounded())
+            let g = Int((pixel.greenComponent * 255).rounded())
+            let b = Int((pixel.blueComponent * 255).rounded())
+            return "\(r),\(g),\(b)"
+        }
+
+        let appA = root.appendingPathComponent("SelectA.app")
+        let appB = root.appendingPathComponent("SelectB.app")
+        for (app, pngData) in [(appA, smallPNG), (appB, bluePNG)] {
+            try FileManager.default.createDirectory(
+                at: app.appendingPathComponent("Contents/Resources"),
+                withIntermediateDirectories: true
+            )
+            let plist = try PropertyListSerialization.data(
+                fromPropertyList: ["CFBundleIconFile": "AppIcon"],
+                format: .xml,
+                options: 0
+            )
+            try plist.write(to: app.appendingPathComponent("Contents/Info.plist"))
+            try pngData.write(to: app.appendingPathComponent("Contents/Resources/AppIcon.icns"))
+        }
+        let selectA = PortedGame(name: "Select A", url: appA,
+                                 platform: .macApp, sizeBytes: 0, modificationDate: Date(), titleId: "010077000000000A")
+        let selectB = PortedGame(name: "Select B", url: appB,
+                                 platform: .macApp, sizeBytes: 0, modificationDate: Date(), titleId: "010077000000000B")
+
+        let gate = SelectionGate()
+        GameIconProvider.onBackgroundDecode = {
+            probe.record()
+            gate.blockIfArmed()
+        }
+
+        let selectionHost = DetailSelectionHost(game: selectA)
+        gate.arm()
+        let taskA = selectionHost.select(selectA)
+        let enteredDeadline = Date().addingTimeInterval(5)
+        var entered = false
+        while Date() < enteredDeadline {
+            if gate.entered.wait(timeout: .now()) == .success {
+                entered = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        require(entered, "Game A async decode entered background worker")
+
+        // Switch selection to Game B while Game A's decode is still in flight
+        let taskB = selectionHost.select(selectB)
+        require(selectionHost.resolvedFallbackIcon == nil && selectionHost.resolvedSquareArt == nil,
+                "switching to Game B does not leak Game A icon before Game B finishes")
+        await taskB.value
+        let expectedColorB = rgb(selectionHost.fallbackIcon)
+        require(selectionHost.fallbackIconKey == selectionHost.key(for: selectB)
+                && selectionHost.squareArtKey == selectionHost.key(for: selectB)
+                && expectedColorB != nil,
+                "Game B publishes its own fallback icon and square art")
+
+        // Release Game A's slower background decode and ensure it never overwrites Game B
+        gate.release.signal()
+        await taskA.value
+        require(selectionHost.fallbackIconKey == selectionHost.key(for: selectB)
+                && selectionHost.squareArtKey == selectionHost.key(for: selectB),
+                "stale Game A completion does not overwrite Game B published keys")
+        require(rgb(selectionHost.resolvedFallbackIcon) == expectedColorB
+                && rgb(selectionHost.resolvedSquareArt) == expectedColorB,
+                "stale Game A completion does not publish Game A artwork over Game B")
+
         if failures > 0 { exit(1) }
-        print("Icon cache checks passed: cache-only reads, off-main-thread 512 px decoding, bounded eviction, and benchmark verified.")
+        print("Icon cache checks passed: cache-only reads, off-main-thread 512 px decoding, bounded eviction, selection-switch safety, and benchmark verified.")
     }
 }
 '''
@@ -311,6 +465,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='icon-cache-check-') as folder:
         scratch = Path(folder)
         (scratch / 'small.png').write_bytes(make_png(16, 16, (0xe0, 0x30, 0x40, 0xff)))
+        (scratch / 'blue.png').write_bytes(make_png(16, 16, (0x20, 0x60, 0xe8, 0xff)))
         (scratch / 'large.png').write_bytes(make_png(1024, 1024, (0x20, 0x90, 0xe0, 0xff)))
         (scratch / 'bench.png').write_bytes(make_png(512, 512, (0x40, 0xc0, 0x70, 0xff)))
         swift = scratch / 'check.swift'

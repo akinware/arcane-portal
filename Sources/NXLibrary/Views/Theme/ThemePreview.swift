@@ -22,7 +22,12 @@ struct ThemePreview: View {
 
     @Environment(\.seleneBackdropStyle) private var style
     @State private var art: [NSImage] = []
+    @State private var loadedArtKey: [String] = []
     @State private var videoReady = false
+
+    private var previewKey: [String] {
+        games.prefix(6).map { "\($0.uniqueKey)|\($0.url.path)|\($0.workspacePath ?? "")" }
+    }
 
     var body: some View {
         let w = canvas.u(width)
@@ -64,7 +69,8 @@ struct ThemePreview: View {
             .animation(.easeOut(duration: 0.25), value: palette.id)
             .animation(.easeOut(duration: 0.25), value: wallpaperURL)
         }
-        .task(id: games.map(\.id)) {
+        .task(id: previewKey) {
+            let key = previewKey
             let previewGames = Array(games.prefix(6))
             var loaded: [NSImage] = []
             loaded.reserveCapacity(previewGames.count)
@@ -80,6 +86,7 @@ struct ThemePreview: View {
             }
             guard !Task.isCancelled else { return }
             art = loaded
+            loadedArtKey = key
         }
         .accessibilityHidden(true)
     }
@@ -89,6 +96,7 @@ struct ThemePreview: View {
         let focus = Color(hex: palette.focus)
         let glass = Color(hex: palette.glass, opacity: 0.72)
         let tile = w * 0.085
+        let displayedArt = loadedArtKey == previewKey ? art : []
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: w * 0.02) {
                 Text(L10n.text("Spotlight")).foregroundColor(ink)
@@ -99,8 +107,8 @@ struct ThemePreview: View {
                 ForEach(0..<6, id: \.self) { index in
                     ZStack {
                         glass
-                        if index < art.count {
-                            Image(nsImage: art[index]).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                        if index < displayedArt.count {
+                            Image(nsImage: displayedArt[index]).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                         }
                     }
                     .frame(width: tile, height: tile)

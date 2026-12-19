@@ -22,13 +22,18 @@ struct SwitchBoxArtCover: View {
 
     @ObservedObject private var picks = ArtworkPicks.shared
     @State private var cover: NSImage?
+    @State private var loadedCoverKey: NSString?
     @State private var banner: NSImage?
+    @State private var loadedBannerKey: String?
     @State private var icon: NSImage?
+    @State private var loadedIconKey: String?
 
     var body: some View {
-        ZStack {
-            if let cover {
-                Image(nsImage: cover)
+        let resolvedCover = CoverArtMemo.shared.object(forKey: coverCacheKey)
+            ?? (loadedCoverKey == coverCacheKey ? cover : nil)
+        return ZStack {
+            if let resolvedCover {
+                Image(nsImage: resolvedCover)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
@@ -40,16 +45,21 @@ struct SwitchBoxArtCover: View {
         .frame(width: width, height: height)
         .clipped()
         .task(id: coverKey) { await loadCover() }
-        .task(id: game.id) { await loadComposedArt() }
+        .task(id: composedArtKey) { await loadComposedArt() }
     }
 
     // MARK: - Composed cover
 
     private var composed: some View {
-        ZStack {
+        let artKey = composedArtKey
+        let resolvedBanner = loadedBannerKey == artKey ? banner : nil
+        let resolvedIcon = (loadedIconKey == artKey ? icon : nil)
+            ?? GameIconProvider.cachedSquareArt(for: game)
+            ?? GameIconProvider.cachedIcon(for: game)
+        return ZStack {
             SeleneTheme.glassSolid
-            if let banner {
-                Image(nsImage: banner)
+            if let resolvedBanner {
+                Image(nsImage: resolvedBanner)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: width, height: height)
@@ -58,7 +68,7 @@ struct SwitchBoxArtCover: View {
             }
             LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
             VStack(spacing: height * 0.05) {
-                if let composedIcon = icon ?? GameIconProvider.cachedSquareArt(for: game) ?? GameIconProvider.cachedIcon(for: game) {
+                if let composedIcon = resolvedIcon {
                     Image(nsImage: composedIcon)
                         .resizable()
                         .interpolation(.high)
@@ -94,10 +104,17 @@ struct SwitchBoxArtCover: View {
 
     private var coverKey: String { "\(game.id)|\(officialName ?? "")|\(indexVersion)|\(picks.revision)" }
 
+    private var coverCacheKey: NSString { "box|\(game.id)|\(picks.revision)" as NSString }
+
+    private var composedArtKey: String {
+        "\(game.uniqueKey)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)"
+    }
+
     private func loadCover() async {
-        let key = "box|\(game.id)|\(picks.revision)" as NSString
+        let key = coverCacheKey
         if let memo = CoverArtMemo.shared.object(forKey: key) {
             cover = memo
+            loadedCoverKey = key
             return
         }
         var url = picks.url(titleID: titleID, slot: .cover)
@@ -106,18 +123,24 @@ struct SwitchBoxArtCover: View {
         // No cover (a pick taken back, GameTDB without one): the composed cover shows.
         guard let url, let image = await GameArtLoader.decode(at: url, maxPixelSize: 900) else {
             cover = nil
+            loadedCoverKey = key
             return
         }
         guard !Task.isCancelled else { return }
         CoverArtMemo.shared.setObject(image, forKey: key)
-        withAnimation(.easeInOut(duration: 0.2)) { cover = image }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            cover = image
+            loadedCoverKey = key
+        }
     }
 
     /// The banner and Title DB icon for the composed cover (both cached on disk).
     private func loadComposedArt() async {
+        let artKey = composedArtKey
         if let own = await GameIconProvider.loadSquareArt(for: game) {
             guard !Task.isCancelled else { return }
             icon = own
+            loadedIconKey = artKey
         } else {
             guard !Task.isCancelled else { return }
             if let titleId = game.titleId,
@@ -126,19 +149,31 @@ struct SwitchBoxArtCover: View {
                let decoded = await GameArtLoader.decode(at: url, maxPixelSize: 512) {
                 guard !Task.isCancelled else { return }
                 icon = decoded
+                loadedIconKey = artKey
             } else {
                 guard !Task.isCancelled else { return }
                 let fallback = await GameIconProvider.loadIcon(for: game)
                 guard !Task.isCancelled else { return }
                 icon = fallback
+                loadedIconKey = artKey
             }
         }
-        guard !Task.isCancelled, game.titleId != nil else { return }
+        guard !Task.isCancelled else { return }
+        guard game.titleId != nil else {
+            banner = nil
+            loadedBannerKey = artKey
+            return
+        }
         if let url = await artwork.fetch(titleID: titleID, remoteURL: nil, kind: .hero) {
             guard !Task.isCancelled else { return }
             let decodedBanner = await GameArtLoader.decode(at: url, maxPixelSize: 640)
             guard !Task.isCancelled else { return }
             banner = decodedBanner
+            loadedBannerKey = artKey
+        } else {
+            guard !Task.isCancelled else { return }
+            banner = nil
+            loadedBannerKey = artKey
         }
     }
 }

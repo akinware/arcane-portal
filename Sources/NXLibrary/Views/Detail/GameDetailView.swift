@@ -138,7 +138,7 @@ struct GameDetailView: View {
     }
 
     private var fallbackIconTaskKey: String {
-        "\(game.id)|\(game.url.path)|\(picks.revision)"
+        "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)"
     }
 
     private var resolvedFallbackIcon: NSImage? {

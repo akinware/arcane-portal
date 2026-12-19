@@ -78,7 +78,7 @@ struct AddGameStepThreeView: View {
                     if let artwork {
                         SpotlightTileArtwork(game: game, side: side, artwork: artwork, ownIconFirst: true)
                     } else {
-                        let tileKey = "\(game.id)|\(game.url.path)"
+                        let tileKey = "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")"
                         let resolved = GameIconProvider.cachedSquareArt(for: game)
                             ?? GameIconProvider.cachedIcon(for: game)
                             ?? (fallbackTileKey == tileKey ? fallbackTileImage : nil)
