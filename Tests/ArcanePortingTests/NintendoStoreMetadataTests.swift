@@ -651,27 +651,72 @@ final class NintendoStoreMetadataTests: XCTestCase {
 
     func testURLSessionClientRejectsOversizedResponse() async throws {
         StoreClientStub.reset()
-        StoreClientStub.body = Data(repeating: 0x41, count: 64)
         let client = URLSessionNintendoStoreClient(session: stubbedSession(), limit: 32)
         let url = URL(string: "https://www.nintendo.com/us/store/products/wonder/")!
+
+        StoreClientStub.declaredLength = 64
+        StoreClientStub.chunks = [Data(repeating: 0x41, count: 8)]
         do {
             _ = try await client.data(for: URLRequest(url: url))
-            XCTFail("Expected URLError(.dataLengthExceedsMaximum)")
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum) for oversized Content-Length")
         } catch {
             XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
         }
+
+        StoreClientStub.reset()
+        StoreClientStub.chunks = [Data(repeating: 0x41, count: 20), Data(repeating: 0x42, count: 20)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url))
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum) for oversized streamed body")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+
+        StoreClientStub.reset()
+        StoreClientStub.chunks = [Data(repeating: 0x43, count: 12), Data(repeating: 0x44, count: 12)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url), maxBytes: 16)
+            XCTFail("Expected URLError(.dataLengthExceedsMaximum) for per-call maxBytes cap")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+
+        StoreClientStub.reset()
+        StoreClientStub.body = Data(repeating: 0x45, count: 16)
+        let (cappedData, cappedResponse) = try await client.data(for: URLRequest(url: url), maxBytes: 16)
+        XCTAssertEqual(cappedResponse.statusCode, 200)
+        XCTAssertEqual(cappedData, Data(repeating: 0x45, count: 16))
     }
 
     func testURLSessionClientBlocksRedirects() async throws {
-        StoreClientStub.reset()
         let original = URL(string: "https://www.nintendo.com/us/store/products/wonder/")!
-        StoreClientStub.redirect = URL(string: "https://evil.example/redirected")!
         let client = URLSessionNintendoStoreClient(session: stubbedSession(), limit: 1024)
-        let (_, response) = try await client.data(for: URLRequest(url: original))
-        XCTAssertEqual(response.statusCode, 302)
-        XCTAssertEqual(response.url, original)
-        XCTAssertFalse(StoreClientStub.snapshotRequested().contains { $0.contains("evil.example") },
-                       "Redirect target must never be requested")
+
+        let redirectTargets = [
+            "https://evil.example/redirected",
+            "https://www.nintendo.com/us/store/products/other/",
+            "https://api.nlib.cc/nx/01007EF00011E000",
+        ]
+        for rawTarget in redirectTargets {
+            StoreClientStub.reset()
+            let target = try XCTUnwrap(URL(string: rawTarget))
+            StoreClientStub.redirect = target
+            let (_, response) = try await client.data(for: URLRequest(url: original))
+            XCTAssertEqual(response.statusCode, 302, "Store client must return raw 302 for \(rawTarget)")
+            XCTAssertEqual(response.url, original)
+            XCTAssertFalse(StoreClientStub.snapshotRequested().contains(target.absoluteString),
+                           "Redirect target \(rawTarget) must never be requested")
+        }
+
+        StoreClientStub.reset()
+        StoreClientStub.body = Data("ok".utf8)
+        StoreClientStub.responseURLOverride = URL(string: "https://www.nintendo.com/us/store/products/other/")!
+        do {
+            _ = try await client.data(for: URLRequest(url: original))
+            XCTFail("Expected URLError(.badServerResponse) when response URL differs from request URL")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .badServerResponse)
+        }
     }
 
     func testOpenURLValidatorRejectsNonHTTPSSchemes() throws {
@@ -796,13 +841,19 @@ final class NintendoStoreMetadataTests: XCTestCase {
 private final class StoreClientStub: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) static var body = Data()
+    nonisolated(unsafe) static var chunks: [Data] = []
+    nonisolated(unsafe) static var declaredLength: Int?
     nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) static var responseURLOverride: URL?
     nonisolated(unsafe) private static var requested: [String] = []
 
     static func reset() {
         lock.lock()
         body = Data()
+        chunks = []
+        declaredLength = nil
         redirect = nil
+        responseURLOverride = nil
         requested = []
         lock.unlock()
     }
@@ -821,7 +872,10 @@ private final class StoreClientStub: URLProtocol {
         Self.lock.lock()
         Self.requested.append(url.absoluteString)
         let redirectTarget = Self.redirect
+        let declared = Self.declaredLength
+        let payloadChunks = Self.chunks
         let payload = Self.body
+        let overrideURL = Self.responseURLOverride
         Self.lock.unlock()
 
         if let target = redirectTarget, url != target {
@@ -835,9 +889,15 @@ private final class StoreClientStub: URLProtocol {
             return
         }
 
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        var headers: [String: String] = [:]
+        if let declared { headers["Content-Length"] = String(declared) }
+        let response = HTTPURLResponse(url: overrideURL ?? url, statusCode: 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if !payload.isEmpty {
+        if !payloadChunks.isEmpty {
+            for chunk in payloadChunks {
+                client?.urlProtocol(self, didLoad: chunk)
+            }
+        } else if !payload.isEmpty {
             client?.urlProtocol(self, didLoad: payload)
         }
         client?.urlProtocolDidFinishLoading(self)
