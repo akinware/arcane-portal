@@ -309,7 +309,7 @@ struct SettingsGamePortSection: View {
             id: "gp-gog",
             subtitle: gp.gogSignedIn
                 ? (gp.gogLibrary.isEmpty
-                    ? L10n.text("Connected · DRM-free Windows downloads ready.")
+                    ? L10n.text("Connected · DRM-free Windows downloads ready")
                     : L10n.format("Connected · %lld Windows titles available.", [Int64(gp.gogLibrary.count)]))
                 : L10n.text("Download and launch DRM-free GOG games directly without running GOG Galaxy."),
             info: L10n.format("Uses gogdl %@ (GPL-3.0 license).", [GOGStorefront.version]),

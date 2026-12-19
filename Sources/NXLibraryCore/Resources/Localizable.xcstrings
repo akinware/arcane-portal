@@ -102979,53 +102979,6 @@
         }
       }
     },
-    "Connected · DRM-free Windows downloads ready.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected · DRM-free Windows downloads ready."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connesso · Download Windows senza DRM pronti."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecté · Téléchargements Windows sans DRM prêts."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbunden · DRM-freie Windows-Downloads bereit."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectado · Descargas de Windows sin DRM listas."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectado · Downloads Windows sem DRM prontos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连接 · 无 DRM Windows 游戏可下载。"
-          }
-        }
-      }
-    },
     "Connected · Loading your GOG library…": {
       "extractionState": "manual",
       "localizations": {
