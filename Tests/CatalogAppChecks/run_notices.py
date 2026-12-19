@@ -4,13 +4,14 @@
 Run after swift test on macOS. Core I/O uses generated temporary data only.
 The host substitutes the surrounding view model, not the methods being checked.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
+
 
 def method(source, signature):
     # A member made internal by a split is found without its old `private `.

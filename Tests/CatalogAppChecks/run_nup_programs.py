@@ -4,11 +4,11 @@
 An optional immutable engine snapshot runs its synthetic edition fixture through
 Arcane's actual embedded Python probe. No checkout, game content or keys are used.
 """
-from pathlib import Path
 import argparse
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
