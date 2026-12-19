@@ -432,6 +432,17 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
     private final class GatedModelHarness {
         var currentRootPath: String
         var busy: String?
+        var isLaunching = false {
+            didSet { revalidateStorageIfNeeded() }
+        }
+        var isRunning = false {
+            didSet { revalidateStorageIfNeeded() }
+        }
+        var isDownloadActive = false {
+            didSet { revalidateStorageIfNeeded() }
+        }
+        var pendingStorageRevalidation = false
+        var resolveStorageWork: (@Sendable () async -> String)?
         var publishedCatalog: [String: String] = [:]
         var diskCatalogByRoot: [String: [String: String]] = [:]
         var reloadCount = 0
@@ -442,6 +453,10 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         let refreshCoordinator: CoalescedSnapshotRefresh<[String: String], [String: String]>
         let storageResolver = OrderedEventResolver<String>(priority: .userInitiated)
         let scanGate: KeyedScanGate
+
+        private var isStorageChangeBlocked: Bool {
+            busy != nil || isLaunching || isRunning || isDownloadActive
+        }
 
         init(initialRoot: String, scanGate: KeyedScanGate) {
             self.currentRootPath = initialRoot
@@ -479,6 +494,7 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         func reloadStorage(root: String) {
             reloadCount += 1
             jobContextGeneration &+= 1
+            pendingStorageRevalidation = false
             storageResolver.invalidate()
             currentRootPath = root
             refreshCoordinator.invalidate(rootKey: root)
@@ -487,6 +503,7 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
 
         func cancelPendingRefreshes() {
             jobContextGeneration &+= 1
+            pendingStorageRevalidation = false
             storageResolver.cancel()
             refreshCoordinator.cancel()
         }
@@ -533,6 +550,7 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
                 busy = nil
                 activeJobID = nil
             }
+            defer { revalidateStorageIfNeeded() }
             guard !Task.isCancelled,
                   currentRootPath == jobRoot,
                   jobContextGeneration == expectedContextGeneration else {
@@ -551,13 +569,28 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
             return refreshOutcome
         }
 
-        func storageMayHaveChanged(work: @escaping @Sendable () async -> String) {
-            guard busy == nil else { return }
+        private func revalidateStorageIfNeeded() {
+            guard pendingStorageRevalidation, !isStorageChangeBlocked else { return }
+            storageMayHaveChanged()
+        }
+
+        func storageMayHaveChanged(work: (@Sendable () async -> String)? = nil) {
+            storageResolver.invalidate()
+            guard !isStorageChangeBlocked else {
+                pendingStorageRevalidation = true
+                return
+            }
+            pendingStorageRevalidation = false
             let previousRoot = currentRootPath
+            let workClosure = work ?? resolveStorageWork ?? { previousRoot }
             storageResolver.resolve(
-                work: work,
+                work: workClosure,
                 deliver: { [weak self] wanted in
-                    guard let self, self.busy == nil else { return }
+                    guard let self else { return }
+                    guard !self.isStorageChangeBlocked else {
+                        self.pendingStorageRevalidation = true
+                        return
+                    }
                     guard wanted != self.currentRootPath, self.currentRootPath == previousRoot else {
                         self.refresh()
                         return
@@ -856,5 +889,231 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         XCTAssertEqual(model.storageResolver.deliveredResolutions, 0)
 
         await scanGate.release("/Volumes/C#2")
+    }
+
+    @MainActor
+    func testGuardedStorageNotificationDuringBusyInvalidatesPendingMountAndReResolvesOnceSafe() async {
+        let scanGate = KeyedScanGate()
+        let resolveGate = KeyedScanGate()
+        let workGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+        model.diskCatalogByRoot["/Volumes/A"] = ["a": "Game A"]
+        model.diskCatalogByRoot["/Volumes/B"] = ["b": "Game B"]
+        model.resolveStorageWork = {
+            await resolveGate.enter("recheck-A")
+            return "/Volumes/A"
+        }
+
+        // 1. Start on A. Hold an older mount resolution that captured B.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("mount-B")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("mount-B")
+        let mountGeneration = model.storageResolver.generation
+
+        // 2. Start a job on A. Send an unmount event for B through the guarded entry point while busy is set.
+        var observedRootInThen: String?
+        var observedCatalogInThen: [String: String]?
+        let jobTask = model.runJob(title: "Job on A", then: {
+            observedRootInThen = model.currentRootPath
+            observedCatalogInThen = model.publishedCatalog
+        }) {
+            await workGate.enter("job-A")
+        }
+        await workGate.waitForEnter("job-A")
+        XCTAssertEqual(model.busy, "Job on A")
+
+        model.storageMayHaveChanged()
+        XCTAssertGreaterThan(
+            model.storageResolver.generation,
+            mountGeneration,
+            "guarded storageMayHaveChanged() must invalidate pending resolution before returning on busy"
+        )
+        XCTAssertTrue(model.pendingStorageRevalidation)
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+        XCTAssertEqual(model.reloadCount, 0)
+
+        // 3. Finish the job and publish A. The normal success callback must observe A.
+        await workGate.release("job-A")
+        await scanGate.waitForEnter("/Volumes/A#1")
+        await scanGate.release("/Volumes/A#1")
+        let outcome = await jobTask?.value
+
+        XCTAssertEqual(outcome, .published)
+        XCTAssertNil(model.busy)
+        XCTAssertEqual(observedRootInThen, "/Volumes/A")
+        XCTAssertEqual(observedCatalogInThen, ["a": "Game A"])
+
+        // Deferred re-resolution started once the job safely finished.
+        await resolveGate.waitForEnter("recheck-A")
+        XCTAssertFalse(model.pendingStorageRevalidation)
+
+        // 4. Release the old mount result (capturing B): MUST be discarded and never switch to B.
+        await resolveGate.release("mount-B")
+        while model.storageResolver.completedResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A", "late mount B must not switch root after busy clears")
+        XCTAssertEqual(model.publishedCatalog, ["a": "Game A"])
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 1)
+        XCTAssertEqual(model.storageResolver.deliveredResolutions, 0)
+
+        // Release deferred re-resolution (returns A): delivers and keeps A.
+        await resolveGate.release("recheck-A")
+        while model.storageResolver.completedResolutions < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertEqual(model.storageResolver.deliveredResolutions, 1)
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 1)
+
+        model.cancelPendingRefreshes()
+        await scanGate.release("/Volumes/A#2")
+    }
+
+    @MainActor
+    func testGuardedStorageNotificationBlockedDuringLaunchOrDownloadInvalidatesPendingAndSwitchesWhenSafe() async {
+        let scanGate = KeyedScanGate()
+        let resolveGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+        model.diskCatalogByRoot["/Volumes/A"] = ["a": "Game A"]
+        model.diskCatalogByRoot["/Volumes/C"] = ["c": "Game C"]
+        model.diskCatalogByRoot["/Volumes/D"] = ["d": "Game D"]
+
+        // Hold an older mount resolution returning B.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("mount-B")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("mount-B")
+
+        // Block with launching, then send a storage notification whose latest disk state is C.
+        model.isLaunching = true
+        model.resolveStorageWork = {
+            await resolveGate.enter("recheck-C")
+            return "/Volumes/C"
+        }
+        model.storageMayHaveChanged()
+        XCTAssertTrue(model.pendingStorageRevalidation)
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+
+        // Late mount-B completes while launching: must be discarded and not switch to B.
+        await resolveGate.release("mount-B")
+        while model.storageResolver.completedResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 1)
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+
+        // Transition launching -> running: still blocked, no folder switch yet.
+        model.isRunning = true
+        model.isLaunching = false
+        XCTAssertTrue(model.pendingStorageRevalidation)
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+        XCTAssertEqual(model.reloadCount, 0)
+
+        // Game exits (isRunning = false): deferred re-resolution runs and switches to C.
+        model.isRunning = false
+        await resolveGate.waitForEnter("recheck-C")
+        await resolveGate.release("recheck-C")
+        await scanGate.waitForEnter("/Volumes/C#2")
+        await scanGate.release("/Volumes/C#2")
+        while model.refreshCoordinator.isInFlight {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/C")
+        XCTAssertEqual(model.publishedCatalog, ["c": "Game C"])
+        XCTAssertEqual(model.reloadCount, 1)
+
+        // Active download also blocks folder changes, invalidates pending resolution, and switches once done.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("stale-B-2")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("stale-B-2")
+        model.isDownloadActive = true
+        model.resolveStorageWork = {
+            await resolveGate.enter("recheck-D")
+            return "/Volumes/D"
+        }
+        model.storageMayHaveChanged()
+        await resolveGate.release("stale-B-2")
+        while model.storageResolver.completedResolutions < 3 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/C")
+        XCTAssertEqual(model.storageResolver.discardedResolutions, 2)
+
+        model.isDownloadActive = false
+        await resolveGate.waitForEnter("recheck-D")
+        await resolveGate.release("recheck-D")
+        await scanGate.waitForEnter("/Volumes/D#4")
+        await scanGate.release("/Volumes/D#4")
+        while model.refreshCoordinator.isInFlight {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/D")
+        XCTAssertEqual(model.publishedCatalog, ["d": "Game D"])
+        XCTAssertEqual(model.reloadCount, 2)
+    }
+
+    @MainActor
+    func testGuardedStorageDeliveryDuringBusyDefersAndReResolvesOnceSafe() async {
+        let scanGate = KeyedScanGate()
+        let resolveGate = KeyedScanGate()
+        let workGate = KeyedScanGate()
+        let model = GatedModelHarness(initialRoot: "/Volumes/A", scanGate: scanGate)
+        model.diskCatalogByRoot["/Volumes/A"] = ["a": "Game A"]
+        model.diskCatalogByRoot["/Volumes/B"] = ["b": "Game B"]
+        model.resolveStorageWork = {
+            await resolveGate.enter("recheck-B")
+            return "/Volumes/B"
+        }
+
+        // Hold mount resolution returning B, then start a job on A before it finishes.
+        model.storageMayHaveChanged {
+            await resolveGate.enter("mount-B")
+            return "/Volumes/B"
+        }
+        await resolveGate.waitForEnter("mount-B")
+
+        var observedRootInThen: String?
+        let jobTask = model.runJob(title: "Job on A", then: {
+            observedRootInThen = model.currentRootPath
+        }) {
+            await workGate.enter("job-A")
+        }
+        await workGate.waitForEnter("job-A")
+
+        // Mount-B finishes WHILE busy is set: delivery guard keeps A active and defers revalidation.
+        await resolveGate.release("mount-B")
+        while model.storageResolver.completedResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/A")
+        XCTAssertEqual(model.reloadCount, 0)
+        XCTAssertTrue(model.pendingStorageRevalidation)
+
+        // Finish job on A: callback sees A, then deferred revalidation safely switches to B.
+        await workGate.release("job-A")
+        await scanGate.waitForEnter("/Volumes/A#1")
+        await scanGate.release("/Volumes/A#1")
+        let outcome = await jobTask?.value
+        XCTAssertEqual(outcome, .published)
+        XCTAssertEqual(observedRootInThen, "/Volumes/A")
+
+        await resolveGate.waitForEnter("recheck-B")
+        await resolveGate.release("recheck-B")
+        await scanGate.waitForEnter("/Volumes/B#3")
+        await scanGate.release("/Volumes/B#3")
+        while model.refreshCoordinator.isInFlight {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.currentRootPath, "/Volumes/B")
+        XCTAssertEqual(model.publishedCatalog, ["b": "Game B"])
+        XCTAssertEqual(model.reloadCount, 1)
     }
 }

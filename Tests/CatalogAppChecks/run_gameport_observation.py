@@ -47,6 +47,7 @@ def check_static_invariants():
         'refreshCoordinator',
         'playtimeCoordinator',
         'storageResolver',
+        'pendingStorageRevalidation',
         'jobContextGeneration',
         'activeJobID',
         'launchMonitorTask',

@@ -48,12 +48,28 @@ def check_static_invariants():
     assert job_block.index('await self.refreshAsync()') < job_block.index('then?()'), (
         'job(_:then:onError:_:) must await refreshAsync() before running then?()'
     )
+    assert 'revalidateStorageIfNeeded()' in job_block, (
+        'completeJob must trigger deferred storage revalidation after clearing busy and finishing'
+    )
 
     reload_block = slice_between(model, 'func reloadStorage(', 'func storageMayHaveChanged()')
     assert 'storageResolver.invalidate()' in reload_block, 'reloadStorage must invalidate pending storage resolutions'
+    assert 'pendingStorageRevalidation = false' in reload_block, 'reloadStorage must clear pendingStorageRevalidation'
     assert 'jobContextGeneration &+= 1' in reload_block, 'reloadStorage must bump jobContextGeneration'
 
     storage_block = slice_between(model, 'func storageMayHaveChanged() {', 'func refresh() {')
+    assert 'storageResolver.invalidate()' in storage_block, (
+        'storageMayHaveChanged() must invalidate any pending resolution on every storage notification'
+    )
+    assert 'guard !isStorageChangeBlocked else' in storage_block, (
+        'storageMayHaveChanged() must guard folder changes with isStorageChangeBlocked'
+    )
+    assert storage_block.index('storageResolver.invalidate()') < storage_block.index('guard !isStorageChangeBlocked else'), (
+        'storageMayHaveChanged() must invalidate pending resolutions BEFORE the activity guards'
+    )
+    assert 'pendingStorageRevalidation = true' in storage_block, (
+        'storageMayHaveChanged() must mark pendingStorageRevalidation when blocked by activity'
+    )
     assert 'storageResolver.resolve(' in storage_block, 'storageMayHaveChanged() must order resolutions via storageResolver'
     assert 'StoragePreference.offlineRoot()' in storage_block, 'storageMayHaveChanged() must resolve storageOffline'
     assert storage_block.index('StoragePreference.offlineRoot()') < storage_block.index('The drive with your GamePort games is not connected'), (
@@ -62,6 +78,7 @@ def check_static_invariants():
 
     cancel_block = slice_between(model, 'func cancelPendingRefreshes() {', 'private func applyRefreshSnapshot(')
     assert 'storageResolver.cancel()' in cancel_block, 'cancelPendingRefreshes() must cancel pending storage resolutions'
+    assert 'pendingStorageRevalidation = false' in cancel_block, 'cancelPendingRefreshes() must clear pendingStorageRevalidation'
     assert 'jobContextGeneration &+= 1' in cancel_block, 'cancelPendingRefreshes() must bump jobContextGeneration'
 
 
@@ -549,6 +566,93 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
         }
         require(resState.activeRoot == "/Volumes/A" && resolver.discardedResolutions == 2,
                 "OrderedEventResolver.invalidate() discarded pending resolution on explicit folder change")
+
+        // 8. Model-level guarded storageMayHaveChanged(): unmount while busy invalidates pending mount B and re-resolves once safe
+        @MainActor final class GuardedStorageModel {
+            var currentRoot = "/Volumes/A"
+            var publishedRoot = "/Volumes/A"
+            var busy: String?
+            var pendingStorageRevalidation = false
+            var reloadCount = 0
+            let storageResolver = OrderedEventResolver<String>(priority: .userInitiated)
+            var nextResolveWork: (@Sendable () async -> String)?
+
+            func reloadStorage(_ root: String) {
+                reloadCount += 1
+                pendingStorageRevalidation = false
+                storageResolver.invalidate()
+                currentRoot = root
+                publishedRoot = root
+            }
+
+            func storageMayHaveChanged(work: (@Sendable () async -> String)? = nil) {
+                storageResolver.invalidate()
+                guard busy == nil else {
+                    pendingStorageRevalidation = true
+                    return
+                }
+                pendingStorageRevalidation = false
+                let previousRoot = currentRoot
+                let closure = work ?? nextResolveWork ?? { previousRoot }
+                storageResolver.resolve(
+                    work: closure,
+                    deliver: { [weak self] wanted in
+                        guard let self else { return }
+                        guard self.busy == nil else {
+                            self.pendingStorageRevalidation = true
+                            return
+                        }
+                        guard wanted != self.currentRoot, self.currentRoot == previousRoot else {
+                            self.publishedRoot = self.currentRoot
+                            return
+                        }
+                        self.reloadStorage(wanted)
+                    }
+                )
+            }
+
+            func finishJobOnCurrentRoot() {
+                busy = nil
+                publishedRoot = currentRoot
+                if pendingStorageRevalidation && busy == nil {
+                    storageMayHaveChanged()
+                }
+            }
+        }
+        let guardedModel = GuardedStorageModel()
+        let guardedGate = KeyedGate()
+        guardedModel.nextResolveWork = {
+            await guardedGate.enter("recheck-A")
+            return "/Volumes/A"
+        }
+        // Step 1: Start on A, hold pending mount returning B.
+        guardedModel.storageMayHaveChanged {
+            await guardedGate.enter("mount-B")
+            return "/Volumes/B"
+        }
+        await guardedGate.waitForEnter("mount-B")
+        let genBeforeBusyUnmount = guardedModel.storageResolver.generation
+        // Step 2: Start job on A, send unmount while busy is set.
+        guardedModel.busy = "Job A"
+        guardedModel.storageMayHaveChanged()
+        require(guardedModel.storageResolver.generation > genBeforeBusyUnmount && guardedModel.pendingStorageRevalidation,
+                "guarded storageMayHaveChanged() invalidated pending mount B before returning on busy")
+        // Step 3: Finish job and publish A.
+        guardedModel.finishJobOnCurrentRoot()
+        await guardedGate.waitForEnter("recheck-A")
+        // Step 4: Release old mount B -> must be discarded and never switch to B.
+        await guardedGate.release("mount-B")
+        while guardedModel.storageResolver.completedResolutions < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(guardedModel.currentRoot == "/Volumes/A" && guardedModel.publishedRoot == "/Volumes/A" && guardedModel.reloadCount == 0 && guardedModel.storageResolver.discardedResolutions == 1,
+                "late mount B after busy cleared was discarded and did not switch active or published root to B")
+        await guardedGate.release("recheck-A")
+        while guardedModel.storageResolver.completedResolutions < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(guardedModel.currentRoot == "/Volumes/A" && guardedModel.storageResolver.deliveredResolutions == 1,
+                "deferred re-resolution ran once safe and kept root on A")
 
         exit(failures == 0 ? 0 : 1)
     }

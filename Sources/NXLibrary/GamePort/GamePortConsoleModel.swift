@@ -151,7 +151,9 @@ final class GamePortConsoleModel {
     @ObservationIgnored private var highballPlaytime: [String: LauncherPlaytime] = [:]
     var externalEnv: ExternalEnvironment = .empty
     var communityVerdicts: [Int: [CommunityVerdict]] = [:]
-    var launchState: LaunchState = .idle
+    var launchState: LaunchState = .idle {
+        didSet { revalidateStorageIfNeeded() }
+    }
     var busy: String?
     var pendingStorageMove: PendingStorageMove?
     /// Storefront OAuth prompt presented as a Selene overlay in Settings.
@@ -165,7 +167,9 @@ final class GamePortConsoleModel {
     var statusLog: [String] = []
     /// Scoped per-game or per-profile Spotlight errors with Dismiss and Retry actions.
     var gameErrors: [GamePortGameErrorKey: GamePortGameError] = [:]
-    var steamDownload: SteamDownloadSession?
+    var steamDownload: SteamDownloadSession? = nil {
+        didSet { revalidateStorageIfNeeded() }
+    }
     var steamDownloadPresented = false
     /// A Windows game Play handed to Mac Steam, while GamePort watches for it (`startInMacSteam`).
     var macSteamStart: MacSteamStart?
@@ -182,6 +186,7 @@ final class GamePortConsoleModel {
     @ObservationIgnored private var refreshCoordinator: CoalescedSnapshotRefresh<RefreshInput, GamePortRefreshSnapshot>!
     @ObservationIgnored private var playtimeCoordinator: CoalescedSnapshotRefresh<PlaytimeInput, GamePortPlaytimeSnapshot>!
     @ObservationIgnored private var storageResolver = OrderedEventResolver<ResolvedStorage>(priority: .userInitiated)
+    @ObservationIgnored private var pendingStorageRevalidation = false
     @ObservationIgnored private var jobContextGeneration: UInt64 = 0
     @ObservationIgnored private var activeJobID: UUID?
     @ObservationIgnored private var launchMonitorTask: Task<Void, Never>?
@@ -331,6 +336,7 @@ final class GamePortConsoleModel {
 
     func reloadStorage(paths: Paths? = nil, storageOffline: URL? = nil) {
         jobContextGeneration &+= 1
+        pendingStorageRevalidation = false
         storageResolver.invalidate()
         needsInitialStorageResolution = false
         needsCachedVerdictsLoad = true
@@ -349,11 +355,32 @@ final class GamePortConsoleModel {
         refreshCommunityVerdicts()
     }
 
+    private var isStorageChangeBlocked: Bool {
+        if busy != nil || launchState.isLaunching || steamDownload?.isActive == true {
+            return true
+        }
+        if case .running = launchState {
+            return true
+        }
+        return false
+    }
+
+    private func revalidateStorageIfNeeded() {
+        guard pendingStorageRevalidation, !isStorageChangeBlocked else { return }
+        storageMayHaveChanged()
+    }
+
     /// Switches to the chosen folder when its drive came back, or to the internal one when it went away,
     /// and says so. Not while a game or a job runs: their files must not change place under them.
     func storageMayHaveChanged() {
-        guard busy == nil, !launchState.isLaunching, steamDownload?.isActive != true else { return }
-        if case .running = launchState { return }
+        // Always invalidate any earlier in-flight storage resolution on every new storage notification
+        // before checking activity guards so a stale resolution cannot land once activity clears.
+        storageResolver.invalidate()
+        guard !isStorageChangeBlocked else {
+            pendingStorageRevalidation = true
+            return
+        }
+        pendingStorageRevalidation = false
         let previousRoot = currentRootPath
         storageResolver.resolve(
             work: {
@@ -364,8 +391,10 @@ final class GamePortConsoleModel {
             },
             deliver: { [weak self] resolved in
                 guard let self else { return }
-                guard self.busy == nil, !self.launchState.isLaunching, self.steamDownload?.isActive != true else { return }
-                if case .running = self.launchState { return }
+                guard !self.isStorageChangeBlocked else {
+                    self.pendingStorageRevalidation = true
+                    return
+                }
                 let wanted = resolved.paths.root.standardizedFileURL.path
                 guard wanted != self.currentRootPath, self.currentRootPath == previousRoot else {
                     self.refresh()
@@ -421,6 +450,7 @@ final class GamePortConsoleModel {
     /// (e.g. on dismissal or quit), discarding late completions and resuming awaiting callers.
     func cancelPendingRefreshes() {
         jobContextGeneration &+= 1
+        pendingStorageRevalidation = false
         storageResolver.cancel()
         refreshCoordinator.cancel()
         playtimeCoordinator.cancel()
@@ -1145,6 +1175,7 @@ final class GamePortConsoleModel {
             busy = nil
             activeJobID = nil
         }
+        defer { revalidateStorageIfNeeded() }
         guard !Task.isCancelled,
               currentRootPath == jobRoot,
               jobContextGeneration == expectedContextGeneration else {
