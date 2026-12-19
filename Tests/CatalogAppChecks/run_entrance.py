@@ -113,13 +113,37 @@ final class InputHost {
         func require(_ ok: @autoclosure () -> Bool, _ message: String) {
             if !ok() { failures += 1; print("FAIL: " + message) }
         }
-        for phase: SpotlightEntrance.Phase in [.covered, .waiting, .playing] {
-            let input = InputHost()
-            input.entrance = phase
-            input.receive(Notification(name: .init("fixture"), object: GamepadAction.confirm))
-            require(input.handled.isEmpty && input.entrance == phase,
-                    "A press during the entrance must neither act nor skip it (phase \(phase))")
-        }
+        let covered = InputHost()
+        covered.entrance = .covered
+        covered.receive(Notification(name: .init("fixture"), object: GamepadAction.confirm))
+        covered.receive(Notification(name: .init("fixture"), object: GamepadAction.navigateRight))
+        require(covered.handled.isEmpty && covered.entrance == .covered,
+                "A press while covered must neither act nor skip the entrance")
+
+        let waitingConfirm = InputHost()
+        waitingConfirm.entrance = .waiting
+        waitingConfirm.receive(Notification(name: .init("fixture"), object: GamepadAction.confirm))
+        require(waitingConfirm.handled.isEmpty && waitingConfirm.entrance == .landed,
+                "Confirm during waiting must land the entrance without activating an unseen tile")
+
+        let waitingMove = InputHost()
+        waitingMove.entrance = .waiting
+        waitingMove.receive(Notification(name: .init("fixture"), object: GamepadAction.navigateRight))
+        require(waitingMove.handled == [.navigateRight] && waitingMove.entrance == .landed,
+                "Navigation during waiting must land the entrance and act immediately")
+
+        let playingMove = InputHost()
+        playingMove.entrance = .playing
+        playingMove.receive(Notification(name: .init("fixture"), object: GamepadAction.navigateRight))
+        require(playingMove.handled == [.navigateRight] && playingMove.entrance == .landed,
+                "Navigation during playing must land the entrance and act immediately")
+
+        let playingConfirm = InputHost()
+        playingConfirm.entrance = .playing
+        playingConfirm.receive(Notification(name: .init("fixture"), object: GamepadAction.confirm))
+        require(playingConfirm.handled == [.confirm] && playingConfirm.entrance == .landed,
+                "Confirm during playing must land the entrance and act immediately")
+
         let landed = InputHost()
         landed.entrance = .landed
         landed.receive(Notification(name: .init("fixture"), object: GamepadAction.confirm))
@@ -151,7 +175,7 @@ final class InputHost {
             require(LaunchReveal.frames == 1, "Later frames must not release the reveal gate twice")
         }
         if failures > 0 { exit(1) }
-        print("Entrance checks passed: no skip during the entrance, covers, presentation readiness of the link's drawable.")
+        print("Entrance checks passed: skippable waiting/playing, covered stays blocked, presentation readiness of the link's drawable.")
     }
 }
 '''

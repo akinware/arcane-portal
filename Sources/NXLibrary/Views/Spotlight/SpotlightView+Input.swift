@@ -6,8 +6,13 @@ import ArcanePorting
 /// Spotlight's controller, keyboard and pointer input.
 extension SpotlightView {
     func handle(_ action: GamepadAction) {
-        // The entrance plays to its end: no press skips it or acts underneath.
-        guard entrance.takesInput else { return }
+        if !entrance.takesInput {
+            guard entrance.canSkip else { return }
+            let wasWaiting = entrance == .waiting
+            landEntrance()
+            // Never launch an unseen tile if the player pressed confirm while the row was still hidden.
+            if wasWaiting, action == .confirm { return }
+        }
         if viewer != nil { return handleViewer(action) }
         if achievementsScreen != nil { return handleAchievements(action) }
         if viewModel.spotlight.isLifted { return handleLifted(action) }
@@ -450,7 +455,7 @@ extension SpotlightView {
 
     func installKeyMonitor() {
         guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown]) { event in
             // An alert or sheet owns Return and Esc; consuming them here would
             // replay the action that raised the alert.
             guard !router.isMenuPresented,
@@ -469,12 +474,31 @@ extension SpotlightView {
                   window.attachedSheet == nil,
                   NSApp.modalWindow == nil,
                   !(window.firstResponder is NSText) else { return event }
-            // The entrance plays to its end: keys and the wheel are taken; ⌘, ⌃ and ⌥ shortcuts still pass.
+            // First non-shortcut input skips `.waiting` or `.playing`; `.covered` stays blocked, and ⌘/⌃/⌥ pass.
             if !entrance.takesInput {
-                let shortcut = event.type == .keyDown
-                    && !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-                return shortcut ? event : nil
+                if event.type == .keyDown,
+                   !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    return event
+                }
+                guard entrance.canSkip else {
+                    return event.type == .leftMouseDown ? event : nil
+                }
+                if event.type == .scrollWheel,
+                   event.scrollingDeltaX == 0, event.scrollingDeltaY == 0 {
+                    return nil
+                }
+                let wasWaiting = entrance == .waiting
+                landEntrance()
+                if event.type == .leftMouseDown {
+                    // Consume a click during `.waiting` so hidden tiles are never activated blindly.
+                    return wasWaiting ? nil : event
+                }
+                if wasWaiting, event.type == .keyDown, event.keyCode == 36 || event.keyCode == 49 {
+                    // Consume Return/Space during `.waiting` so hidden tiles are never launched blindly.
+                    return nil
+                }
             }
+            if event.type == .leftMouseDown { return event }
             if event.type == .scrollWheel {
                 // The Achievements screen's list takes the wheel on its own offset, like a mod panel's
                 // description: a notch glides, a trackpad follows the fingers; the page beneath stays.
