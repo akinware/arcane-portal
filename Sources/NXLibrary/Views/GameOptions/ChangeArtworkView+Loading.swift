@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// Loading: the slot's candidates and their previews, a source's browse results, the pick and the automatic icon.

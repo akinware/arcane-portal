@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// Input: tabs, moving the focus, back and close, choosing, the gamepad and the key monitor.

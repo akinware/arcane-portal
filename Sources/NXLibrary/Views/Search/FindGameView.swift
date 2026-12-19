@@ -15,7 +15,7 @@ struct FindGameView: View {
     @ObservedObject var playSessions: PlaySessionStore
     let artwork: ArtworkStore
     /// Windows games (CrossOver, Mac Steam, GamePort, other stores) are found too.
-    @ObservedObject private var hub = GamePortConsoleModel.shared
+    private var hub: GamePortConsoleModel
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -23,6 +23,18 @@ struct FindGameView: View {
     /// nil while the field has focus; otherwise the result under focus.
     @State private var focused: Int?
     @FocusState private var fieldFocused: Bool
+
+    init(router: AppRouter,
+         viewModel: AppViewModel,
+         playSessions: PlaySessionStore,
+         artwork: ArtworkStore,
+         hub: GamePortConsoleModel = .shared) {
+        self.router = router
+        self.viewModel = viewModel
+        self.playSessions = playSessions
+        self.artwork = artwork
+        self.hub = hub
+    }
 
     private static let columns = 6
     private static let limit = 12

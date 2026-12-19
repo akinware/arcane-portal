@@ -63,6 +63,50 @@ struct LifecycleProbeView: View {
     }
 }
 
+enum ProbeScreen {
+    case spotlight
+    case windowsGames
+    case console
+}
+
+struct ScreenSwitchProbeView: View {
+    let screen: ProbeScreen
+    var body: some View {
+        ZStack {
+            switch screen {
+            case .spotlight:
+                Color.clear
+                    .onLocalEvents(
+                        matching: [.keyDown, .scrollWheel, .leftMouseDown],
+                        isEnabled: { screen == .spotlight },
+                        perform: { $0 }
+                    )
+            case .windowsGames:
+                Color.clear
+                    .onLocalKeyDown(
+                        isEnabled: { screen == .windowsGames },
+                        perform: { $0 }
+                    )
+            case .console:
+                Color.clear
+                    .onLocalKeyDown(
+                        isEnabled: { screen == .console },
+                        textFieldPolicy: .allowCustomHandler,
+                        allowModifierKeys: true,
+                        perform: { $0 }
+                    )
+            }
+        }
+        .frame(width: 100, height: 100)
+        .onLocalKeyDown(
+            isEnabled: { true },
+            textFieldPolicy: .allowCustomHandler,
+            allowModifierKeys: true,
+            perform: { $0 }
+        )
+    }
+}
+
 @MainActor func makeKeyEvent(
     keyCode: UInt16,
     modifiers: NSEvent.ModifierFlags = [],
@@ -225,8 +269,51 @@ struct LifecycleProbeView: View {
         mainWindow.contentView = nil
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
 
+        // 9. Shortcut routing across screen changes (Spotlight -> Windows Games -> Console -> Spotlight)
+        let screenHost = NSHostingView(rootView: ScreenSwitchProbeView(screen: .spotlight))
+        screenHost.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        mainWindow.contentView = screenHost
+        for nextScreen in [ProbeScreen.spotlight, .windowsGames, .console, .spotlight] {
+            screenHost.rootView = ScreenSwitchProbeView(screen: nextScreen)
+            for _ in 0..<3 {
+                screenHost.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            // Shell shortcuts (Tab, Cmd+F, Cmd+,) must pass through per-screen guards after every screen change.
+            let tabEvent = makeKeyEvent(keyCode: 48)
+            let cmdComma = makeKeyEvent(keyCode: 43, modifiers: [.command])
+            let cmdF = makeKeyEvent(keyCode: 3, modifiers: [.command])
+            require(KeyDownActionMapper.action(for: tabEvent, includeSecondaryShortcuts: true, includeTabShortcuts: true) == nil,
+                    "Tab must pass through KeyDownActionMapper to the shell after screen change")
+            require(LocalEventGuard.hasDisallowedModifiers(cmdComma),
+                    "Cmd+, must pass through per-screen monitors to the shell after screen change")
+            require(LocalEventGuard.hasDisallowedModifiers(cmdF),
+                    "Cmd+F must pass through default per-screen monitors after screen change")
+            switch nextScreen {
+            case .spotlight:
+                require(KeyDownActionMapper.action(for: 7, includeSecondaryShortcuts: true, includeTabShortcuts: true) == .secondaryAction,
+                        "Spotlight must route X to .secondaryAction")
+                require(KeyDownActionMapper.action(for: escEvent, override: { _, mapped in mapped == .cancel ? nil : mapped }) == nil,
+                        "Spotlight row must allow Esc fallthrough to the shell")
+            case .windowsGames:
+                require(KeyDownActionMapper.action(for: 12, includeTabShortcuts: true) == .tabPrevious,
+                        "Windows Games must route Q to .tabPrevious after screen change")
+                require(KeyDownActionMapper.action(for: 7, includeSecondaryShortcuts: false, includeTabShortcuts: true) == nil,
+                        "Windows Games must not consume Spotlight-only X shortcut")
+                require(KeyDownActionMapper.action(for: escEvent, includeTabShortcuts: true) == .cancel,
+                        "Windows Games must route Esc to .cancel after screen change")
+            case .console:
+                require(LocalEventGuard.canHandle(window: mainWindow, textFieldPolicy: .allowCustomHandler),
+                        "Console custom handler must remain active after screen change")
+                require(KeyDownActionMapper.action(for: escEvent) == .cancel,
+                        "Console must route Esc to .cancel after screen change")
+            }
+        }
+        mainWindow.contentView = nil
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+
         if failures > 0 { exit(1) }
-        print("LocalKeyDownMonitor checks passed: Escape/Cancel, native menus, sheets, modals, NSText, modifiers, fullscreen.")
+        print("LocalKeyDownMonitor checks passed: Escape/Cancel, native menus, sheets, modals, NSText, modifiers, fullscreen, screen changes.")
     }
 }
 '''
