@@ -119,7 +119,7 @@ private struct SeleneRowFocusModifier: ViewModifier {
                     .strokeBorder(SeleneTheme.focus, lineWidth: canvas.u(2))
                     .opacity(focused ? 1 : 0)
             }
-            .animation(SeleneTheme.focusIn, value: focused)
+            .seleneAnimation(SeleneTheme.focusIn, value: focused)
     }
 }
 
@@ -182,6 +182,31 @@ extension EnvironmentValues {
         get { self[SeleneReduceMotionKey.self] }
         set { self[SeleneReduceMotionKey.self] = newValue }
     }
+}
+
+private struct SeleneAnimationModifier<V: Equatable>: ViewModifier {
+    @Environment(\.seleneReduceMotion) private var reduceMotion
+    let animation: Animation?
+    let value: V
+
+    func body(content: Content) -> some View {
+        content.animation(SeleneMotion.resolve(animation, reduceMotion: reduceMotion), value: value)
+    }
+}
+
+extension View {
+    /// Applies `animation` only when `seleneReduceMotion` is false.
+    func seleneAnimation<V: Equatable>(_ animation: Animation?, value: V) -> some View {
+        modifier(SeleneAnimationModifier(animation: animation, value: value))
+    }
+}
+
+/// Runs `body` inside `withAnimation` only when `reduceMotion` is false.
+@discardableResult
+func withSeleneAnimation<Result>(_ animation: Animation? = .default,
+                                 reduceMotion: Bool,
+                                 _ body: () throws -> Result) rethrows -> Result {
+    try withAnimation(SeleneMotion.resolve(animation, reduceMotion: reduceMotion), body)
 }
 
 extension Color {

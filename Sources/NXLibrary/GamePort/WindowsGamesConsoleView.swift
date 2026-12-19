@@ -858,18 +858,22 @@ struct WindowsGamesConsoleView: View {
                     HStack(spacing: 6) {
                         ForEach(FilterTab.allCases) { t in
                             let active = tab == t && query.isEmpty
-                            Button(L10n.text(t.rawValue)) {
+                            Button {
                                 tab = t
                                 query = ""
                                 focusPane = .catalog
                                 stageActionIndex = 0
                                 SoundEffectService.shared.play(.click)
+                            } label: {
+                                Text(L10n.text(t.rawValue))
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .frame(minWidth: 24, minHeight: 24)
+                                    .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
+                                    .foregroundStyle(.white)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
-                            .foregroundStyle(.white)
                             .accessibilityAddTraits(active ? .isSelected : [])
                             .id(t)
                         }
