@@ -33,6 +33,7 @@ struct WindowsOptionsView: View {
         case favorite
         case changeArtwork
         case hideFromLibrary
+        case uninstallGame
         // Graphics & Engine
         case useGamePortSettings
         case engine
@@ -92,9 +93,26 @@ struct WindowsOptionsView: View {
         }
     }
 
+    private enum PendingConfirmation: Equatable {
+        case deleteSnapshot(Profile, GamePortKit.Snapshot)
+        case uninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan)
+        case permanentUninstall(
+            title: String,
+            profileID: String?,
+            steamAppID: Int?,
+            plan: GamePortUninstallPlan,
+            reason: String,
+            preserveSaves: Bool,
+            preservedSavesURL: URL?
+        )
+    }
+
     @State private var level: Level = .main
     @State private var pickedRow: RowID?
     @State private var keyMonitor: Any?
+    @State private var confirmation: PendingConfirmation?
+    @State private var confirmFocus: SeleneConfirmButton = .cancel
+    @State private var preserveSavesOnUninstall = true
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -122,6 +140,11 @@ struct WindowsOptionsView: View {
     private var others: [HubPlayRoute] { gp.otherRoutes(for: current) }
     private var isClean: Bool { Self.runsOutsideGamePort(route) }
     private var isBusy: Bool { gp.busy != nil }
+    private var maintenanceBlock: GamePortMaintenanceBlockReason? {
+        gp.maintenanceBlockReason(profileID: profile?.id, appID: current.steamAppID)
+    }
+    private var isMaintenanceBlocked: Bool { maintenanceBlock != nil }
+    private var uninstallPlan: GamePortUninstallPlan { gp.uninstallPlan(for: current) }
 
     /// What the game uses now, or what it will use once set up.
     private var setup: GameSetup? {
@@ -210,6 +233,11 @@ struct WindowsOptionsView: View {
                                bottom: SeleneBottomScrim.hintsBottom, leftInset: 18)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if let confirmation {
+                confirmationOverlay(confirmation)
+                    .transition(.opacity)
+            }
         }
         .onAppear {
             if pickedRow == nil { pickedRow = items.first?.id }
@@ -281,6 +309,48 @@ struct WindowsOptionsView: View {
                 .padding(.bottom, canvas.u(10))
             }
 
+            if let gameError = gp.gameError(for: current) {
+                HStack(alignment: .top, spacing: canvas.u(12)) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(SeleneTheme.untested)
+                        .padding(.top, canvas.u(2))
+                    VStack(alignment: .leading, spacing: canvas.u(4)) {
+                        Text(gameError.title)
+                            .seleneFont(15, .semibold)
+                            .foregroundColor(SeleneTheme.untested)
+                        Text(gameError.message)
+                            .seleneFont(13)
+                            .foregroundColor(SeleneTheme.ink82)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: canvas.u(12))
+                    Button(L10n.text("Dismiss")) {
+                        SoundEffectService.shared.play(.back)
+                        gp.clearGameError(for: current)
+                    }
+                    .buttonStyle(.plain)
+                    .seleneFont(13, .semibold)
+                    .foregroundColor(SeleneTheme.ink)
+                    .padding(.horizontal, canvas.u(12))
+                    .padding(.vertical, canvas.u(6))
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous)
+                            .fill(SeleneTheme.glassLight)
+                    )
+                }
+                .padding(canvas.u(14))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                        .fill(SeleneTheme.untested.opacity(0.14))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                        .strokeBorder(SeleneTheme.untested.opacity(0.35))
+                )
+                .padding(.bottom, canvas.u(10))
+            }
+
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: canvas.u(8)) {
@@ -290,6 +360,26 @@ struct WindowsOptionsView: View {
                             }
                             optionRowView(item, focused: focusedID == item.id)
                                 .id(item.id)
+                            if level == .maintenance, item.id == .takeSnapshot, let profile {
+                                GamePortSnapshotListView(
+                                    snapshots: gp.snapshots(for: profile),
+                                    disabled: isMaintenanceBlocked,
+                                    blockReason: maintenanceBlock?.explanation,
+                                    style: .selene,
+                                    onRestore: { snapshot in
+                                        gp.restoreSnapshot(
+                                            snapshot,
+                                            for: profile,
+                                            title: current.title,
+                                            appID: current.steamAppID
+                                        )
+                                    },
+                                    onRequestDelete: { snapshot in
+                                        confirmFocus = .cancel
+                                        confirmation = .deleteSnapshot(profile, snapshot)
+                                    }
+                                )
+                            }
                         }
 
                         if level == .graphicsAndEngine {
@@ -507,6 +597,28 @@ struct WindowsOptionsView: View {
             gp.setHidden(true, current)
         })
 
+        let plan = uninstallPlan
+        if !plan.isEmpty {
+            list.append(OptionItem(
+                id: .uninstallGame,
+                icon: .delete,
+                title: "Uninstall…",
+                about: maintenanceBlock?.explanation ?? "Preserves Windows saves by default and moves GamePort's profile and downloaded files to the Trash.",
+                help: "Preserves Windows saves by default and moves GamePort-owned files for this game to the Trash after confirmation.",
+                enabled: !isMaintenanceBlocked,
+                destructive: true
+            ) {
+                preserveSavesOnUninstall = true
+                confirmFocus = .cancel
+                confirmation = .uninstall(
+                    title: current.title,
+                    profileID: profile?.id,
+                    steamAppID: current.steamAppID,
+                    plan: plan
+                )
+            })
+        }
+
         return list
     }
 
@@ -694,9 +806,9 @@ struct WindowsOptionsView: View {
                 id: .takeSnapshot,
                 icon: .save,
                 title: "Take Snapshot",
-                about: "Saves this game's Windows copy so you can roll back after a change.",
+                about: maintenanceBlock?.explanation ?? "Saves this game's Windows copy so you can roll back after a change.",
                 help: "Saves this game's Windows copy so you can roll back after a change.",
-                enabled: !isBusy
+                enabled: !isMaintenanceBlocked
             ) {
                 gp.job("Snapshot \(current.title)") { k, _ in
                     try k.profiles.createSnapshot(profile.id, name: nil).name
@@ -1125,7 +1237,137 @@ struct WindowsOptionsView: View {
         }
     }
 
+    @ViewBuilder
+    private func confirmationOverlay(_ pending: PendingConfirmation) -> some View {
+        switch pending {
+        case .deleteSnapshot(_, let snapshot):
+            GamePortConfirmOverlay(
+                title: "Delete Snapshot?",
+                message: "Permanently delete snapshot \"\(snapshot.name)\" for \(current.title)? This cannot be undone.",
+                confirmTitle: "Delete",
+                paths: [],
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        case .uninstall(let title, _, _, let plan):
+            GamePortConfirmOverlay(
+                title: "Uninstall Windows Game?",
+                message: GamePortConfirmOverlay.uninstallMessage(
+                    title: title,
+                    plan: plan,
+                    preserveSaves: preserveSavesOnUninstall
+                ),
+                confirmTitle: "Move to Trash",
+                paths: plan.targets,
+                preserveSaves: plan.includesProfile ? $preserveSavesOnUninstall : nil,
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        case .permanentUninstall(let title, _, _, let plan, let reason, let preserveSaves, _):
+            GamePortConfirmOverlay(
+                title: "Delete Permanently?",
+                message: GamePortConfirmOverlay.uninstallMessage(
+                    title: title,
+                    plan: plan,
+                    preserveSaves: preserveSaves,
+                    permanentReason: reason
+                ),
+                confirmTitle: "Delete Permanently",
+                paths: plan.targets,
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        }
+    }
+
+    private func dismissConfirmation() {
+        SoundEffectService.shared.play(.back)
+        confirmation = nil
+    }
+
+    private func confirmPending(_ pending: PendingConfirmation) {
+        SoundEffectService.shared.play(.click)
+        confirmation = nil
+        switch pending {
+        case .deleteSnapshot(let profile, let snapshot):
+            gp.deleteSnapshot(snapshot, for: profile, appID: current.steamAppID)
+        case .uninstall(let title, let profileID, let steamAppID, let plan):
+            let preserveSaves = preserveSavesOnUninstall
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                gameID: current.id,
+                mode: .trash,
+                preserveSaves: preserveSaves,
+                onTrashFailed: { remaining, reason, preservedSavesURL in
+                    confirmFocus = .cancel
+                    confirmation = .permanentUninstall(
+                        title: title,
+                        profileID: profileID,
+                        steamAppID: steamAppID,
+                        plan: remaining,
+                        reason: reason,
+                        preserveSaves: preserveSaves,
+                        preservedSavesURL: preservedSavesURL
+                    )
+                },
+                then: {
+                    onClose()
+                }
+            )
+        case .permanentUninstall(let title, let profileID, let steamAppID, let plan, _, let preserveSaves, let preservedSavesURL):
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                gameID: current.id,
+                mode: .permanent,
+                preserveSaves: preserveSaves,
+                alreadyPreservedSavesURL: preservedSavesURL,
+                then: {
+                    onClose()
+                }
+            )
+        }
+    }
+
+    private func handleConfirmationAction(_ action: GamepadAction) {
+        guard let pending = confirmation else { return }
+        switch action {
+        case .navigateLeft:
+            if confirmFocus != .cancel {
+                confirmFocus = .cancel
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateRight:
+            if confirmFocus != .confirm {
+                confirmFocus = .confirm
+                SoundEffectService.shared.play(.focus)
+            }
+        case .confirm:
+            if confirmFocus == .cancel {
+                dismissConfirmation()
+            } else {
+                confirmPending(pending)
+            }
+        case .cancel:
+            dismissConfirmation()
+        default:
+            break
+        }
+    }
+
     private func handleGamepad(_ action: GamepadAction) {
+        if confirmation != nil {
+            handleConfirmationAction(action)
+            return
+        }
         switch action {
         case .navigateUp: moveFocus(by: -1)
         case .navigateDown: moveFocus(by: 1)
@@ -1147,6 +1389,16 @@ struct WindowsOptionsView: View {
                   let window = event.window, !window.isSheet, window.attachedSheet == nil,
                   NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            if confirmation != nil {
+                switch event.keyCode {
+                case 123: handleConfirmationAction(.navigateLeft)
+                case 124: handleConfirmationAction(.navigateRight)
+                case 36, 76, 49: handleConfirmationAction(.confirm)
+                case 53: handleConfirmationAction(.cancel)
+                default: return event
+                }
+                return nil
+            }
             switch event.keyCode {
             case 126: moveFocus(by: -1)
             case 125: moveFocus(by: 1)

@@ -50,7 +50,24 @@ struct WindowsGamesConsoleView: View {
     @State private var steamSearch = ""
     @State private var steamResults: [SteamStore.SearchResult] = []
     @State private var searchingSteam = false
+    private enum ConsoleConfirmation: Equatable {
+        case deleteSnapshot(Profile, GamePortKit.Snapshot, Int?)
+        case uninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan)
+        case permanentUninstall(
+            title: String,
+            profileID: String?,
+            steamAppID: Int?,
+            plan: GamePortUninstallPlan,
+            reason: String,
+            preserveSaves: Bool,
+            preservedSavesURL: URL?
+        )
+    }
+
     @State private var authPrompt: StorefrontKind?
+    @State private var confirmation: ConsoleConfirmation?
+    @State private var confirmFocus: SeleneConfirmButton = .cancel
+    @State private var preserveSavesOnUninstall = true
     @State private var gogDownloadID = ""
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
@@ -180,7 +197,7 @@ struct WindowsGamesConsoleView: View {
             handleGamepad(action)
         }
         .onExitCommand {
-            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
+            guard !showAddSteam, authPrompt == nil, confirmation == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
             handleBack()
         }
         .overlay {
@@ -232,6 +249,130 @@ struct WindowsGamesConsoleView: View {
                 )
                 .transition(.opacity)
             }
+        }
+        .overlay {
+            if let confirmation {
+                consoleConfirmationOverlay(confirmation)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func consoleConfirmationOverlay(_ pending: ConsoleConfirmation) -> some View {
+        switch pending {
+        case .deleteSnapshot(let profile, let snapshot, _):
+            GamePortConfirmOverlay(
+                title: "Delete Snapshot?",
+                message: "Permanently delete snapshot \"\(snapshot.name)\" for \(profile.title)? This cannot be undone.",
+                confirmTitle: "Delete",
+                paths: [],
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        case .uninstall(let title, _, _, let plan):
+            GamePortConfirmOverlay(
+                title: "Uninstall Windows Game?",
+                message: GamePortConfirmOverlay.uninstallMessage(
+                    title: title,
+                    plan: plan,
+                    preserveSaves: preserveSavesOnUninstall
+                ),
+                confirmTitle: "Move to Trash",
+                paths: plan.targets,
+                preserveSaves: plan.includesProfile ? $preserveSavesOnUninstall : nil,
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        case .permanentUninstall(let title, _, _, let plan, let reason, let preserveSaves, _):
+            GamePortConfirmOverlay(
+                title: "Delete Permanently?",
+                message: GamePortConfirmOverlay.uninstallMessage(
+                    title: title,
+                    plan: plan,
+                    preserveSaves: preserveSaves,
+                    permanentReason: reason
+                ),
+                confirmTitle: "Delete Permanently",
+                paths: plan.targets,
+                focus: $confirmFocus,
+                onCancel: dismissConfirmation,
+                onConfirm: { confirmPending(pending) }
+            )
+        }
+    }
+
+    private func dismissConfirmation() {
+        SoundEffectService.shared.play(.back)
+        confirmation = nil
+    }
+
+    private func confirmPending(_ pending: ConsoleConfirmation) {
+        SoundEffectService.shared.play(.click)
+        confirmation = nil
+        switch pending {
+        case .deleteSnapshot(let profile, let snapshot, let appID):
+            gp.deleteSnapshot(snapshot, for: profile, appID: appID)
+        case .uninstall(let title, let profileID, let steamAppID, let plan):
+            let preserveSaves = preserveSavesOnUninstall
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                mode: .trash,
+                preserveSaves: preserveSaves,
+                onTrashFailed: { remaining, reason, preservedSavesURL in
+                    confirmFocus = .cancel
+                    confirmation = .permanentUninstall(
+                        title: title,
+                        profileID: profileID,
+                        steamAppID: steamAppID,
+                        plan: remaining,
+                        reason: reason,
+                        preserveSaves: preserveSaves,
+                        preservedSavesURL: preservedSavesURL
+                    )
+                }
+            )
+        case .permanentUninstall(let title, let profileID, let steamAppID, let plan, _, let preserveSaves, let preservedSavesURL):
+            gp.uninstallWindowsGame(
+                title: title,
+                plan: plan,
+                profileID: profileID,
+                steamAppID: steamAppID,
+                mode: .permanent,
+                preserveSaves: preserveSaves,
+                alreadyPreservedSavesURL: preservedSavesURL
+            )
+        }
+    }
+
+    private func handleConfirmationAction(_ action: GamepadAction) {
+        guard let pending = confirmation else { return }
+        switch action {
+        case .navigateLeft:
+            if confirmFocus != .cancel {
+                confirmFocus = .cancel
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateRight:
+            if confirmFocus != .confirm {
+                confirmFocus = .confirm
+                SoundEffectService.shared.play(.focus)
+            }
+        case .confirm:
+            if confirmFocus == .cancel {
+                dismissConfirmation()
+            } else {
+                confirmPending(pending)
+            }
+        case .cancel:
+            dismissConfirmation()
+        default:
+            break
         }
     }
 
@@ -371,6 +512,10 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
+        if confirmation != nil {
+            handleConfirmationAction(action)
+            return
+        }
         guard !showAddSteam, authPrompt == nil, !gp.steamDownloadPresented else { return }
         switch action {
         case .tabPrevious:
@@ -718,23 +863,29 @@ struct WindowsGamesConsoleView: View {
                 let on = !profile.metalHUD
                 gp.updateProfile(profile.id) { $0.metalHUD = on }
             })
-            actions.append(StageAction(id: "perf-snapshot", label: "Snapshot Now", isMutating: true, isEnabled: gp.busy == nil) {
+            let canMutate = gp.maintenanceBlockReason(profileID: profile.id, appID: recipe.steamAppID) == nil
+            actions.append(StageAction(id: "perf-snapshot", label: "Snapshot Now", isMutating: true, isEnabled: canMutate) {
                 gp.job("Snapshot \(profile.id)") { k, _ in try k.snapshot(profile.id).name }
             })
-            if let latest = gp.snapshots(for: profile).first {
-                actions.append(StageAction(id: "perf-rollback", label: "Rollback Snapshot", isMutating: true, isEnabled: gp.busy == nil) {
-                    gp.job("Rollback \(profile.id)") { k, _ in
-                        _ = try k.restore(profile.id, snapshot: latest.name)
-                        return "Restored \(latest.name)"
-                    }
-                })
-            }
             actions.append(StageAction(id: "perf-copy-report", label: "Copy Diagnostic Report", isMutating: false, isEnabled: true) {
                 let report = gp.gameport.diagnosticReport(profileID: profile.id)
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(report, forType: .string)
                 gp.say("✓ Copied redacted diagnostic report")
             })
+            let plan = gp.uninstallPlan(profileID: profile.id, steamAppID: recipe.steamAppID)
+            if !plan.isEmpty {
+                actions.append(StageAction(id: "perf-uninstall", label: "Uninstall…", isMutating: true, isEnabled: canMutate) {
+                    preserveSavesOnUninstall = true
+                    confirmFocus = .cancel
+                    confirmation = .uninstall(
+                        title: recipe.title,
+                        profileID: profile.id,
+                        steamAppID: recipe.steamAppID,
+                        plan: plan
+                    )
+                })
+            }
         }
 
         return actions
@@ -1798,26 +1949,19 @@ struct WindowsGamesConsoleView: View {
 
             Divider().background(SeleneTheme.ink15)
 
+            let blockReason = gp.maintenanceBlockReason(profileID: profile.id, appID: recipe.steamAppID)
+            let canMutate = blockReason == nil
+            let uninstallPlan = gp.uninstallPlan(profileID: profile.id, steamAppID: recipe.steamAppID)
+
             HStack {
                 Text("APFS Snapshots (\(snaps.count))").font(.callout.bold()).foregroundStyle(.white)
                 Spacer()
                 Button("Snapshot Now") {
                     gp.job("Snapshot \(profile.id)") { k, _ in try k.snapshot(profile.id).name }
                 }
-                .controlSize(.small).disabled(gp.busy != nil)
+                .controlSize(.small).disabled(!canMutate)
                 .overlay(stageFocusOverlay("perf-snapshot"))
                 .id("stage-perf-snapshot")
-                if let latest = snaps.first {
-                    Button("Rollback to \(latest.name)") {
-                        gp.job("Rollback \(profile.id)") { k, _ in
-                            _ = try k.restore(profile.id, snapshot: latest.name)
-                            return "Restored \(latest.name)"
-                        }
-                    }
-                    .controlSize(.small).disabled(gp.busy != nil)
-                    .overlay(stageFocusOverlay("perf-rollback"))
-                    .id("stage-perf-rollback")
-                }
                 Button("Copy Diagnostic Report") {
                     let report = gp.gameport.diagnosticReport(profileID: profile.id)
                     NSPasteboard.general.clearContents()
@@ -1827,7 +1971,41 @@ struct WindowsGamesConsoleView: View {
                 .controlSize(.small)
                 .overlay(stageFocusOverlay("perf-copy-report"))
                 .id("stage-perf-copy-report")
+                if !uninstallPlan.isEmpty {
+                    Button("Uninstall…", role: .destructive) {
+                        preserveSavesOnUninstall = true
+                        confirmFocus = .cancel
+                        confirmation = .uninstall(
+                            title: recipe.title,
+                            profileID: profile.id,
+                            steamAppID: recipe.steamAppID,
+                            plan: uninstallPlan
+                        )
+                    }
+                    .controlSize(.small).disabled(!canMutate)
+                    .overlay(stageFocusOverlay("perf-uninstall"))
+                    .id("stage-perf-uninstall")
+                }
             }
+
+            GamePortSnapshotListView(
+                snapshots: snaps,
+                disabled: !canMutate,
+                blockReason: blockReason?.explanation,
+                style: .console,
+                onRestore: { snapshot in
+                    gp.restoreSnapshot(
+                        snapshot,
+                        for: profile,
+                        title: recipe.title,
+                        appID: recipe.steamAppID
+                    )
+                },
+                onRequestDelete: { snapshot in
+                    confirmFocus = .cancel
+                    confirmation = .deleteSnapshot(profile, snapshot, recipe.steamAppID)
+                }
+            )
         }
         .padding(14)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
