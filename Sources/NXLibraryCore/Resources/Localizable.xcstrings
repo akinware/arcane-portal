@@ -102790,6 +102790,100 @@
           }
         }
       }
+    },
+    "No games are here yet. Start with Windows games or Porting below, or open the library now.": {
+      "comment": "FoundGamesSetupView.swift",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No games are here yet. Start with Windows games or Porting below, or open the library now."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non ci sono ancora giochi qui. Inizia con Giochi Windows o Porting qui sotto, oppure apri subito la libreria."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun jeu n’est encore là. Commencez avec Jeux Windows ou Porting ci-dessous, ou ouvrez la bibliothèque maintenant."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier sind noch keine Spiele. Starte unten mit Windows-Spielen oder Porting, oder öffne jetzt die Bibliothek."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no hay juegos aquí. Empieza con Juegos de Windows o Porting abajo, o abre la biblioteca ahora."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não há jogos aqui. Comece com Jogos do Windows ou Porting abaixo, ou abra a biblioteca agora."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里还没有游戏。可从下方的“Windows 游戏”或“移植”开始，或立即打开游戏库。"
+          }
+        }
+      }
+    },
+    "Set up GamePort, Steam and PC stores to play Windows games on your Mac.": {
+      "comment": "FoundGamesSetupView.swift",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up GamePort, Steam and PC stores to play Windows games on your Mac."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura GamePort, Steam e gli store PC per giocare ai titoli Windows sul Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurez GamePort, Steam et les boutiques PC pour jouer aux jeux Windows sur votre Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richte GamePort, Steam und PC-Stores ein, um Windows-Spiele auf deinem Mac zu spielen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura GamePort, Steam y tiendas de PC para jugar a juegos de Windows en tu Mac."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure o GamePort, o Steam e lojas de PC para jogar jogos do Windows no seu Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 GamePort、Steam 和 PC 商店，在 Mac 上畅玩 Windows 游戏。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

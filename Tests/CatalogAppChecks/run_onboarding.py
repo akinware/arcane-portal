@@ -124,11 +124,13 @@ final class FoundHost {
     let reader = FindingsReader()
     let steamRoot = URL(fileURLWithPath: "/synthetic/Steam")
     var opened: [(ported: Bool, cancelled: Bool)] = []
+    var openedWindows: [(ported: Bool, cancelled: Bool)] = []
     var steamCount: Int? { findings?.steamGameCount }
     var steamOn: Bool { viewModel.firstRunSetup.steamChoice ?? true }
     var portedCount: Int { findings?.portedAppCount ?? 0 }
     var isReading: Bool { findings == nil }
     func onOpenLibrary(_ ported: Bool) { opened.append((ported, reader.cancellations > 0)) }
+    func onOpenWindowsGames(_ ported: Bool) { openedWindows.append((ported, reader.cancellations > 0)) }
     // ACTIVATE_FOUND
     var hasSteam: Bool { findings?.steamGameCount != nil || findings?.steamReadFailed == true }
     init(_ viewModel: Host) { self.viewModel = viewModel }
@@ -197,13 +199,18 @@ require(waitingModel.firstRunSetup.steamChoice == nil, "No unread source is opte
 waiting.receive(FirstRunFindings(steamGameCount: 2, portedAppCount: 3))
 waiting.activate(.openLibrary)
 require(waiting.opened.last?.ported == true, "A completed read still imports found apps")
+waiting.activate(.windowsCard)
+require(waiting.openedWindows.count == 1 && waiting.openedWindows.last?.ported == true && waiting.openedWindows.last?.cancelled == true,
+        "Windows games card cancels pending reads and preserves ported app import")
 NSApp.modalWindow = 1
 waiting.activate(.openLibrary)
-require(waiting.opened.count == 2, "A native modal still owns input")
+waiting.activate(.windowsCard)
+require(waiting.opened.count == 2 && waiting.openedWindows.count == 1, "A native modal still owns input")
 NSApp.modalWindow = nil
 waitingModel.showSetupCheck = false
 waiting.activate(.openLibrary)
-require(waiting.opened.count == 2, "A departed setup does not finish again")
+waiting.activate(.windowsCard)
+require(waiting.opened.count == 2 && waiting.openedWindows.count == 1, "A departed setup does not finish again")
 NotificationService.shared.requests = 0
 let steamOnly = Host()
 require(NotificationService.shared.requests == 0, "Startup and Steam-only use never request notifications")

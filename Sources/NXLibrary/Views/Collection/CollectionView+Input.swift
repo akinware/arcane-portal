@@ -10,15 +10,27 @@ extension CollectionView {
         let ids = rowIDs
         switch action {
         case .navigateLeft, .navigateRight:
-            let before = viewModel.librarySelection.selectedGameID
-            viewModel.librarySelection.moveIDs(ids, by: action == .navigateLeft ? -1 : 1)
-            moved = viewModel.librarySelection.selectedGameID != before
+            if isEmptyLibrary {
+                let next = emptyActionFocus.moved(action == .navigateLeft ? .left : .right)
+                moved = next != emptyActionFocus
+                emptyActionFocus = next
+            } else {
+                let before = viewModel.librarySelection.selectedGameID
+                viewModel.librarySelection.moveIDs(ids, by: action == .navigateLeft ? -1 : 1)
+                moved = viewModel.librarySelection.selectedGameID != before
+            }
         case .navigateUp, .navigateDown:
             break
         case .jumpToStart, .jumpToEnd:
-            let before = viewModel.librarySelection.selectedGameID
-            viewModel.librarySelection.jumpIDs(ids, toEnd: action == .jumpToEnd)
-            moved = viewModel.librarySelection.selectedGameID != before
+            if isEmptyLibrary {
+                let next = emptyActionFocus.jumped(toEnd: action == .jumpToEnd)
+                moved = next != emptyActionFocus
+                emptyActionFocus = next
+            } else {
+                let before = viewModel.librarySelection.selectedGameID
+                viewModel.librarySelection.jumpIDs(ids, toEnd: action == .jumpToEnd)
+                moved = viewModel.librarySelection.selectedGameID != before
+            }
         case .tabPrevious:
             setFilter(filter.shifted(by: -1))
         case .tabNext:
@@ -28,9 +40,8 @@ extension CollectionView {
         case .confirm:
             if let id = viewModel.librarySelection.selectedGameID, selectedCatalogGame != nil || selectedHubGame != nil {
                 activate(id)
-            } else if !hasAnyGame, !viewModel.isScanningLibrary {
-                SoundEffectService.shared.play(.click)
-                router.openAddGame()
+            } else if isEmptyLibrary {
+                activateEmptyAction(emptyActionFocus)
             }
         case .secondaryAction:
             // A Steam game's details are its Spotlight page; Collection has no Details screen for it.
@@ -59,6 +70,33 @@ extension CollectionView {
             router.openSettings(.startUp)
         }
         if moved { SoundEffectService.shared.play(.focus) }
+    }
+
+    var emptyActionHintTitle: String {
+        switch emptyActionFocus {
+        case .addGame: return L10n.text("Add game")
+        case .importBuilds: return L10n.text("Import existing builds")
+        case .windowsGames: return L10n.text("Windows games")
+        }
+    }
+
+    func moveEmptyAction(to next: EmptyLibraryAction) {
+        guard emptyActionFocus != next else { return }
+        emptyActionFocus = next
+        SoundEffectService.shared.play(.focus)
+    }
+
+    func activateEmptyAction(_ action: EmptyLibraryAction) {
+        emptyActionFocus = action
+        SoundEffectService.shared.play(.click)
+        switch action {
+        case .addGame:
+            router.openAddGame()
+        case .importBuilds:
+            viewModel.importExistingBuilds()
+        case .windowsGames:
+            router.openWindowsGames()
+        }
     }
 
     /// A on a cover, or a double click: the library's games play or open Details; a Windows game plays the
@@ -115,7 +153,7 @@ extension CollectionView {
             switch event.keyCode {
             case 123: action = .navigateLeft
             case 124: action = .navigateRight
-            case 36, 49: action = .confirm
+            case 36, 76, 49: action = .confirm
             case 7: action = .secondaryAction   // X
             case 16: action = .contextAction    // Y
             case 12: action = .tabPrevious      // Q
