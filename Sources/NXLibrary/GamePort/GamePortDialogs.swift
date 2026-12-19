@@ -98,6 +98,100 @@ struct GamePortStoreAuthDialog: View {
     }
 }
 
+/// Optional fallback Selene overlay for downloading unlisted GOG DLC or legacy titles by numeric Game ID.
+struct GamePortManualGOGDownloadDialog: View {
+    @Environment(\.seleneCanvas) private var canvas
+    let gamepad: Notification.Name
+    let onCancel: () -> Void
+    let onDownload: (String) -> Void
+
+    @State private var gameID = ""
+    @State private var focus: SeleneConfirmButton = .confirm
+    @FocusState private var fieldFocused: Bool
+
+    private var trimmedID: String {
+        gameID.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isValidID: Bool {
+        !trimmedID.isEmpty && trimmedID.allSatisfy(\.isNumber)
+    }
+
+    var body: some View {
+        ZStack {
+            SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
+                .onTapGesture(perform: cancel)
+            SeleneConfirmDialog(
+                title: "Download GOG Game by ID",
+                message: "Enter a numeric GOG Game ID to download unlisted DLC or legacy titles.",
+                confirmTitle: "Download",
+                cancelTitle: "Cancel",
+                confirmEnabled: isValidID,
+                focus: $focus,
+                onCancel: cancel,
+                onConfirm: submit
+            ) {
+                VStack(alignment: .leading, spacing: canvas.u(10)) {
+                    TextField("Numeric GOG Game ID", text: $gameID)
+                        .textFieldStyle(.plain)
+                        .seleneFont(17, .regular, design: .monospaced)
+                        .foregroundColor(SeleneTheme.ink)
+                        .focused($fieldFocused)
+                        .onSubmit(submit)
+                        .onExitCommand(perform: cancel)
+                }
+                .padding(canvas.u(16))
+                .background(
+                    RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                        .fill(SeleneTheme.glassLight)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                        .strokeBorder(fieldFocused ? SeleneTheme.focus.opacity(0.6) : SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
+                )
+                .padding(.top, canvas.u(24))
+                .onAppear { fieldFocused = true }
+            }
+        }
+        .onExitCommand(perform: cancel)
+        .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
+            guard let action = note.object as? GamepadAction else { return }
+            switch action {
+            case .navigateLeft:
+                if focus != .cancel {
+                    focus = .cancel
+                    SoundEffectService.shared.play(.focus)
+                }
+            case .navigateRight:
+                if focus != .confirm {
+                    focus = .confirm
+                    SoundEffectService.shared.play(.focus)
+                }
+            case .confirm:
+                if focus == .cancel { cancel() } else { submit() }
+            case .cancel:
+                cancel()
+            default:
+                break
+            }
+        }
+    }
+
+    private func cancel() {
+        SoundEffectService.shared.play(.back)
+        onCancel()
+    }
+
+    private func submit() {
+        guard isValidID else {
+            SoundEffectService.shared.play(.error)
+            return
+        }
+        SoundEffectService.shared.play(.click)
+        onDownload(trimmedID)
+    }
+}
+
 /// Selene glass overlay for adding any Windows Steam game by search query, App ID, or Store URL.
 struct WindowsAddSteamOverlay: View {
     @Environment(\.seleneCanvas) private var canvas

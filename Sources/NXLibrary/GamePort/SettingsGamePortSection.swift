@@ -305,7 +305,10 @@ struct SettingsGamePortSection: View {
         SeleneValueRow(
             L10n.format("GOG (gogdl %@ · DRM-Free)", [GOGStorefront.version]),
             id: "gp-gog",
-            subtitle: L10n.text("Native arm64 DRM-free GOG downloader — launches directly with zero GOG Galaxy."),
+            subtitle: gp.gogSignedIn
+                ? (gp.gogAccount.map { L10n.format("Connected as %@ · %lld Windows titles available.", [$0, Int64(gp.gogLibrary.count)]) }
+                   ?? L10n.format("Connected · %lld Windows titles available.", [Int64(gp.gogLibrary.count)]))
+                : L10n.text("Native arm64 DRM-free GOG downloader — launches directly with zero GOG Galaxy."),
             verbatimTitle: true,
             value: gp.gogInstalled ? (gp.gogSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
             actionTitle: gp.gogInstalled ? (gp.gogSignedIn ? "Sign Out" : "Sign In") : "Install"
@@ -316,8 +319,7 @@ struct SettingsGamePortSection: View {
                 NSWorkspace.shared.open(GOGStorefront.loginURL)
                 gp.authPrompt = .gog
             } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             }
         }
     }
@@ -575,8 +577,7 @@ struct SettingsGamePortSection: View {
                 NSWorkspace.shared.open(GOGStorefront.loginURL)
                 gp.authPrompt = .gog
             } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             }
         })
 

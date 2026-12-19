@@ -38,6 +38,7 @@ enum HubPlayRoute: Equatable {
     case highball(HighballGame)
     case storefront(StorefrontGame)
     case epicDownload(StorefrontGame)
+    case gogDownload(StorefrontGame)
     case storesSetup
     case obelisk(URL)
     case siliconium(URL)
@@ -48,7 +49,7 @@ enum HubPlayRoute: Equatable {
         case .macSteam, .macSteamWindows, .bridge, .windowsSteam, .profile, .crossOverBottle, .highball, .storefront, .gamePortWine: return "Play"
         case .installMac: return "Install"
         case .battleNet: return "Open Battle.net"
-        case .download, .epicDownload: return "Download"
+        case .download, .epicDownload, .gogDownload: return "Download"
         case .installWindowsSteam: return "Install Steam"
         case .openWindowsSteam: return "Install in Steam"
         case .addToWindowsSteam: return "Add to Windows Steam"
@@ -109,6 +110,7 @@ enum HubPlayRoute: Equatable {
         case .highball(let game): return "Installed in your Highball environment \u{201C}\(game.environment)\u{201D} · runs with Highball"
         case .storefront(let game): return "Windows version · runs with \(engine) · \(game.store.displayName)"
         case .epicDownload: return "Not downloaded yet · Epic Games"
+        case .gogDownload: return "Not downloaded yet · GOG"
         case .storesSetup: return "Sign in to the store to download it"
         case .obelisk: return "This game's anti-cheat needs Obelisk"
         case .siliconium: return "Classic Call of Duty runs best with Siliconium"
@@ -219,7 +221,9 @@ extension GamePortConsoleModel {
             return .crossOverBottle(item)
         case .storefront(let store):
             if store.isInstalled { return .storefront(store) }
-            return store.store == .epic ? .epicDownload(store) : .storesSetup
+            if store.store == .epic { return .epicDownload(store) }
+            if store.store == .gog { return .gogDownload(store) }
+            return .storesSetup
         case .ownedSteam(let owned, _):
             if owned.supportsMacOS { return .installMac(appID: owned.appID) }
             if let exe, bridgeReady, !vac { return .bridge(appID: owned.appID, exe: exe, offline: false) }
@@ -416,6 +420,8 @@ extension GamePortConsoleModel {
             launchStorefrontGame(store, hubGame: game)
         case .epicDownload(let store):
             downloadEpicGame(store, hubGame: game)
+        case .gogDownload(let store):
+            downloadGOGGame(store, hubGame: game)
         case .storesSetup:
             break // Spotlight opens the Windows games screen for this one.
         case .obelisk(let app), .siliconium(let app):

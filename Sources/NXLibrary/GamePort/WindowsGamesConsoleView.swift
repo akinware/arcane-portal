@@ -51,7 +51,7 @@ struct WindowsGamesConsoleView: View {
     @State private var steamResults: [SteamStore.SearchResult] = []
     @State private var searchingSteam = false
     @State private var authPrompt: StorefrontKind?
-    @State private var gogDownloadID = ""
+    @State private var showManualGOGDownload = false
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
     private var filteredRecipes: [Recipe] {
@@ -180,7 +180,7 @@ struct WindowsGamesConsoleView: View {
             handleGamepad(action)
         }
         .onExitCommand {
-            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
+            guard !showAddSteam, !showManualGOGDownload, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
             handleBack()
         }
         .overlay {
@@ -228,6 +228,19 @@ struct WindowsGamesConsoleView: View {
                         } else {
                             gp.signInGOG(code: code)
                         }
+                    }
+                )
+                .transition(.opacity)
+            }
+        }
+        .overlay {
+            if showManualGOGDownload {
+                GamePortManualGOGDownloadDialog(
+                    gamepad: .nxWindowsGamesGamepadAction,
+                    onCancel: { showManualGOGDownload = false },
+                    onDownload: { id in
+                        showManualGOGDownload = false
+                        gp.downloadGOGGame(gameID: id)
                     }
                 )
                 .transition(.opacity)
@@ -353,7 +366,7 @@ struct WindowsGamesConsoleView: View {
     private var catalogConfirmLabel: String {
         if isEpicGogStage {
             if let g = selectedEpicGogGame {
-                return g.isInstalled ? "Play" : (g.store == .epic ? "Download" : "Actions")
+                return g.isInstalled ? "Play" : ((g.store == .epic || g.store == .gog) ? "Download" : "Actions")
             }
             return "Actions"
         }
@@ -371,7 +384,7 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        guard !showAddSteam, authPrompt == nil, !gp.steamDownloadPresented else { return }
+        guard !showAddSteam, !showManualGOGDownload, authPrompt == nil, !gp.steamDownloadPresented else { return }
         switch action {
         case .tabPrevious:
             shiftTab(by: -1)
@@ -460,6 +473,10 @@ struct WindowsGamesConsoleView: View {
                         runStageAction(StageAction(id: "cat-epicgog-dl", label: "Download", isMutating: true, isEnabled: gp.busy == nil) {
                             gp.downloadEpicGame(g)
                         })
+                    } else if g.store == .gog {
+                        runStageAction(StageAction(id: "cat-epicgog-dl", label: "Download", isMutating: true, isEnabled: gp.busy == nil) {
+                            gp.downloadGOGGame(g)
+                        })
                     } else {
                         enterStage()
                     }
@@ -533,6 +550,7 @@ struct WindowsGamesConsoleView: View {
                   !router.isMenuPresented,
                   !NativeMenuCommands.shared.isTracking,
                   !showAddSteam,
+                  !showManualGOGDownload,
                   authPrompt == nil,
                   !gp.steamDownloadPresented,
                   let window = event.window,
@@ -771,9 +789,11 @@ struct WindowsGamesConsoleView: View {
                 authPrompt = .gog
             })
         } else {
+            actions.append(StageAction(id: "gog-refresh", label: "Refresh Library", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.refreshGOGLibrary()
+            })
             actions.append(StageAction(id: "gog-signout", label: "Sign Out GOG", isMutating: true, isEnabled: gp.busy == nil) {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             })
         }
 
@@ -785,6 +805,10 @@ struct WindowsGamesConsoleView: View {
             } else if game.store == .epic {
                 actions.append(StageAction(id: "storefront-card-\(idx)", label: "Download \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
                     gp.downloadEpicGame(game)
+                })
+            } else if game.store == .gog {
+                actions.append(StageAction(id: "storefront-card-\(idx)", label: "Download \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
+                    gp.downloadGOGGame(game)
                 })
             }
         }
@@ -1475,10 +1499,28 @@ struct WindowsGamesConsoleView: View {
     }
 
     private var mergedEpicAndGOGGames: [StorefrontGame] {
-        var combined = gp.epicLibrary
-        let epicIDs = Set(combined.map(\.id))
-        for g in gp.storefrontGames where !epicIDs.contains(g.id) {
-            combined.append(g)
+        var combined: [StorefrontGame] = []
+        var seen = Set<String>()
+        let libraryArtworkByID: [String: URL] = Dictionary(
+            (gp.epicLibrary + gp.gogLibrary).compactMap { g in g.artworkURL.map { (g.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for g in gp.storefrontGames + gp.epicLibrary + gp.gogLibrary {
+            guard seen.insert(g.id).inserted else { continue }
+            if g.artworkURL == nil, let art = libraryArtworkByID[g.id] {
+                combined.append(StorefrontGame(
+                    store: g.store,
+                    appID: g.appID,
+                    title: g.title,
+                    installPath: g.installPath,
+                    executableRelativePath: g.executableRelativePath,
+                    version: g.version,
+                    artworkURL: art,
+                    sizeBytes: g.sizeBytes
+                ))
+            } else {
+                combined.append(g)
+            }
         }
         return combined.sorted {
             if $0.isInstalled != $1.isInstalled { return $0.isInstalled }
@@ -1536,7 +1578,7 @@ struct WindowsGamesConsoleView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("GOG (gogdl \(GOGStorefront.version) · DRM-Free)", systemImage: "opticaldisc.fill")
                                 .font(.headline).foregroundStyle(.cyan)
-                            Text(gp.gogSignedIn ? "Connected · DRM-free native downloads" : (gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB"))
+                            Text(gp.gogSignedIn ? "Connected\(gp.gogAccount.map { " as \($0)" } ?? "") · \(gp.gogLibrary.count) Windows titles" : (gp.gogInstalled ? "Installed · Ready to sign in" : "Native arm64 binary · 11.1 MB"))
                                 .font(.caption).foregroundStyle(.white.opacity(0.75))
                             HStack {
                                 if !gp.gogInstalled {
@@ -1555,16 +1597,24 @@ struct WindowsGamesConsoleView: View {
                                     .overlay(stageFocusOverlay("gog-signin"))
                                     .id("stage-gog-signin")
                                 } else {
-                                    TextField("GOG Game ID", text: $gogDownloadID).textFieldStyle(.roundedBorder).frame(maxWidth: 130)
-                                    Button("Download") {
-                                        let id = gogDownloadID
-                                        gogDownloadID = ""
-                                        gp.downloadGOGGame(gameID: id)
-                                    }.buttonStyle(.borderedProminent).disabled(gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
-                                    Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }
+                                    Button("Refresh Library") { gp.refreshGOGLibrary() }
+                                        .buttonStyle(.bordered)
+                                        .overlay(stageFocusOverlay("gog-refresh"))
+                                        .id("stage-gog-refresh")
+                                    Button("Sign Out") { gp.signOutGOG() }
                                         .buttonStyle(.bordered)
                                         .overlay(stageFocusOverlay("gog-signout"))
                                         .id("stage-gog-signout")
+                                    Menu {
+                                        Button("Download by Game ID…") {
+                                            showManualGOGDownload = true
+                                        }
+                                    } label: {
+                                        Label("More", systemImage: "ellipsis.circle")
+                                            .labelStyle(.iconOnly)
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .fixedSize()
                                 }
                             }.disabled(gp.busy != nil)
                         }
@@ -1598,6 +1648,13 @@ struct WindowsGamesConsoleView: View {
                                         } else if game.store == .epic {
                                             Button {
                                                 gp.downloadEpicGame(game)
+                                            } label: {
+                                                Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                                            }
+                                            .buttonStyle(.bordered).controlSize(.small)
+                                        } else if game.store == .gog {
+                                            Button {
+                                                gp.downloadGOGGame(game)
                                             } label: {
                                                 Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
                                             }
