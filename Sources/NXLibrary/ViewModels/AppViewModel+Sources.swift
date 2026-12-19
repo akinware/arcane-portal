@@ -27,6 +27,7 @@ extension AppViewModel {
             hasHistory: false
         )
     }
+    @MainActor
     func filteredHubGames(hub: GamePortConsoleModel, filter: LibraryFilter, uninstalledSteam: Bool) -> [UnifiedHubGame] {
         let key = HubProjectionKey(
             hubRevision: hub.hubProjectionRevision,
