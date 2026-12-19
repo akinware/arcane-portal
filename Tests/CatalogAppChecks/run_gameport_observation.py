@@ -268,10 +268,18 @@ final class ObservableConsoleModel {
         baseGames: []
     )
     @ObservationIgnored let scanGate = KeyedGate()
-    @ObservationIgnored private lazy var refreshCoordinator: CoalescedSnapshotRefresh<StubRefreshInput, StubSnapshot> = {
-        let gate = scanGate
-        return CoalescedSnapshotRefresh(
-            initialRootKey: currentRootKey,
+    @ObservationIgnored private var refreshCoordinator: CoalescedSnapshotRefresh<StubRefreshInput, StubSnapshot>!
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        let storedFavorites = defaults.stringArray(forKey: Self.hubFavoritesKey) ?? []
+        hubFavorites = Set(storedFavorites.compactMap(UUID.init(uuidString:)))
+        let storedHidden = defaults.stringArray(forKey: Self.hubHiddenKey) ?? []
+        hubHidden = Set(storedHidden.compactMap(UUID.init(uuidString:)))
+        hubRunners = (defaults.dictionary(forKey: Self.hubRunnerKey) as? [String: String]) ?? [:]
+        let gate = self.scanGate
+        self.refreshCoordinator = CoalescedSnapshotRefresh(
+            initialRootKey: self.currentRootKey,
             priority: .userInitiated,
             makeInput: { [weak self] in
                 guard let self else {
@@ -298,15 +306,6 @@ final class ObservableConsoleModel {
                 self?.applyRefreshSnapshot(snapshot.output)
             }
         )
-    }()
-
-    init(defaults: UserDefaults) {
-        self.defaults = defaults
-        let storedFavorites = defaults.stringArray(forKey: Self.hubFavoritesKey) ?? []
-        hubFavorites = Set(storedFavorites.compactMap(UUID.init(uuidString:)))
-        let storedHidden = defaults.stringArray(forKey: Self.hubHiddenKey) ?? []
-        hubHidden = Set(storedHidden.compactMap(UUID.init(uuidString:)))
-        hubRunners = (defaults.dictionary(forKey: Self.hubRunnerKey) as? [String: String]) ?? [:]
     }
 
     private func assignIfChanged<T: Equatable>(
@@ -775,6 +774,7 @@ def main():
                 'xcrun', 'swiftc', '-parse-as-library', '-I', str(BIN),
                 str(host),
                 str(BIN / 'NXLibraryCore.o'),
+                str(BIN / 'ArcanePorting.o'),
                 '-o', str(executable),
             ],
             check=True,

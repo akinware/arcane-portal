@@ -174,10 +174,46 @@ final class GamePortConsoleModel {
     @ObservationIgnored private var playSessionCache: [String: PlaySessionCacheEntry] = [:]
     @ObservationIgnored private var needsInitialStorageResolution = true
     @ObservationIgnored private var needsCachedVerdictsLoad = true
-    @ObservationIgnored private lazy var refreshCoordinator: CoalescedSnapshotRefresh<RefreshInput, GamePortRefreshSnapshot> = {
-        let fallbackKit = gameport
-        return CoalescedSnapshotRefresh(
-            initialRootKey: currentRootPath,
+    @ObservationIgnored private var refreshCoordinator: CoalescedSnapshotRefresh<RefreshInput, GamePortRefreshSnapshot>!
+    @ObservationIgnored private var playtimeCoordinator: CoalescedSnapshotRefresh<PlaytimeInput, GamePortPlaytimeSnapshot>!
+    @ObservationIgnored private var launchMonitorTask: Task<Void, Never>?
+    @ObservationIgnored var macSteamStartTask: Task<Void, Never>?
+    @ObservationIgnored var highballStartTask: Task<Void, Never>?
+    @ObservationIgnored private var steamDownloadTask: Task<Void, Never>?
+    /// Watchdog that stops the launched game's Wine session if Arcane is force quit.
+    @ObservationIgnored private var launchGuard: Process?
+    @ObservationIgnored private var lastBridgeLaunch: (title: String, executable: URL, allowVACOverride: Bool, resolve: @Sendable (GamePort, @escaping ProgressHandler) throws -> String)?
+
+    private var currentRootPath: String {
+        gameport.paths.root.standardizedFileURL.path
+    }
+
+    private static func nonBlockingInitialPaths() -> Paths {
+        Paths(root: StoragePreference.anchorDirectory)
+    }
+
+    init() {
+        let initialPaths = Self.nonBlockingInitialPaths()
+        self.gameport = GamePort(paths: initialPaths)
+        self.bridgeStatus = SteamBridgeStatus(
+            macSteamInstalled: false,
+            macSteamRunning: false,
+            steamClientDylib: nil,
+            steamClientHasX86_64: false,
+            overlayDir: initialPaths.tools.appendingPathComponent("steam-bridge", isDirectory: true),
+            overlayInstalled: false,
+            probeExecutable: initialPaths.tools.appendingPathComponent("steam-bridge/bridge_probe.exe"),
+            steamCmdInstalled: false
+        )
+        let storedFavorites = AppData.preferences.stringArray(forKey: Self.hubFavoritesKey) ?? []
+        hubFavorites = Set(storedFavorites.compactMap(UUID.init(uuidString:)))
+        let storedHidden = AppData.preferences.stringArray(forKey: Self.hubHiddenKey) ?? []
+        hubHidden = Set(storedHidden.compactMap(UUID.init(uuidString:)))
+        hubRunners = (AppData.preferences.dictionary(forKey: Self.hubRunnerKey) as? [String: String]) ?? [:]
+        let fallbackKit = self.gameport
+        let initialRoot = initialPaths.root.standardizedFileURL.path
+        self.refreshCoordinator = CoalescedSnapshotRefresh(
+            initialRootKey: initialRoot,
             priority: .userInitiated,
             makeInput: { [weak self] in
                 guard let self else {
@@ -210,11 +246,8 @@ final class GamePortConsoleModel {
                 self?.applyRefreshSnapshot(snapshot.output)
             }
         )
-    }()
-    @ObservationIgnored private lazy var playtimeCoordinator: CoalescedSnapshotRefresh<PlaytimeInput, GamePortPlaytimeSnapshot> = {
-        let fallbackKit = gameport
-        return CoalescedSnapshotRefresh(
-            initialRootKey: currentRootPath,
+        self.playtimeCoordinator = CoalescedSnapshotRefresh(
+            initialRootKey: initialRoot,
             priority: .utility,
             makeInput: { [weak self] in
                 guard let self else {
@@ -253,41 +286,6 @@ final class GamePortConsoleModel {
                 self?.applyPlaytimeSnapshot(snapshot.output)
             }
         )
-    }()
-    @ObservationIgnored private var launchMonitorTask: Task<Void, Never>?
-    @ObservationIgnored var macSteamStartTask: Task<Void, Never>?
-    @ObservationIgnored var highballStartTask: Task<Void, Never>?
-    @ObservationIgnored private var steamDownloadTask: Task<Void, Never>?
-    /// Watchdog that stops the launched game's Wine session if Arcane is force quit.
-    @ObservationIgnored private var launchGuard: Process?
-    @ObservationIgnored private var lastBridgeLaunch: (title: String, executable: URL, allowVACOverride: Bool, resolve: @Sendable (GamePort, @escaping ProgressHandler) throws -> String)?
-
-    private var currentRootPath: String {
-        gameport.paths.root.standardizedFileURL.path
-    }
-
-    private static func nonBlockingInitialPaths() -> Paths {
-        Paths(root: StoragePreference.anchorDirectory)
-    }
-
-    init() {
-        let initialPaths = Self.nonBlockingInitialPaths()
-        self.gameport = GamePort(paths: initialPaths)
-        self.bridgeStatus = SteamBridgeStatus(
-            macSteamInstalled: false,
-            macSteamRunning: false,
-            steamClientDylib: nil,
-            steamClientHasX86_64: false,
-            overlayDir: initialPaths.tools.appendingPathComponent("steam-bridge", isDirectory: true),
-            overlayInstalled: false,
-            probeExecutable: initialPaths.tools.appendingPathComponent("steam-bridge/bridge_probe.exe"),
-            steamCmdInstalled: false
-        )
-        let storedFavorites = AppData.preferences.stringArray(forKey: Self.hubFavoritesKey) ?? []
-        hubFavorites = Set(storedFavorites.compactMap(UUID.init(uuidString:)))
-        let storedHidden = AppData.preferences.stringArray(forKey: Self.hubHiddenKey) ?? []
-        hubHidden = Set(storedHidden.compactMap(UUID.init(uuidString:)))
-        hubRunners = (AppData.preferences.dictionary(forKey: Self.hubRunnerKey) as? [String: String]) ?? [:]
         // DepotDownloader is a separate process: quitting Arcane must not leave it downloading
         // on its own (a later download of the same game would then fight it for the files).
         NotificationCenter.default.addObserver(
@@ -327,7 +325,7 @@ final class GamePortConsoleModel {
         needsCachedVerdictsLoad = true
         gameport = paths.map { GamePort(paths: $0) } ?? GamePort()
         if let storageOffline {
-            assignIfChanged(\.storageOffline, to: storageOffline)
+            assignIfChanged(\.storageOffline, to: Optional(storageOffline))
         } else if paths != nil {
             assignIfChanged(\.storageOffline, to: nil)
         }
@@ -420,7 +418,7 @@ final class GamePortConsoleModel {
         }
         needsCachedVerdictsLoad = false
         assignIfChanged(\.storageOffline, to: snapshot.storageOffline)
-        assignIfChanged(\.storageInfo, to: snapshot.storageInfo)
+        assignIfChanged(\.storageInfo, to: Optional(snapshot.storageInfo))
         if !Self.checksEqual(checks, snapshot.checks) { checks = snapshot.checks }
         if !Self.installedEnginesEqual(installedEngines, snapshot.installedEngines) {
             installedEngines = snapshot.installedEngines
