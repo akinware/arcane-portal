@@ -173,7 +173,12 @@ final class StubGOGService {
     func signOut() { onSignOut() }
 }
 
+struct StubGamePortPaths {
+    var root = URL(fileURLWithPath: "/tmp/GamePort")
+}
+
 final class StubGamePortCore {
+    let paths = StubGamePortPaths()
     let steamQRDownloader = StubSteamQRDownloader()
     let gog = StubGOGService()
 }
@@ -196,7 +201,7 @@ enum StubAuthPrompt { case epic, gog }
     var bridgeStatus = StubBridgeStatus()
     var externalEnv = StubExternalEnv()
     var crossOverInstallation: String? = nil
-    var storageInfo = StubStorageInfo()
+    var storageInfo: StubStorageInfo? = StubStorageInfo()
     var storageOffline: URL? = nil
     var isMovingStorage = false
     var storageMoveCancelRequested = false
@@ -438,7 +443,7 @@ enum StubAuthPrompt { case epic, gog }
         nav.step(1)
         precondition(nav.currentRow?.id == "gp-storage")
 
-        gp.storageInfo.isCustom = true
+        gp.storageInfo?.isCustom = true
         gp.isMovingStorage = true
         precondition(nav.gpSection.currentSignature != defaultSig)
         nav.gpSection.publish()
@@ -456,11 +461,12 @@ enum StubAuthPrompt { case epic, gog }
         ])
         precondition(nav.currentRow?.id == "gp-storage")
 
-        gp.storageInfo.isCustom = false
+        gp.storageInfo = nil
         gp.storageOffline = nil
         nav.gpSection.publish()
         precondition(nav.rowActions.map(\.id) == ["gp-storage-move", "gp-storage"])
         precondition(nav.currentRow?.id == "gp-storage")
+        gp.storageInfo = StubStorageInfo()
         nav.leave()
 
         // 5. Settings Search and Settings Changed jump directly to each Windows section with matching rows.

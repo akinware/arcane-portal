@@ -105,7 +105,7 @@ struct SettingsChangedSection: View {
             external.insert("engineFolder")
         }
         external.formUnion(SettingsCatalog.windowsExternalChanges(
-            hasCustomStorage: gp.storageInfo.isCustom || gp.storageOffline != nil,
+            hasCustomStorage: (gp.storageInfo?.isCustom ?? false) || gp.storageOffline != nil,
             gptkAccepted: gp.gptkAccepted,
             telemetryEnabled: gp.telemetryEnabled
         ))
