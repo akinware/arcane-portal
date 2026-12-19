@@ -15,7 +15,7 @@ struct FindGameView: View {
     @ObservedObject var playSessions: PlaySessionStore
     let artwork: ArtworkStore
     /// Windows games (CrossOver, Mac Steam, GamePort, other stores) are found too.
-    private var hub = GamePortConsoleModel.shared
+    private var hub: GamePortConsoleModel
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -24,6 +24,18 @@ struct FindGameView: View {
     @State private var focused: Int?
     @State private var keyMonitor: Any?
     @FocusState private var fieldFocused: Bool
+
+    init(router: AppRouter,
+         viewModel: AppViewModel,
+         playSessions: PlaySessionStore,
+         artwork: ArtworkStore,
+         hub: GamePortConsoleModel = .shared) {
+        self.router = router
+        self.viewModel = viewModel
+        self.playSessions = playSessions
+        self.artwork = artwork
+        self.hub = hub
+    }
 
     private static let columns = 6
     private static let limit = 12

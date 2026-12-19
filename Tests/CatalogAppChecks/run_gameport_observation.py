@@ -90,11 +90,18 @@ def check_static_invariants():
         assert '@Published' not in text, f'{swift_file.name} must not contain @Published'
         assert 'objectWillChange.send()' not in text, f'{swift_file.name} must not contain objectWillChange.send()'
 
-    # None of the 12 observing view files may observe GamePortConsoleModel via @ObservedObject
+    # None of the 12 observing view files may observe GamePortConsoleModel via @ObservedObject,
+    # and any view storing GamePortConsoleModel in a plain `private` property must declare an explicit init.
     observed_gp_re = re.compile(r'@ObservedObject\b[^\n]*GamePortConsoleModel')
+    private_gp_re = re.compile(r'^\s*private\s+(?:var|let)\s+\w+\s*(?::\s*GamePortConsoleModel|=\s*GamePortConsoleModel\.shared)', re.M)
     for rel in OBSERVING_VIEW_FILES:
         text = (ROOT / rel).read_text()
         assert not observed_gp_re.search(text), f'{rel} must not use @ObservedObject for GamePortConsoleModel'
+        if private_gp_re.search(text):
+            assert re.search(r'\binit\s*\(', text), (
+                f'{rel} stores GamePortConsoleModel privately and must declare an explicit init(...) '
+                'so callers can access it'
+            )
 
 
 SWIFT_HARNESS = r'''
@@ -183,6 +190,7 @@ final class ObservableConsoleModel {
 
     var unifiedGames: [StubGame] = []
     var unifiedGamesByID: [UUID: StubGame] = [:]
+    var focusRecipeID: String?
     var hubFavorites: Set<UUID> = []
     var hubHidden: Set<UUID> = []
     var hubRunners: [String: String] = [:]
@@ -436,6 +444,23 @@ enum GamePortObservationCheck {
         }
         model.setRunner("gamePort", gameA.id)
         require(runnerHits.value == 1, "setRunner notified hubRunners observer (got \(runnerHits.value))")
+
+        // Verify console selection (focusRecipeID) updates notify observing views without waking unrelated ones
+        let selectionHits = Counter()
+        let unrelatedHits = Counter()
+        withObservationTracking {
+            _ = model.focusRecipeID
+        } onChange: {
+            selectionHits.increment()
+        }
+        withObservationTracking {
+            _ = model.unifiedGames
+        } onChange: {
+            unrelatedHits.increment()
+        }
+        model.focusRecipeID = "cyberpunk-2077"
+        require(selectionHits.value == 1, "console focusRecipeID change notified observing view (got \(selectionHits.value))")
+        require(unrelatedHits.value == 0, "console focusRecipeID change caused 0 unrelated catalog invalidations (got \(unrelatedHits.value))")
 
         // Verify persistence on a fresh instance (simulating app relaunch)
         let relaunched = ObservableConsoleModel(defaults: defaults)
