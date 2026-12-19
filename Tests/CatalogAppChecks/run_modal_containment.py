@@ -34,6 +34,7 @@ def check_static_invariants() -> None:
         '.accessibilityAddTraits(.isModal)',
         '@AccessibilityFocusState',
         '.accessibilityFocused($isModalFocused)',
+        'onRestoreFocus',
         'func seleneModalContainer(',
     ):
         assert token in modal, f'Missing {token!r} in SeleneModalContainer.swift'
@@ -101,32 +102,61 @@ struct ModalRegistryCheck {{
         precondition(!reg.handleTab(reverse: false), "Tab should pass through when no modal is active")
 
         var events: [String] = []
+        var restored: [String] = []
         let first = UUID()
         let second = UUID()
+        let third = UUID()
 
-        reg.register(id: first) {{ reverse in
-            events.append("first:\\(reverse)")
-        }}
+        reg.register(
+            id: first,
+            onTab: {{ reverse in events.append("first:\\(reverse)") }},
+            onRestoreFocus: {{ restored.append("first") }}
+        )
         precondition(reg.hasActiveModal, "Registry should report active modal")
+        precondition(reg.topModalID == first, "First modal should be topmost")
         precondition(reg.handleTab(reverse: false), "Tab should be handled by first modal")
         precondition(reg.handleTab(reverse: true), "Shift-Tab should be handled by first modal")
         precondition(events == ["first:false", "first:true"], "Unexpected events: \\(events)")
 
-        reg.register(id: second) {{ reverse in
-            events.append("second:\\(reverse)")
-        }}
+        reg.register(
+            id: second,
+            onTab: {{ reverse in events.append("second:\\(reverse)") }},
+            onRestoreFocus: {{ restored.append("second") }}
+        )
+        precondition(reg.topModalID == second, "Second modal should be topmost")
         precondition(reg.handleTab(reverse: false), "Topmost modal should receive Tab")
         precondition(events == ["first:false", "first:true", "second:false"], "Unexpected LIFO events: \\(events)")
 
+        reg.register(
+            id: third,
+            onTab: {{ reverse in events.append("third:\\(reverse)") }},
+            onRestoreFocus: {{ restored.append("third") }}
+        )
+        precondition(reg.topModalID == third, "Third modal should be topmost")
+
+        // Out-of-order dismissal of a lower modal must not steal focus from the active top modal.
         reg.unregister(id: second)
+        precondition(reg.topModalID == third, "Third modal should remain topmost after lower modal closes")
+        precondition(restored.isEmpty, "Lower modal dismissal should not trigger focus restore: \\(restored)")
+        precondition(reg.handleTab(reverse: false), "Third modal should still receive Tab")
+
+        // Dismissing the topmost modal restores focus to the newly exposed underlying modal.
+        reg.unregister(id: third)
+        precondition(reg.topModalID == first, "First modal should become topmost after third closes")
+        precondition(restored == ["first"], "Expected focus restore to first modal, got: \\(restored)")
         precondition(reg.handleTab(reverse: true), "Previous modal should receive Shift-Tab after top closes")
-        precondition(events == ["first:false", "first:true", "second:false", "first:true"], "Unexpected restore events: \\(events)")
+        precondition(
+            events == ["first:false", "first:true", "second:false", "third:false", "first:true"],
+            "Unexpected restore events: \\(events)"
+        )
 
         reg.unregister(id: first)
         precondition(!reg.hasActiveModal, "Registry should be empty after all modals close")
+        precondition(reg.topModalID == nil, "topModalID should be nil when empty")
+        precondition(restored == ["first"], "Dismissing last modal should not trigger extra restore: \\(restored)")
         precondition(!reg.handleTab(reverse: false), "Tab should pass through again after dismissal")
 
-        print("Modal containment checks passed: static invariants and LIFO Tab focus registry.")
+        print("Modal containment checks passed: static invariants, LIFO Tab focus registry, and stacked focus restoration.")
     }}
 }}
 '''

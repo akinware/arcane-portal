@@ -213,6 +213,8 @@ extension AppShellView {
                 .zIndex(2)
             }
             SpotlightSteamDownloadOverlay(viewModel: viewModel)
+                .allowsHitTesting(!hasActiveModalOverlay)
+                .accessibilityHidden(hasActiveModalOverlay)
                 .zIndex(3)
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)

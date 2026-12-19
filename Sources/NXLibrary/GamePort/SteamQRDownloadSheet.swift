@@ -75,7 +75,7 @@ struct SteamDownloadSession: Identifiable, Equatable {
 /// download reports progress, not the whole app shell.
 struct SpotlightSteamDownloadOverlay: View {
     let viewModel: AppViewModel
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
 
     static func isShowing(_ gp: GamePortConsoleModel) -> Bool {
         gp.steamDownloadPresented && gp.steamDownload?.origin == .spotlight
@@ -93,7 +93,7 @@ struct SpotlightSteamDownloadOverlay: View {
 /// Selene glass overlay dialog: Steam Mobile QR sign-in, then a live download progress bar.
 struct SteamQRDownloadSheet: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
     var canHandleInput: () -> Bool = { true }
 
@@ -487,7 +487,7 @@ struct GlassProgressBar: View {
 /// Compact row shown under Spotlight / in the Console while a hidden download keeps running.
 struct SteamDownloadMiniStatus: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let origin: SteamDownloadSession.Origin
 
     var body: some View {

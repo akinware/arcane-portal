@@ -9,19 +9,25 @@ final class SeleneModalFocusRegistry {
     private struct Entry {
         let id: UUID
         let onTab: (Bool) -> Void
+        let onRestoreFocus: (() -> Void)?
     }
 
     private var entries: [Entry] = []
 
     var hasActiveModal: Bool { !entries.isEmpty }
+    var topModalID: UUID? { entries.last?.id }
 
-    func register(id: UUID, onTab: @escaping (Bool) -> Void) {
+    func register(id: UUID, onTab: @escaping (Bool) -> Void, onRestoreFocus: (() -> Void)? = nil) {
         entries.removeAll { $0.id == id }
-        entries.append(Entry(id: id, onTab: onTab))
+        entries.append(Entry(id: id, onTab: onTab, onRestoreFocus: onRestoreFocus))
     }
 
     func unregister(id: UUID) {
+        let wasTop = entries.last?.id == id
         entries.removeAll { $0.id == id }
+        if wasTop {
+            entries.last?.onRestoreFocus?()
+        }
     }
 
     /// Routes Tab (`reverse == false`) or Shift-Tab (`reverse == true`) to the topmost modal.
@@ -50,6 +56,17 @@ struct SeleneModalContainer: ViewModifier {
     @State private var focusTask: Task<Void, Never>?
     @State private var tabBox = TabHandlerBox()
 
+    private func scheduleModalFocus(yieldFirst: Bool = false) {
+        focusTask?.cancel()
+        focusTask = Task { @MainActor in
+            if yieldFirst {
+                await Task.yield()
+            }
+            guard !Task.isCancelled else { return }
+            isModalFocused = true
+        }
+    }
+
     func body(content: Content) -> some View {
         if enabled {
             tabBox.onTab = onTabCycle
@@ -61,13 +78,16 @@ struct SeleneModalContainer: ViewModifier {
                     .accessibilityAddTraits(.isModal)
                     .accessibilityFocused($isModalFocused)
                     .onAppear {
-                        SeleneModalFocusRegistry.shared.register(id: modalID) { [weak tabBox] reverse in
-                            tabBox?.onTab?(reverse)
-                        }
-                        focusTask?.cancel()
-                        focusTask = Task { @MainActor in
-                            isModalFocused = true
-                        }
+                        SeleneModalFocusRegistry.shared.register(
+                            id: modalID,
+                            onTab: { [weak tabBox] reverse in
+                                tabBox?.onTab?(reverse)
+                            },
+                            onRestoreFocus: {
+                                scheduleModalFocus(yieldFirst: true)
+                            }
+                        )
+                        scheduleModalFocus()
                     }
                     .onDisappear {
                         focusTask?.cancel()
