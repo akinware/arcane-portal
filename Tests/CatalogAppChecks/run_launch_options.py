@@ -234,18 +234,70 @@ final class LaunchOptionsRouteHost {
                     "Windows environment variables did not survive relaunch")
 
         let report = LaunchArgumentParser.redactedDiagnosticReport(
-            "### GamePort Diagnostic Report\n\n#### Last 50 lines of game.log\nsecret_token_98765",
-            launchArguments: relaunchedWindows.launchArguments,
-            environment: relaunchedWindows.mergedEnvironment
+            """
+            ### GamePort Diagnostic Report
+
+            #### Last 50 lines of game.log
+            cmd: game.exe -dx11 --token=ARG_SENTINEL_99 -pin x7q
+            env: API_SECRET=secret_token_98765 SHORT_PIN=9k2 TINY_FLAG=7
+            bare: secret_token_98765 ARG_SENTINEL_99 9k2 x7q
+            """,
+            launchArguments: "-dx11 --token=ARG_SENTINEL_99 -pin x7q",
+            environment: [
+                "DXVK_HUD": "fps",
+                "API_SECRET": "secret_token_98765",
+                "SHORT_PIN": "9k2",
+                "TINY_FLAG": "7",
+            ]
         )
-        try require(report.contains("`API_SECRET=<redacted>`") && !report.contains("secret_token_98765"),
-                    "Diagnostic report did not redact custom environment value")
+        try require(report.contains("4 arguments configured (values redacted)"),
+                    "Diagnostic report did not export sanitized argument count metadata")
+        try require(!report.contains("-dx11") && !report.contains("ARG_SENTINEL_99") && !report.contains("x7q"),
+                    "Diagnostic report leaked launch argument values or sentinel secret")
+        try require(report.contains("`API_SECRET=<redacted>`") && report.contains("`SHORT_PIN=<redacted>`") && report.contains("`TINY_FLAG=<redacted>`"),
+                    "Diagnostic report missing redacted custom environment keys")
+        try require(!report.contains("secret_token_98765") && !report.contains("9k2") && !report.contains("TINY_FLAG=7"),
+                    "Diagnostic report leaked long or short custom environment values")
+
+        // 4. Sidecar rollback when profile update fails after launch-options.json has written.
+        struct SimulatedProfileError: Error {}
+        let rollbackDir = root.appendingPathComponent("windows-rollback", isDirectory: true)
+        try fm.createDirectory(at: rollbackDir, withIntermediateDirectories: true)
+        let rollbackSidecar = WindowsLaunchOptionsStore.fileURL(in: rollbackDir)
+        var freshThrew = false
+        do {
+            try WindowsLaunchOptionsStore.save(modernWindows, profileDirectory: rollbackDir) { _ in
+                try require(fm.fileExists(atPath: rollbackSidecar.path), "Sidecar should exist before profile commit")
+                throw SimulatedProfileError()
+            }
+        } catch is SimulatedProfileError {
+            freshThrew = true
+        }
+        try require(freshThrew && !fm.fileExists(atPath: rollbackSidecar.path),
+                    "Failed profile commit did not remove newly written sidecar")
+
+        let baselineWindows = WindowsGameLaunchOptions(
+            launchArguments: "-dx11",
+            environmentVariables: [LaunchEnvironmentVariable(key: "DXVK_HUD", value: "fps")]
+        )
+        try WindowsLaunchOptionsStore.save(baselineWindows, profileDirectory: rollbackDir) { _ in }
+        var updateThrew = false
+        do {
+            try WindowsLaunchOptionsStore.save(modernWindows, profileDirectory: rollbackDir) { _ in
+                throw SimulatedProfileError()
+            }
+        } catch is SimulatedProfileError {
+            updateThrew = true
+        }
+        let restored = WindowsLaunchOptionsStore.load(profileDirectory: rollbackDir)
+        try require(updateThrew && restored.launchArguments == "-dx11" && restored.mergedEnvironment == ["DXVK_HUD": "fps"],
+                    "Failed profile commit did not roll back existing sidecar to prior state")
 
         try WindowsLaunchOptionsStore.save(WindowsGameLaunchOptions(), profileDirectory: windowsProfileDir)
         let clearedWindows = WindowsLaunchOptionsStore.load(profileDirectory: windowsProfileDir, fallbackEnvironment: fallbackEnv)
         try require(clearedWindows.isEmpty, "Cleared Windows launch options re-hydrated stale fallback on relaunch")
 
-        print("Actual launch-options app route checks passed: legacy migration, decode, Steam route/reconcile/relaunch, Windows persistence/redaction/relaunch.")
+        print("Actual launch-options app route checks passed: legacy migration, decode, Steam route/reconcile/relaunch, Windows persistence/redaction/rollback/relaunch.")
     }
 
     static func requireGame(_ games: [CatalogGame], id: UUID) throws -> CatalogGame {

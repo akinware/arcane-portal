@@ -8,17 +8,18 @@ struct LaunchArgumentsEditorSheet: View {
     let gameTitle: String
     let initialArguments: String
     let helperNote: String?
-    let onSave: (String) -> Void
+    let onSave: (String) -> String?
     let onCancel: () -> Void
 
     @State private var text: String
+    @State private var saveError: String?
     @FocusState private var fieldFocused: Bool
 
     init(
         gameTitle: String,
         initialArguments: String,
         helperNote: String? = nil,
-        onSave: @escaping (String) -> Void,
+        onSave: @escaping (String) -> String?,
         onCancel: @escaping () -> Void
     ) {
         self.gameTitle = gameTitle
@@ -58,6 +59,7 @@ struct LaunchArgumentsEditorSheet: View {
                 .font(.system(.body, design: .monospaced))
                 .focused($fieldFocused)
                 .onSubmit { save() }
+                .onChange(of: text) { _, _ in saveError = nil }
 
             if !tokenized.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -92,10 +94,25 @@ struct LaunchArgumentsEditorSheet: View {
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             }
 
+            if let saveError, !saveError.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                    Text(saveError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             HStack {
                 if hasContent || !LaunchArgumentParser.normalize(initialArguments).isEmpty {
                     Button(L10n.text("Clear")) {
                         text = ""
+                        saveError = nil
                     }
                     .buttonStyle(.bordered)
                 }
@@ -118,7 +135,7 @@ struct LaunchArgumentsEditorSheet: View {
     }
 
     private func save() {
-        onSave(LaunchArgumentParser.normalize(text))
+        saveError = onSave(LaunchArgumentParser.normalize(text))
     }
 }
 
@@ -128,15 +145,16 @@ struct LaunchArgumentsEditorSheet: View {
 struct EnvironmentVariablesEditorSheet: View {
     let gameTitle: String
     let initialVariables: [LaunchEnvironmentVariable]
-    let onSave: ([LaunchEnvironmentVariable]) -> Void
+    let onSave: ([LaunchEnvironmentVariable]) -> String?
     let onCancel: () -> Void
 
     @State private var rows: [LaunchEnvironmentVariable]
+    @State private var saveError: String?
 
     init(
         gameTitle: String,
         initialVariables: [LaunchEnvironmentVariable],
-        onSave: @escaping ([LaunchEnvironmentVariable]) -> Void,
+        onSave: @escaping ([LaunchEnvironmentVariable]) -> String?,
         onCancel: @escaping () -> Void
     ) {
         self.gameTitle = gameTitle
@@ -219,6 +237,20 @@ struct EnvironmentVariablesEditorSheet: View {
                 .frame(maxHeight: 260)
             }
 
+            if let saveError, !saveError.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                    Text(saveError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             HStack {
                 Button {
                     addRow()
@@ -230,6 +262,7 @@ struct EnvironmentVariablesEditorSheet: View {
                 if !rows.isEmpty {
                     Button(L10n.text("Clear All")) {
                         rows.removeAll()
+                        saveError = nil
                     }
                     .buttonStyle(.bordered)
                 }
@@ -250,7 +283,7 @@ struct EnvironmentVariablesEditorSheet: View {
                             value: pair.value
                         )
                     }
-                    onSave(cleaned)
+                    saveError = onSave(cleaned)
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -260,13 +293,16 @@ struct EnvironmentVariablesEditorSheet: View {
         }
         .padding(20)
         .frame(width: 600)
+        .onChange(of: rows) { _, _ in saveError = nil }
     }
 
     private func addRow() {
+        saveError = nil
         rows.append(LaunchEnvironmentVariable(key: "", value: ""))
     }
 
     private func removeRow(id: UUID) {
+        saveError = nil
         rows.removeAll { $0.id == id }
     }
 }

@@ -755,7 +755,8 @@ final class GamePortConsoleModel: ObservableObject {
         )
     }
 
-    func setLaunchArguments(_ rawArguments: String, for profileID: String) {
+    @discardableResult
+    func setLaunchArguments(_ rawArguments: String, for profileID: String) -> String? {
         let normalized = LaunchArgumentParser.normalize(rawArguments)
         let profileDirectory = gameport.profiles.directory(profileID)
         let existingProfile = try? gameport.profiles.load(profileID)
@@ -765,14 +766,17 @@ final class GamePortConsoleModel: ObservableObject {
         )
         options.launchArguments = normalized
         do {
-            try WindowsLaunchOptionsStore.save(options, profileDirectory: profileDirectory)
-            launchOptionsByProfile[profileID] = options
-            if existingProfile?.program != nil {
-                updateProfile(profileID) { $0.program?.arguments = options.tokenizedArguments }
-            } else {
-                clearGameError(forProfileID: profileID)
-                objectWillChange.send()
+            try WindowsLaunchOptionsStore.save(options, profileDirectory: profileDirectory) { saved in
+                var profile = try gameport.profiles.load(profileID)
+                if profile.program != nil {
+                    profile.program?.arguments = saved.tokenizedArguments
+                    try gameport.profiles.save(profile)
+                }
             }
+            launchOptionsByProfile[profileID] = options
+            clearGameError(forProfileID: profileID)
+            refresh()
+            return nil
         } catch {
             say("✗ \(error)")
             let message = GamePortErrorPresentation.message(
@@ -780,12 +784,14 @@ final class GamePortConsoleModel: ObservableObject {
                 fallback: "GamePort could not save launch arguments for this game. Try again."
             )
             setGameError(forProfileID: profileID, title: "Could not save game settings", message: message)
+            return message
         }
     }
 
-    func setEnvironmentVariables(_ variables: [LaunchEnvironmentVariable], for profileID: String) {
+    @discardableResult
+    func setEnvironmentVariables(_ variables: [LaunchEnvironmentVariable], for profileID: String) -> String? {
         guard !variables.contains(where: { LaunchArgumentParser.environmentKeyError(for: $0.key) != nil }) else {
-            return
+            return "Fix invalid environment variable names before saving."
         }
         let cleaned = variables.map { pair in
             LaunchEnvironmentVariable(
@@ -802,9 +808,15 @@ final class GamePortConsoleModel: ObservableObject {
         )
         options.environmentVariables = cleaned
         do {
-            try WindowsLaunchOptionsStore.save(options, profileDirectory: profileDirectory)
+            try WindowsLaunchOptionsStore.save(options, profileDirectory: profileDirectory) { saved in
+                var profile = try gameport.profiles.load(profileID)
+                profile.environment = saved.mergedEnvironment
+                try gameport.profiles.save(profile)
+            }
             launchOptionsByProfile[profileID] = options
-            updateProfile(profileID) { $0.environment = options.mergedEnvironment }
+            clearGameError(forProfileID: profileID)
+            refresh()
+            return nil
         } catch {
             say("✗ \(error)")
             let message = GamePortErrorPresentation.message(
@@ -812,6 +824,7 @@ final class GamePortConsoleModel: ObservableObject {
                 fallback: "GamePort could not save environment variables for this game. Try again."
             )
             setGameError(forProfileID: profileID, title: "Could not save game settings", message: message)
+            return message
         }
     }
 

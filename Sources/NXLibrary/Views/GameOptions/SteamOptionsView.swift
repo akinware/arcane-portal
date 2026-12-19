@@ -98,8 +98,11 @@ struct SteamOptionsView: View {
                 initialArguments: current.steamGame?.launchArguments ?? "",
                 helperNote: L10n.text("Mac Steam displays a native confirmation prompt before starting a game with custom launch arguments."),
                 onSave: { updated in
-                    _ = viewModel.setCatalogSteamLaunchArguments(updated, game: current)
+                    guard viewModel.setCatalogSteamLaunchArguments(updated, game: current) else {
+                        return viewModel.alertMessage ?? "Could not save launch arguments. Try again."
+                    }
                     launchOptionsOpen = false
+                    return nil
                 },
                 onCancel: {
                     launchOptionsOpen = false

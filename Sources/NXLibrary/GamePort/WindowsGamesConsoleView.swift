@@ -192,8 +192,11 @@ struct WindowsGamesConsoleView: View {
                 gameTitle: profile.title,
                 initialArguments: options.launchArguments,
                 onSave: { updated in
-                    gp.setLaunchArguments(updated, for: profile.id)
+                    if let error = gp.setLaunchArguments(updated, for: profile.id) {
+                        return error
+                    }
                     launchArgsProfile = nil
+                    return nil
                 },
                 onCancel: {
                     launchArgsProfile = nil
@@ -206,8 +209,11 @@ struct WindowsGamesConsoleView: View {
                 gameTitle: profile.title,
                 initialVariables: options.environmentVariables,
                 onSave: { updated in
-                    gp.setEnvironmentVariables(updated, for: profile.id)
+                    if let error = gp.setEnvironmentVariables(updated, for: profile.id) {
+                        return error
+                    }
                     envVarsProfile = nil
+                    return nil
                 },
                 onCancel: {
                     envVarsProfile = nil

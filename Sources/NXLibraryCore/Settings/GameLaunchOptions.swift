@@ -200,9 +200,10 @@ public enum LaunchArgumentParser {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    /// Appends a redacted custom launch overrides section to a diagnostic report, listing only
-    /// environment variable key names (never their values) and scrubbing non-trivial custom values
-    /// if they appeared in the report body.
+    /// Appends a redacted custom launch overrides section to a diagnostic report, exporting only
+    /// an argument count (never arbitrary launch argument values) and environment variable key names
+    /// (never their values), while scrubbing custom argument and environment values (including short
+    /// values) if they appeared in the report body.
     public static func redactedDiagnosticReport(
         _ baseReport: String,
         launchArguments: String,
@@ -210,16 +211,68 @@ public enum LaunchArgumentParser {
     ) -> String {
         var sanitized = baseReport
         let sortedKeys = environment.keys.sorted()
-        // Scrub any non-trivial custom env values (4+ chars) that might have leaked into logs.
-        for key in sortedKeys {
-            guard let value = environment[key], value.count >= 4 else { continue }
-            sanitized = sanitized.replacingOccurrences(of: value, with: "<redacted>")
+
+        // Scrub custom environment values (longest first so longer secrets are scrubbed before substrings).
+        let envEntriesByLength = sortedKeys
+            .compactMap { key -> (key: String, value: String)? in
+                guard let value = environment[key], !value.isEmpty else { return nil }
+                return (key, value)
+            }
+            .sorted { lhs, rhs in
+                if lhs.value.count != rhs.value.count { return lhs.value.count > rhs.value.count }
+                return lhs.key < rhs.key
+            }
+
+        for entry in envEntriesByLength {
+            sanitized = scrubKeyScoped(sanitized, key: entry.key, value: entry.value)
+            if entry.value.count >= 4 {
+                sanitized = sanitized.replacingOccurrences(of: entry.value, with: "<redacted>")
+            } else if entry.value.count >= 2 {
+                sanitized = scrubWordBounded(sanitized, needle: entry.value)
+            }
         }
 
+        // Scrub custom launch argument values if they leaked into logs or command-line output.
         let normalizedArgs = normalize(launchArguments)
-        var extraLines: [String] = []
+        let tokens = tokenize(launchArguments)
         if !normalizedArgs.isEmpty {
-            extraLines.append("- **Custom Launch Arguments:** `\(normalizedArgs)`")
+            sanitized = sanitized.replacingOccurrences(of: normalizedArgs, with: "<redacted>")
+        }
+        // Scrub flag + value pairs (e.g. `-pin x7q` or `-token "abc"`).
+        if tokens.count >= 2 {
+            for idx in 0..<(tokens.count - 1) {
+                let flag = tokens[idx]
+                let value = tokens[idx + 1]
+                guard (flag.hasPrefix("-") || flag.hasPrefix("+")), !value.isEmpty else { continue }
+                sanitized = sanitized.replacingOccurrences(of: "\(flag) \"\(value)\"", with: "\(flag) \"<redacted>\"")
+                sanitized = sanitized.replacingOccurrences(of: "\(flag) '\(value)'", with: "\(flag) '<redacted>'")
+                sanitized = sanitized.replacingOccurrences(of: "\(flag) \(value)", with: "\(flag) <redacted>")
+            }
+        }
+        // Scrub key=value tokens and individual argument tokens (longest first).
+        for token in tokens.sorted(by: { $0.count > $1.count }) {
+            if let eqIndex = token.firstIndex(of: "=") {
+                let lhs = String(token[..<eqIndex])
+                let rhs = String(token[token.index(after: eqIndex)...])
+                sanitized = sanitized.replacingOccurrences(of: token, with: "\(lhs)=<redacted>")
+                if rhs.count >= 4 {
+                    sanitized = sanitized.replacingOccurrences(of: rhs, with: "<redacted>")
+                } else if rhs.count >= 2 {
+                    sanitized = scrubWordBounded(sanitized, needle: rhs)
+                }
+            } else if token.count >= 4 {
+                sanitized = sanitized.replacingOccurrences(of: token, with: "<redacted>")
+            } else if !token.hasPrefix("-"), !token.hasPrefix("+"), token.count >= 2 {
+                sanitized = scrubWordBounded(sanitized, needle: token)
+            }
+        }
+
+        var extraLines: [String] = []
+        if !tokens.isEmpty {
+            let countLabel = tokens.count == 1
+                ? "1 argument configured (values redacted)"
+                : "\(tokens.count) arguments configured (values redacted)"
+            extraLines.append("- **Custom Launch Arguments:** \(countLabel)")
         }
         if !sortedKeys.isEmpty {
             let keyList = sortedKeys.map { "`\($0)=<redacted>`" }.joined(separator: ", ")
@@ -237,6 +290,33 @@ public enum LaunchArgumentParser {
             return extraLines.joined(separator: "\n")
         }
         return sanitized + "\n" + extraLines.joined(separator: "\n")
+    }
+
+    private static func scrubKeyScoped(_ text: String, key: String, value: String) -> String {
+        let escapedKey = NSRegularExpression.escapedPattern(for: key)
+        let escapedValue = NSRegularExpression.escapedPattern(for: value)
+        let keyTemplate = NSRegularExpression.escapedTemplate(for: key)
+        var result = text
+        let patterns: [(String, String)] = [
+            ("(?<![A-Za-z0-9_])\(escapedKey)(\\s*[=:]\\s*)\"\(escapedValue)\"", "\(keyTemplate)$1\"<redacted>\""),
+            ("(?<![A-Za-z0-9_])\(escapedKey)(\\s*[=:]\\s*)'\(escapedValue)'", "\(keyTemplate)$1'<redacted>'"),
+            ("(?<![A-Za-z0-9_])\(escapedKey)(\\s*[=:]\\s*)\(escapedValue)(?![A-Za-z0-9_])", "\(keyTemplate)$1<redacted>"),
+        ]
+        for (pattern, template) in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            let range = NSRange(result.startIndex..<result.endIndex, in: result)
+            result = regex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: template)
+        }
+        return result
+    }
+
+    private static func scrubWordBounded(_ text: String, needle: String) -> String {
+        let escaped = NSRegularExpression.escapedPattern(for: needle)
+        guard let regex = try? NSRegularExpression(pattern: "(?<![A-Za-z0-9_])\(escaped)(?![A-Za-z0-9_])") else {
+            return text
+        }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "<redacted>")
     }
 }
 
@@ -268,8 +348,38 @@ public enum WindowsLaunchOptionsStore {
 
     /// Persists launch options atomically into `profileDirectory/launch-options.json`.
     public static func save(_ options: WindowsGameLaunchOptions, profileDirectory: URL) throws {
-        try FileManager.default.createDirectory(at: profileDirectory, withIntermediateDirectories: true)
-        let normalized = WindowsGameLaunchOptions(
+        try saveNormalized(normalizedOptions(options), profileDirectory: profileDirectory)
+    }
+
+    /// Persists launch options to `launch-options.json` and executes `commitProfile`.
+    /// If `commitProfile` throws after the sidecar has been written, rolls back `launch-options.json`
+    /// to its previous bytes (or deletes the newly created sidecar) before rethrowing.
+    public static func save(
+        _ options: WindowsGameLaunchOptions,
+        profileDirectory: URL,
+        commitProfile: (WindowsGameLaunchOptions) throws -> Void
+    ) throws {
+        let url = fileURL(in: profileDirectory)
+        let fm = FileManager.default
+        let hadExistingFile = fm.fileExists(atPath: url.path)
+        let previousData = hadExistingFile ? try Data(contentsOf: url) : nil
+
+        let normalized = normalizedOptions(options)
+        try saveNormalized(normalized, profileDirectory: profileDirectory)
+        do {
+            try commitProfile(normalized)
+        } catch {
+            if let previousData {
+                try? previousData.write(to: url, options: .atomic)
+            } else {
+                try? fm.removeItem(at: url)
+            }
+            throw error
+        }
+    }
+
+    private static func normalizedOptions(_ options: WindowsGameLaunchOptions) -> WindowsGameLaunchOptions {
+        WindowsGameLaunchOptions(
             launchArguments: LaunchArgumentParser.normalize(options.launchArguments),
             environmentVariables: options.environmentVariables.map { pair in
                 LaunchEnvironmentVariable(
@@ -279,6 +389,10 @@ public enum WindowsLaunchOptionsStore {
                 )
             }
         )
+    }
+
+    private static func saveNormalized(_ normalized: WindowsGameLaunchOptions, profileDirectory: URL) throws {
+        try FileManager.default.createDirectory(at: profileDirectory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(normalized)

@@ -333,6 +333,56 @@ final class GameLaunchOptionsTests: XCTestCase {
         XCTAssertEqual(afterClear.environmentVariables, [])
     }
 
+    func testWindowsLaunchOptionsStoreRollsBackSidecarWhenProfileUpdateFails() throws {
+        struct ProfileCommitError: Error, Equatable {}
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let sidecarURL = WindowsLaunchOptionsStore.fileURL(in: dir)
+        let fallbackEnv = ["DXVK_HUD": "fps"]
+
+        // 1. No prior sidecar: failed profile commit deletes the newly written sidecar.
+        let attemptedFresh = WindowsGameLaunchOptions(
+            launchArguments: "-dx11 -novid",
+            environmentVariables: [LaunchEnvironmentVariable(key: "MTL_HUD_ENABLED", value: "1")]
+        )
+        XCTAssertThrowsError(
+            try WindowsLaunchOptionsStore.save(attemptedFresh, profileDirectory: dir) { _ in
+                // Sidecar has been written before commitProfile runs.
+                XCTAssertTrue(FileManager.default.fileExists(atPath: sidecarURL.path))
+                throw ProfileCommitError()
+            }
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecarURL.path))
+        let afterFreshRollback = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertEqual(afterFreshRollback.launchArguments, "")
+        XCTAssertEqual(afterFreshRollback.mergedEnvironment, fallbackEnv)
+
+        // 2. Existing sidecar: failed profile commit restores the exact prior sidecar bytes.
+        let committedInitial = WindowsGameLaunchOptions(
+            launchArguments: "-dx11",
+            environmentVariables: [LaunchEnvironmentVariable(key: "DXVK_HUD", value: "fps")]
+        )
+        try WindowsLaunchOptionsStore.save(committedInitial, profileDirectory: dir) { _ in }
+        let attemptedUpdate = WindowsGameLaunchOptions(
+            launchArguments: "-vulkan -windowed",
+            environmentVariables: [LaunchEnvironmentVariable(key: "API_SECRET", value: "new_secret")]
+        )
+        XCTAssertThrowsError(
+            try WindowsLaunchOptionsStore.save(attemptedUpdate, profileDirectory: dir) { _ in
+                // Sidecar holds the new payload at the moment commitProfile fails.
+                let midWrite = WindowsLaunchOptionsStore.load(profileDirectory: dir)
+                XCTAssertEqual(midWrite.launchArguments, "-vulkan -windowed")
+                throw ProfileCommitError()
+            }
+        )
+        let afterUpdateRollback = WindowsLaunchOptionsStore.load(profileDirectory: dir)
+        XCTAssertEqual(afterUpdateRollback.launchArguments, "-dx11")
+        XCTAssertEqual(afterUpdateRollback.mergedEnvironment, ["DXVK_HUD": "fps"])
+    }
+
     // MARK: - Diagnostic Report Redaction & Summaries
 
     func testDiagnosticReportListsEnvironmentKeysAndRedactsValues() {
@@ -343,23 +393,50 @@ final class GameLaunchOptionsTests: XCTestCase {
 
         #### Last 50 lines of game.log
         ```text
-        booting with secret_token_98765
+        cmd: game.exe -dx11 --auth-token=ARG_SENTINEL_SECRET_42 -pin x7q
+        env: API_SECRET=secret_token_98765 SHORT_PIN=9k2 TINY_FLAG=7
+        bare: secret_token_98765 ARG_SENTINEL_SECRET_42 9k2 x7q
         ```
         """
         let redacted = LaunchArgumentParser.redactedDiagnosticReport(
             baseReport,
-            launchArguments: "-dx11 -novid",
+            launchArguments: "-dx11 --auth-token=ARG_SENTINEL_SECRET_42 -pin x7q",
             environment: [
                 "WINEDLLOVERRIDES": "d3dcompiler_47=n,b",
                 "API_SECRET": "secret_token_98765",
+                "SHORT_PIN": "9k2",
+                "TINY_FLAG": "7",
             ]
         )
-        XCTAssertTrue(redacted.contains("Custom Launch Arguments"))
-        XCTAssertTrue(redacted.contains("-dx11 -novid"))
+        // Exports only sanitized argument count metadata and env key names — never arbitrary values.
+        XCTAssertTrue(redacted.contains("- **Custom Launch Arguments:** 4 arguments configured (values redacted)"))
         XCTAssertTrue(redacted.contains("`API_SECRET=<redacted>`"))
+        XCTAssertTrue(redacted.contains("`SHORT_PIN=<redacted>`"))
+        XCTAssertTrue(redacted.contains("`TINY_FLAG=<redacted>`"))
         XCTAssertTrue(redacted.contains("`WINEDLLOVERRIDES=<redacted>`"))
+
+        // Verifies launch argument values and sentinel secrets never appear anywhere in the report.
+        XCTAssertFalse(redacted.contains("-dx11"))
+        XCTAssertFalse(redacted.contains("--auth-token"))
+        XCTAssertFalse(redacted.contains("ARG_SENTINEL_SECRET_42"))
+        XCTAssertFalse(redacted.contains("x7q"))
+
+        // Verifies long and short environment variable values never appear in the report.
         XCTAssertFalse(redacted.contains("secret_token_98765"))
         XCTAssertFalse(redacted.contains("d3dcompiler_47=n,b"))
+        XCTAssertFalse(redacted.contains("9k2"))
+        XCTAssertFalse(redacted.contains("TINY_FLAG=7"))
+
+        // Verifies single-argument count grammar and intact report header.
+        XCTAssertTrue(redacted.contains("### GamePort Diagnostic Report"))
+        XCTAssertTrue(redacted.contains("- **Engine:** wine"))
+        let singleArgReport = LaunchArgumentParser.redactedDiagnosticReport(
+            "### GamePort Diagnostic Report",
+            launchArguments: "SENTINEL_SINGLE_ARG",
+            environment: [:]
+        )
+        XCTAssertTrue(singleArgReport.contains("1 argument configured (values redacted)"))
+        XCTAssertFalse(singleArgReport.contains("SENTINEL_SINGLE_ARG"))
     }
 
     func testSummariesAndSteamOptionsPresentationReflectActiveOverrides() {

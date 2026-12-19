@@ -232,8 +232,11 @@ struct WindowsOptionsView: View {
                     gameTitle: current.title,
                     initialArguments: options.launchArguments,
                     onSave: { updated in
-                        gp.setLaunchArguments(updated, for: profile.id)
+                        if let error = gp.setLaunchArguments(updated, for: profile.id) {
+                            return error
+                        }
                         launchArgumentsOpen = false
+                        return nil
                     },
                     onCancel: {
                         launchArgumentsOpen = false
@@ -248,8 +251,11 @@ struct WindowsOptionsView: View {
                     gameTitle: current.title,
                     initialVariables: options.environmentVariables,
                     onSave: { updated in
-                        gp.setEnvironmentVariables(updated, for: profile.id)
+                        if let error = gp.setEnvironmentVariables(updated, for: profile.id) {
+                            return error
+                        }
                         environmentVariablesOpen = false
+                        return nil
                     },
                     onCancel: {
                         environmentVariablesOpen = false
