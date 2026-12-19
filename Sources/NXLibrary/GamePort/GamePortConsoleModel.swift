@@ -22,13 +22,76 @@ struct GamePortGameError: Identifiable {
     }
 }
 
+/// Cached `plays.json` records for one profile, populated off `@MainActor`.
+struct PlaySessionCacheEntry: Sendable, Equatable {
+    let modified: Date
+    let sessions: [PlayRecord]
+}
+
+/// Immutable playtime snapshot computed off `@MainActor` for `refreshPlaytime()` and `refresh()`.
+struct GamePortPlaytimeSnapshot: Sendable {
+    let windowsSteamPlaytime: [Int: LauncherPlaytime]
+    let highballPlaytime: [String: LauncherPlaytime]
+    let playSessionCache: [String: PlaySessionCacheEntry]
+}
+
+/// Immutable full refresh snapshot computed off `@MainActor` and published atomically on `@MainActor`.
+struct GamePortRefreshSnapshot: Sendable {
+    let resolvedPaths: Paths
+    let storageOffline: URL?
+    let storageInfo: StorageInfo
+    let checks: [GamePort.Check]
+    let installedEngines: [InstalledEngine]
+    let engineCatalog: [EngineCatalogEntry]
+    let recipes: [Recipe]
+    let profiles: [Profile]
+    let profilesByRecipe: [String: Profile]
+    let labResultsByProfile: [String: [LabResult]]
+    let gptkAccepted: Bool
+    let telemetryEnabled: Bool
+    let steamBase: SteamBase.Stamp?
+    let x87Installed: Bool
+    let x87Version: String?
+    let aarchxInstalled: Bool
+    let aarchxVersion: String?
+    let bridgeStatus: SteamBridgeStatus
+    let crossOverInstallation: CrossOverInstallation?
+    let crossOverGames: [CrossOverBottleLaunchItem]
+    let epicInstalled: Bool
+    let epicSignedIn: Bool
+    let gogInstalled: Bool
+    let gogSignedIn: Bool
+    let storefrontGames: [StorefrontGame]
+    let externalEnv: ExternalEnvironment
+    let matchedOwnedSteamRecipes: [Recipe]
+    let playtime: GamePortPlaytimeSnapshot
+    let baseUnifiedGames: [UnifiedHubGame]
+    let cachedCommunityVerdicts: [Int: [CommunityVerdict]]?
+}
+
 /// Shared bridge connecting Arcane's Console UI to `GamePortKit`.
 /// All real operations live in `GamePortKit` so CLI, GamePort.app, and Arcane stay 100% in sync.
 @MainActor
 final class GamePortConsoleModel: ObservableObject {
     static let shared = GamePortConsoleModel()
 
-    var gameport = GamePort()
+    private struct RefreshInput: Sendable {
+        let gameport: GamePort
+        let resolveDefaultPaths: Bool
+        let epicLibrary: [StorefrontGame]
+        let playSessionCache: [String: PlaySessionCacheEntry]
+        let loadCachedVerdicts: Bool
+    }
+
+    private struct PlaytimeInput: Sendable {
+        let gameport: GamePort
+        let profiles: [Profile]
+        let crossOverGames: [CrossOverBottleLaunchItem]
+        let externalEnv: ExternalEnvironment
+        let playSessionCache: [String: PlaySessionCacheEntry]
+    }
+
+    var gameport: GamePort
     @Published var checks: [GamePort.Check] = []
     @Published var engineCatalog: [EngineCatalogEntry] = []
     @Published var installedEngines: [InstalledEngine] = []
@@ -40,26 +103,15 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var steamBase: SteamBase.Stamp?
     /// The chosen GamePort folder when its drive is not connected (the internal folder is used meanwhile).
     @Published var storageOffline: URL?
-    @Published var storageInfo: StorageInfo = StorageInfo.inspect(
-        Paths.default().root,
-        isCustom: StoragePreference.load().customRoot != nil
-    )
+    /// Populated by the initial background refresh snapshot (nil while checking storage off `@MainActor`).
+    @Published var storageInfo: StorageInfo?
     @Published var gptkAccepted = false
     @Published var telemetryEnabled = true
     @Published var x87Installed = false
     @Published var x87Version: String?
     @Published var aarchxInstalled = false
     @Published var aarchxVersion: String?
-    @Published var bridgeStatus: SteamBridgeStatus = SteamBridgeStatus(
-        macSteamInstalled: false,
-        macSteamRunning: false,
-        steamClientDylib: nil,
-        steamClientHasX86_64: false,
-        overlayDir: Paths.default().tools.appendingPathComponent("steam-bridge", isDirectory: true),
-        overlayInstalled: false,
-        probeExecutable: Paths.default().tools.appendingPathComponent("steam-bridge/bridge_probe.exe"),
-        steamCmdInstalled: false
-    )
+    @Published var bridgeStatus: SteamBridgeStatus
     @Published var crossOverInstallation: CrossOverInstallation?
     @Published var crossOverGames: [CrossOverBottleLaunchItem] = []
     @Published var epicInstalled = false
@@ -72,6 +124,8 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var matchedOwnedSteamRecipes: [Recipe] = []
     @Published var unifiedGames: [UnifiedHubGame] = []
     @Published var unifiedGamesByID: [UUID: UnifiedHubGame] = [:]
+    /// Cached base `UnifiedHubGame` list built in the background (with local artwork & depot probes already resolved).
+    private var baseUnifiedGames: [UnifiedHubGame] = []
     /// Arcane's play history: the Windows games' own sessions count in their play time and last played.
     weak var playHistory: PlaySessionStore? {
         didSet { rebuildUnifiedGames() }
@@ -107,7 +161,89 @@ final class GamePortConsoleModel: ObservableObject {
 
     private var profilesByRecipe: [String: Profile] = [:]
     private var labResultsByProfile: [String: [LabResult]] = [:]
-    private var playSessionCache: [String: (modified: Date, sessions: [PlayRecord])] = [:]
+    private var playSessionCache: [String: PlaySessionCacheEntry] = [:]
+    private var needsInitialStorageResolution = true
+    private var needsCachedVerdictsLoad = true
+    private lazy var refreshCoordinator: CoalescedSnapshotRefresh<RefreshInput, GamePortRefreshSnapshot> = {
+        let fallbackKit = gameport
+        return CoalescedSnapshotRefresh(
+            initialRootKey: currentRootPath,
+            priority: .userInitiated,
+            makeInput: { [weak self] in
+                guard let self else {
+                    return (
+                        fallbackKit.paths.root.standardizedFileURL.path,
+                        RefreshInput(
+                            gameport: fallbackKit,
+                            resolveDefaultPaths: false,
+                            epicLibrary: [],
+                            playSessionCache: [:],
+                            loadCachedVerdicts: false
+                        )
+                    )
+                }
+                return (
+                    self.currentRootPath,
+                    RefreshInput(
+                        gameport: self.gameport,
+                        resolveDefaultPaths: self.needsInitialStorageResolution,
+                        epicLibrary: self.epicLibrary,
+                        playSessionCache: self.playSessionCache,
+                        loadCachedVerdicts: self.needsCachedVerdictsLoad
+                    )
+                )
+            },
+            work: { pass in
+                Self.buildRefreshSnapshot(input: pass.input)
+            },
+            apply: { [weak self] snapshot in
+                self?.applyRefreshSnapshot(snapshot.output)
+            }
+        )
+    }()
+    private lazy var playtimeCoordinator: CoalescedSnapshotRefresh<PlaytimeInput, GamePortPlaytimeSnapshot> = {
+        let fallbackKit = gameport
+        return CoalescedSnapshotRefresh(
+            initialRootKey: currentRootPath,
+            priority: .utility,
+            makeInput: { [weak self] in
+                guard let self else {
+                    return (
+                        fallbackKit.paths.root.standardizedFileURL.path,
+                        PlaytimeInput(
+                            gameport: fallbackKit,
+                            profiles: [],
+                            crossOverGames: [],
+                            externalEnv: .empty,
+                            playSessionCache: [:]
+                        )
+                    )
+                }
+                return (
+                    self.currentRootPath,
+                    PlaytimeInput(
+                        gameport: self.gameport,
+                        profiles: self.profiles,
+                        crossOverGames: self.crossOverGames,
+                        externalEnv: self.externalEnv,
+                        playSessionCache: self.playSessionCache
+                    )
+                )
+            },
+            work: { pass in
+                Self.buildPlaytimeSnapshot(
+                    gameport: pass.input.gameport,
+                    profiles: pass.input.profiles,
+                    crossOverGames: pass.input.crossOverGames,
+                    externalEnv: pass.input.externalEnv,
+                    existingSessionCache: pass.input.playSessionCache
+                )
+            },
+            apply: { [weak self] snapshot in
+                self?.applyPlaytimeSnapshot(snapshot.output)
+            }
+        )
+    }()
     private var launchMonitorTask: Task<Void, Never>?
     var macSteamStartTask: Task<Void, Never>?
     var highballStartTask: Task<Void, Never>?
@@ -116,8 +252,30 @@ final class GamePortConsoleModel: ObservableObject {
     private var launchGuard: Process?
     private var lastBridgeLaunch: (title: String, executable: URL, allowVACOverride: Bool, resolve: @Sendable (GamePort, @escaping ProgressHandler) throws -> String)?
 
+    private var currentRootPath: String {
+        gameport.paths.root.standardizedFileURL.path
+    }
+
+    private static func nonBlockingInitialPaths() -> Paths {
+        if let custom = ProcessInfo.processInfo.environment[Brand.homeEnvironmentVariable], !custom.isEmpty {
+            return Paths(root: URL(fileURLWithPath: custom, isDirectory: true))
+        }
+        return Paths(root: StoragePreference.anchorDirectory)
+    }
+
     init() {
-        communityVerdicts = gameport.telemetry.loadCachedVerdicts()
+        let initialPaths = Self.nonBlockingInitialPaths()
+        self.gameport = GamePort(paths: initialPaths)
+        self.bridgeStatus = SteamBridgeStatus(
+            macSteamInstalled: false,
+            macSteamRunning: false,
+            steamClientDylib: nil,
+            steamClientHasX86_64: false,
+            overlayDir: initialPaths.tools.appendingPathComponent("steam-bridge", isDirectory: true),
+            overlayInstalled: false,
+            probeExecutable: initialPaths.tools.appendingPathComponent("steam-bridge/bridge_probe.exe"),
+            steamCmdInstalled: false
+        )
         // DepotDownloader is a separate process: quitting Arcane must not leave it downloading
         // on its own (a later download of the same game would then fight it for the files).
         NotificationCenter.default.addObserver(
@@ -143,17 +301,28 @@ final class GamePortConsoleModel: ObservableObject {
                 MainActor.assumeIsolated { GamePortConsoleModel.shared.storageMayHaveChanged() }
             }
         }
-        // Defer full disk/engine/Steam discovery off the static `shared` dispatch_once initializer
-        // so SwiftUI never re-enters `shared` during startup layout.
+        // Defer full disk/engine/Steam discovery and cached verdict loading off `@MainActor`
+        // so startup layout and Spotlight's entrance animation never block on filesystem I/O.
         Task { @MainActor in
-            self.refresh()
+            await self.refreshAsync()
             self.refreshCommunityVerdicts()
         }
     }
 
-    func reloadStorage() {
-        gameport = GamePort()
-        communityVerdicts = gameport.telemetry.loadCachedVerdicts()
+    func reloadStorage(paths: Paths? = nil, storageOffline: URL? = nil) {
+        needsInitialStorageResolution = false
+        needsCachedVerdictsLoad = true
+        gameport = paths.map { GamePort(paths: $0) } ?? GamePort()
+        if let storageOffline {
+            self.storageOffline = storageOffline
+        } else if paths != nil {
+            self.storageOffline = nil
+        }
+        communityVerdicts = [:]
+        playSessionCache = [:]
+        let newRoot = currentRootPath
+        refreshCoordinator.invalidate(rootKey: newRoot)
+        playtimeCoordinator.invalidate(rootKey: newRoot)
         refresh()
         refreshCommunityVerdicts()
     }
@@ -163,51 +332,83 @@ final class GamePortConsoleModel: ObservableObject {
     func storageMayHaveChanged() {
         guard busy == nil, !launchState.isLaunching, steamDownload?.isActive != true else { return }
         if case .running = launchState { return }
-        let wanted = Paths.default().root.standardizedFileURL.path
-        guard wanted != gameport.paths.root.standardizedFileURL.path else {
-            refresh()
-            return
-        }
-        reloadStorage()
-        if let offline = storageOffline {
-            say("✗ The drive with your GamePort games is not connected (\(offline.path)). Connect it to play them.")
-        } else {
-            say("✓ Using your GamePort folder at \(gameport.paths.root.path)")
+        let previousRoot = currentRootPath
+        Task.detached(priority: .userInitiated) {
+            let resolvedPaths = Paths.default()
+            let resolvedOffline = StoragePreference.offlineRoot()
+            await MainActor.run {
+                guard self.busy == nil, !self.launchState.isLaunching, self.steamDownload?.isActive != true else { return }
+                if case .running = self.launchState { return }
+                let wanted = resolvedPaths.root.standardizedFileURL.path
+                guard wanted != self.currentRootPath, self.currentRootPath == previousRoot else {
+                    self.refresh()
+                    return
+                }
+                self.reloadStorage(paths: resolvedPaths, storageOffline: resolvedOffline)
+                if let offline = self.storageOffline {
+                    self.say("✗ The drive with your GamePort games is not connected (\(offline.path)). Connect it to play them.")
+                } else {
+                    self.say("✓ Using your GamePort folder at \(self.gameport.paths.root.path)")
+                }
+            }
         }
     }
 
+    /// Schedules a coalesced background refresh without blocking `@MainActor`.
     func refresh() {
-        storageOffline = StoragePreference.offlineRoot()
-        storageInfo = StorageInfo.inspect(gameport.paths.root, isCustom: StoragePreference.load().customRoot != nil && storageOffline == nil)
-        checks = gameport.doctor()
-        installedEngines = gameport.engines.installed()
-        engineCatalog = gameport.engineCatalog()
-        recipes = gameport.catalog.sorted
-        profiles = gameport.profiles.all()
-        profilesByRecipe = Dictionary(
-            profiles.compactMap { p in p.recipeID.map { ($0, p) } },
-            uniquingKeysWith: { first, _ in first }
-        )
-        labResultsByProfile = profiles.reduce(into: [:]) { $0[$1.id] = gameport.profiles.labResults($1.id) }
-        gptkAccepted = gameport.licenses.isAccepted("apple-gptk")
-        telemetryEnabled = gameport.telemetry.load().enabled
-        steamBase = (try? gameport.steamBase()).flatMap { $0.isReady ? $0.stamp : nil }
-        x87Installed = gameport.x87sidecar.isInstalled
-        x87Version = gameport.x87sidecar.versionString()
-        aarchxInstalled = gameport.aarchx.isInstalled
-        aarchxVersion = gameport.aarchx.versionString()
-        bridgeStatus = gameport.steamBridge.status()
-        crossOverInstallation = CrossOverSupport.detect()
-        crossOverGames = CrossOverSupport.discoverBottleGames()
-        epicInstalled = gameport.epic.isInstalled
-        epicSignedIn = gameport.epic.isSignedIn
-        gogInstalled = gameport.gog.isInstalled
-        gogSignedIn = gameport.gog.isSignedIn
-        storefrontGames = gameport.discoverStorefrontGames(includeUninstalledEpic: false)
-        externalEnv = ExternalDiscovery.scan()
-        let recipeByAppID = Dictionary(recipes.compactMap { r in r.steamAppID.map { ($0, r) } }, uniquingKeysWith: { first, _ in first })
-        matchedOwnedSteamRecipes = externalEnv.macSteamOwnedGames.compactMap { recipeByAppID[$0.appID] }
-        refreshPlaytime()
+        refreshCoordinator.request()
+    }
+
+    /// Schedules a coalesced background refresh and awaits publication of the resulting snapshot.
+    func refreshAsync() async {
+        await refreshCoordinator.requestAsync()
+    }
+
+    private func applyRefreshSnapshot(_ snapshot: GamePortRefreshSnapshot) {
+        if needsInitialStorageResolution {
+            needsInitialStorageResolution = false
+            let resolvedRoot = snapshot.resolvedPaths.root.standardizedFileURL.path
+            if resolvedRoot != currentRootPath {
+                gameport = GamePort(paths: snapshot.resolvedPaths)
+                refreshCoordinator.setActiveRootKey(resolvedRoot)
+            }
+        }
+        needsCachedVerdictsLoad = false
+        storageOffline = snapshot.storageOffline
+        storageInfo = snapshot.storageInfo
+        checks = snapshot.checks
+        installedEngines = snapshot.installedEngines
+        engineCatalog = snapshot.engineCatalog
+        recipes = snapshot.recipes
+        profiles = snapshot.profiles
+        profilesByRecipe = snapshot.profilesByRecipe
+        labResultsByProfile = snapshot.labResultsByProfile
+        gptkAccepted = snapshot.gptkAccepted
+        telemetryEnabled = snapshot.telemetryEnabled
+        steamBase = snapshot.steamBase
+        x87Installed = snapshot.x87Installed
+        x87Version = snapshot.x87Version
+        aarchxInstalled = snapshot.aarchxInstalled
+        aarchxVersion = snapshot.aarchxVersion
+        bridgeStatus = snapshot.bridgeStatus
+        crossOverInstallation = snapshot.crossOverInstallation
+        crossOverGames = snapshot.crossOverGames
+        epicInstalled = snapshot.epicInstalled
+        epicSignedIn = snapshot.epicSignedIn
+        gogInstalled = snapshot.gogInstalled
+        gogSignedIn = snapshot.gogSignedIn
+        storefrontGames = snapshot.storefrontGames
+        externalEnv = snapshot.externalEnv
+        matchedOwnedSteamRecipes = snapshot.matchedOwnedSteamRecipes
+        windowsSteamPlaytime = snapshot.playtime.windowsSteamPlaytime
+        highballPlaytime = snapshot.playtime.highballPlaytime
+        playSessionCache = snapshot.playtime.playSessionCache
+        baseUnifiedGames = snapshot.baseUnifiedGames
+        if let cached = snapshot.cachedCommunityVerdicts, communityVerdicts.isEmpty {
+            communityVerdicts = cached
+        }
+        playtimeCoordinator.invalidate(rootKey: currentRootPath)
+        rebuildUnifiedGames()
         if epicInstalled && epicSignedIn {
             refreshEpicLibrary()
         } else {
@@ -216,33 +417,158 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
+    /// Purely in-memory on `@MainActor`: re-applies launcher playtime and Arcane play history
+    /// onto the cached base `UnifiedHubGame` array without any filesystem probes.
     func rebuildUnifiedGames() {
-        var list = UnifiedHubGame.buildAll(
+        let list = baseUnifiedGames.map { $0.counting(launcherPlaytime(for: $0), history: playHistory) }
+        unifiedGames = list
+        unifiedGamesByID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Reads again what the launchers counted off `@MainActor` (a game just quit: its Steam, Highball,
+    /// or GamePort history wrote its time), then updates the tiles in memory.
+    func refreshPlaytime() {
+        playtimeCoordinator.request()
+    }
+
+    private func applyPlaytimeSnapshot(_ snapshot: GamePortPlaytimeSnapshot) {
+        windowsSteamPlaytime = snapshot.windowsSteamPlaytime
+        highballPlaytime = snapshot.highballPlaytime
+        playSessionCache = snapshot.playSessionCache
+        rebuildUnifiedGames()
+    }
+
+    private nonisolated static func buildRefreshSnapshot(input: RefreshInput) -> GamePortRefreshSnapshot {
+        let resolvedPaths = input.resolveDefaultPaths ? Paths.default() : input.gameport.paths
+        let kit = input.resolveDefaultPaths ? GamePort(paths: resolvedPaths) : input.gameport
+        let storageOffline = StoragePreference.offlineRoot()
+        let storageInfo = StorageInfo.inspect(
+            kit.paths.root,
+            isCustom: StoragePreference.load().customRoot != nil && storageOffline == nil
+        )
+        let checks = kit.doctor()
+        let installedEngines = kit.engines.installed()
+        let engineCatalog = kit.engineCatalog()
+        let recipes = kit.catalog.sorted
+        let profiles = kit.profiles.all()
+        let profilesByRecipe = Dictionary(
+            profiles.compactMap { p in p.recipeID.map { ($0, p) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let labResultsByProfile = profiles.reduce(into: [String: [LabResult]]()) {
+            $0[$1.id] = kit.profiles.labResults($1.id)
+        }
+        let gptkAccepted = kit.licenses.isAccepted("apple-gptk")
+        let telemetryEnabled = kit.telemetry.load().enabled
+        let steamBase = (try? kit.steamBase()).flatMap { $0.isReady ? $0.stamp : nil }
+        let x87Installed = kit.x87sidecar.isInstalled
+        let x87Version = kit.x87sidecar.versionString()
+        let aarchxInstalled = kit.aarchx.isInstalled
+        let aarchxVersion = kit.aarchx.versionString()
+        let bridgeStatus = kit.steamBridge.status()
+        let crossOverInstallation = CrossOverSupport.detect()
+        let crossOverGames = CrossOverSupport.discoverBottleGames()
+        let epicInstalled = kit.epic.isInstalled
+        let epicSignedIn = kit.epic.isSignedIn
+        let gogInstalled = kit.gog.isInstalled
+        let gogSignedIn = kit.gog.isSignedIn
+        let storefrontGames = kit.discoverStorefrontGames(includeUninstalledEpic: false)
+        let externalEnv = ExternalDiscovery.scan()
+        let recipeByAppID = Dictionary(
+            recipes.compactMap { r in r.steamAppID.map { ($0, r) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let matchedOwnedSteamRecipes = externalEnv.macSteamOwnedGames.compactMap { recipeByAppID[$0.appID] }
+        let playtime = buildPlaytimeSnapshot(
+            gameport: kit,
+            profiles: profiles,
+            crossOverGames: crossOverGames,
+            externalEnv: externalEnv,
+            existingSessionCache: input.playSessionCache
+        )
+        let effectiveEpicLibrary = (epicInstalled && epicSignedIn) ? input.epicLibrary : []
+        let baseUnifiedGames = UnifiedHubGame.buildAll(
             profiles: profiles,
             recipes: recipes,
             externalEnv: externalEnv,
             crossOverInstallation: crossOverInstallation,
             crossOverGames: crossOverGames,
             storefrontGames: storefrontGames,
-            epicLibrary: epicLibrary,
-            steamDepot: gameport.steamDepot
+            epicLibrary: effectiveEpicLibrary,
+            steamDepot: kit.steamDepot
         )
-        list = list.map { $0.counting(launcherPlaytime(for: $0), history: playHistory) }
-        unifiedGames = list
-        unifiedGamesByID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let cachedVerdicts = input.loadCachedVerdicts ? kit.telemetry.loadCachedVerdicts() : nil
+        return GamePortRefreshSnapshot(
+            resolvedPaths: resolvedPaths,
+            storageOffline: storageOffline,
+            storageInfo: storageInfo,
+            checks: checks,
+            installedEngines: installedEngines,
+            engineCatalog: engineCatalog,
+            recipes: recipes,
+            profiles: profiles,
+            profilesByRecipe: profilesByRecipe,
+            labResultsByProfile: labResultsByProfile,
+            gptkAccepted: gptkAccepted,
+            telemetryEnabled: telemetryEnabled,
+            steamBase: steamBase,
+            x87Installed: x87Installed,
+            x87Version: x87Version,
+            aarchxInstalled: aarchxInstalled,
+            aarchxVersion: aarchxVersion,
+            bridgeStatus: bridgeStatus,
+            crossOverInstallation: crossOverInstallation,
+            crossOverGames: crossOverGames,
+            epicInstalled: epicInstalled,
+            epicSignedIn: epicSignedIn,
+            gogInstalled: gogInstalled,
+            gogSignedIn: gogSignedIn,
+            storefrontGames: storefrontGames,
+            externalEnv: externalEnv,
+            matchedOwnedSteamRecipes: matchedOwnedSteamRecipes,
+            playtime: playtime,
+            baseUnifiedGames: baseUnifiedGames,
+            cachedCommunityVerdicts: cachedVerdicts
+        )
     }
 
-    /// Reads again what the launchers counted (a game just quit: its Steam or Highball wrote its time), then the tiles.
-    func refreshPlaytime() {
+    private nonisolated static func buildPlaytimeSnapshot(
+        gameport: GamePort,
+        profiles: [Profile],
+        crossOverGames: [CrossOverBottleLaunchItem],
+        externalEnv: ExternalEnvironment,
+        existingSessionCache: [String: PlaySessionCacheEntry]
+    ) -> GamePortPlaytimeSnapshot {
         var prefixes = profiles.map { gameport.profiles.prefix($0.id) } + crossOverGames.map(\.bottlePath)
         if let home = externalEnv.highballHome {
             let bottles = home.appendingPathComponent("bottles", isDirectory: true)
-            prefixes += Set(externalEnv.highballGames.map(\.environment)).map { bottles.appendingPathComponent($0, isDirectory: true) }
+            prefixes += Set(externalEnv.highballGames.map(\.environment)).map {
+                bottles.appendingPathComponent($0, isDirectory: true)
+            }
         }
         let folders = Set(prefixes.map { $0.standardizedFileURL }).map(LauncherPlaytimes.windowsSteamFolder(prefix:))
-        windowsSteamPlaytime = LauncherPlaytimes.steam(folders: folders)
-        highballPlaytime = externalEnv.highballHome.map { LauncherPlaytimes.highball(home: $0, games: externalEnv.highballGames) } ?? [:]
-        rebuildUnifiedGames()
+        let windowsSteamPlaytime = LauncherPlaytimes.steam(folders: folders)
+        let highballPlaytime = externalEnv.highballHome.map {
+            LauncherPlaytimes.highball(home: $0, games: externalEnv.highballGames)
+        } ?? [:]
+
+        var updatedSessions: [String: PlaySessionCacheEntry] = [:]
+        updatedSessions.reserveCapacity(profiles.count)
+        for profile in profiles {
+            let file = gameport.playHistory.file(profile.id)
+            let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast
+            if let cached = existingSessionCache[profile.id], cached.modified == modified {
+                updatedSessions[profile.id] = cached
+            } else {
+                let sessions = gameport.playHistory.sessions(profile.id)
+                updatedSessions[profile.id] = PlaySessionCacheEntry(modified: modified, sessions: sessions)
+            }
+        }
+        return GamePortPlaytimeSnapshot(
+            windowsSteamPlaytime: windowsSteamPlaytime,
+            highballPlaytime: highballPlaytime,
+            playSessionCache: updatedSessions
+        )
     }
 
     /// The count of the launcher that runs `game`: its Steam's, Highball's, or GamePort's own plays.
@@ -271,12 +597,20 @@ final class GamePortConsoleModel: ObservableObject {
 
     func refreshEpicLibrary() {
         let epic = gameport.epic
+        let rootPath = currentRootPath
         Task.detached(priority: .utility) {
             let acct = epic.accountDisplayName()
             let games = (try? epic.listGames(includeUninstalled: true)) ?? []
             await MainActor.run {
+                guard self.currentRootPath == rootPath, self.epicInstalled, self.epicSignedIn else { return }
                 self.epicAccount = acct
                 self.epicLibrary = games
+                self.baseUnifiedGames = UnifiedHubGame.replacingStorefrontItems(
+                    in: self.baseUnifiedGames,
+                    storefrontGames: self.storefrontGames,
+                    epicLibrary: games,
+                    crossOverInstallation: self.crossOverInstallation
+                )
                 self.rebuildUnifiedGames()
             }
         }
@@ -284,25 +618,24 @@ final class GamePortConsoleModel: ObservableObject {
 
     func refreshCommunityVerdicts() {
         let telemetry = gameport.telemetry
+        let rootPath = currentRootPath
         Task.detached(priority: .utility) {
             // Reports that could not be sent before (offline) go out first.
             await telemetry.flushOutbox()
             let fresh = await telemetry.refreshCommunityVerdicts()
-            await MainActor.run { self.communityVerdicts = fresh }
+            await MainActor.run {
+                guard self.currentRootPath == rootPath else { return }
+                self.communityVerdicts = fresh
+            }
         }
     }
 
     func profile(for recipe: Recipe) -> Profile? { profilesByRecipe[recipe.id] }
 
-    /// The profile's recent sessions, newest first (kept on this Mac). Re-read only when the file changes,
-    /// since Spotlight asks on every redraw.
+    /// The profile's recent sessions, newest first (kept on this Mac). Pure in-memory lookup;
+    /// populated off `@MainActor` by `refresh()` and `refreshPlaytime()`.
     func playSessions(_ profileID: String) -> [PlayRecord] {
-        let file = gameport.playHistory.file(profileID)
-        let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast
-        if let cached = playSessionCache[profileID], cached.modified == modified { return cached.sessions }
-        let sessions = gameport.playHistory.sessions(profileID)
-        playSessionCache[profileID] = (modified, sessions)
-        return sessions
+        playSessionCache[profileID]?.sessions ?? []
     }
 
     func labResults(for profile: Profile) -> [LabResult] { labResultsByProfile[profile.id] ?? [] }
@@ -720,7 +1053,9 @@ final class GamePortConsoleModel: ObservableObject {
                     self.say("✗ \(error)")
                 }
                 self.busy = nil
-                self.refresh()
+            }
+            await self.refreshAsync()
+            await MainActor.run {
                 switch outcome {
                 case .success:
                     then?()

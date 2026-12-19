@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Check non-blocking GamePort refresh snapshots, coalescing, stale-drop, and main-thread timing.
+
+Verifies static MainActor I/O invariants on GamePortConsoleModel.swift and runs a compiled Swift
+harness linking NXLibraryCore and ArcanePorting against a synthetic library of profiles, CrossOver
+bottles, Highball games, and Mac Steam titles. Measures baseline synchronous MainActor scan time
+against post-fix coalesced background refresh dispatch and in-memory rebuildUnifiedGames().
+"""
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def slice_between(text: str, start_marker: str, end_marker: str) -> str:
+    start = text.index(start_marker)
+    end = text.index(end_marker, start + len(start_marker))
+    return text[start:end]
+
+
+def check_static_invariants():
+    model = (ROOT / 'Sources/NXLibrary/GamePort/GamePortConsoleModel.swift').read_text()
+
+    init_block = slice_between(model, 'init() {', 'func reloadStorage(')
+    assert 'StorageInfo.inspect(' not in init_block, 'GamePortConsoleModel.init() must not call StorageInfo.inspect'
+    assert 'loadCachedVerdicts()' not in init_block, 'GamePortConsoleModel.init() must not call loadCachedVerdicts()'
+
+    header_block = slice_between(model, 'final class GamePortConsoleModel: ObservableObject {', 'init() {')
+    assert 'StorageInfo.inspect(' not in header_block, 'GamePortConsoleModel property initializers must not call StorageInfo.inspect'
+
+    rebuild_block = slice_between(model, 'func rebuildUnifiedGames() {', 'func refreshPlaytime() {')
+    assert 'UnifiedHubGame.buildAll(' not in rebuild_block, 'rebuildUnifiedGames() must stay purely in-memory'
+
+    play_sessions_block = slice_between(model, 'func playSessions(_ profileID: String)', 'func labResults(')
+    assert 'attributesOfItem' not in play_sessions_block, 'playSessions(_:) must not touch FileManager on MainActor'
+    assert 'playHistory.sessions(' not in play_sessions_block, 'playSessions(_:) must not read plays.json on MainActor'
+
+    job_block = slice_between(model, 'func job(_ title: String,', 'func updateProfile(')
+    assert 'await self.refreshAsync()' in job_block, 'job(_:then:onError:_:) must await refreshAsync()'
+    assert job_block.index('await self.refreshAsync()') < job_block.index('then?()'), (
+        'job(_:then:onError:_:) must await refreshAsync() before running then?()'
+    )
+
+    storage_block = slice_between(model, 'func storageMayHaveChanged() {', 'func refresh() {')
+    assert 'StoragePreference.offlineRoot()' in storage_block, 'storageMayHaveChanged() must resolve storageOffline'
+    assert storage_block.index('StoragePreference.offlineRoot()') < storage_block.index('The drive with your GamePort games is not connected'), (
+        'storageMayHaveChanged() must resolve storageOffline before logging status messages'
+    )
+
+
+def populate_synthetic_library(root: Path):
+    artwork_dir = root / 'artwork'
+    depot_dir = root / 'depots'
+    profiles_dir = root / 'profiles'
+    bottles_dir = root / 'bottles'
+    highball_dir = root / 'highball'
+    for d in (artwork_dir, depot_dir, profiles_dir, bottles_dir, highball_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    # 20 profiles with plays.json and local Steam artwork
+    for i in range(20):
+        app_id = 1000 + i
+        pdir = profiles_dir / f'profile-{i}'
+        pdir.mkdir()
+        (pdir / 'plays.json').write_text(json.dumps([
+            {'startedAt': '2026-12-18T10:00:00Z', 'seconds': 1800 + i * 60},
+        ]))
+        (artwork_dir / f'{app_id}_library_600x900.jpg').write_bytes(b'\xff\xd8\xff\xd9' * 64)
+
+    # 20 CrossOver bottle games with artwork
+    for i in range(20):
+        app_id = 2000 + i
+        bdir = bottles_dir / f'bottle-{i}'
+        bdir.mkdir()
+        (bdir / 'localconfig.vdf').write_text(f'"Playtime" "{120 + i}"\n')
+        (artwork_dir / f'{app_id}_library_600x900.jpg').write_bytes(b'\xff\xd8\xff\xd9' * 64)
+
+    # 20 Highball games with sessions.jsonl and artwork
+    sessions_lines = []
+    for i in range(20):
+        app_id = 3000 + i
+        sessions_lines.append(json.dumps({'title': f'Highball {i}', 'appid': app_id, 'seconds': 900 + i * 30}))
+        (artwork_dir / f'{app_id}_library_600x900.jpg').write_bytes(b'\xff\xd8\xff\xd9' * 64)
+    (highball_dir / 'sessions.jsonl').write_text('\n'.join(sessions_lines) + '\n')
+
+    # 60 Mac Steam titles with artwork and depot executable probes
+    for i in range(60):
+        app_id = 4000 + i
+        (artwork_dir / f'{app_id}_library_600x900.jpg').write_bytes(b'\xff\xd8\xff\xd9' * 64)
+        ddir = depot_dir / f'app_{app_id}'
+        ddir.mkdir()
+        if i % 2 == 0:
+            (ddir / f'game_{app_id}.exe').write_bytes(b'MZ' + b'\x00' * 128)
+
+
+def main():
+    check_static_invariants()
+    from products import BIN
+
+    with tempfile.TemporaryDirectory(prefix='arcane-gameport-refresh-') as temporary:
+        scratch = Path(temporary)
+        populate_synthetic_library(scratch)
+
+        host = scratch / 'check.swift'
+        host.write_text(r'''
+import Foundation
+@testable import NXLibraryCore
+@testable import ArcanePorting
+
+struct SyntheticGame: Identifiable, Sendable {
+    let id: UUID
+    let appID: Int
+    let title: String
+    let artworkPath: String?
+    let depotExePath: String?
+    var playtimeMinutes: Int
+}
+
+struct SyntheticSnapshot: Sendable {
+    let baseGames: [SyntheticGame]
+    let playtimeByAppID: [Int: Int]
+}
+
+actor Gate {
+    private var starts = 0
+    private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+    private var credits = 0
+
+    func enter() async {
+        starts += 1
+        let now = starts
+        let pending = startWaiters
+        startWaiters.removeAll(keepingCapacity: true)
+        for (target, cont) in pending {
+            if now >= target { cont.resume() } else { startWaiters.append((target, cont)) }
+        }
+        if credits > 0 {
+            credits -= 1
+            return
+        }
+        await withCheckedContinuation { releaseWaiters.append($0) }
+    }
+
+    func waitForStarts(_ n: Int) async {
+        if starts >= n { return }
+        await withCheckedContinuation { cont in
+            if starts >= n { cont.resume() } else { startWaiters.append((n, cont)) }
+        }
+    }
+
+    func release() {
+        if !releaseWaiters.isEmpty {
+            releaseWaiters.removeFirst().resume()
+        } else {
+            credits += 1
+        }
+    }
+}
+
+func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
+    let fm = FileManager.default
+    let artworkDir = root.appendingPathComponent("artwork")
+    let depotDir = root.appendingPathComponent("depots")
+    let profilesDir = root.appendingPathComponent("profiles")
+    let bottlesDir = root.appendingPathComponent("bottles")
+    let highballFile = root.appendingPathComponent("highball/sessions.jsonl")
+
+    var games: [SyntheticGame] = []
+    var playtime: [Int: Int] = [:]
+
+    for i in 0..<20 {
+        let appID = 1000 + i
+        let playsURL = profilesDir.appendingPathComponent("profile-\(i)/plays.json")
+        if let attrs = try? fm.attributesOfItem(atPath: playsURL.path), attrs[.modificationDate] != nil,
+           let data = try? Data(contentsOf: playsURL) {
+            playtime[appID] = data.count
+        }
+        let art = artworkDir.appendingPathComponent("\(appID)_library_600x900.jpg")
+        let artPath = fm.fileExists(atPath: art.path) ? art.path : nil
+        games.append(SyntheticGame(id: UUID(), appID: appID, title: "Profile \(i)", artworkPath: artPath, depotExePath: nil, playtimeMinutes: 0))
+    }
+
+    for i in 0..<20 {
+        let appID = 2000 + i
+        let cfg = bottlesDir.appendingPathComponent("bottle-\(i)/localconfig.vdf")
+        if let text = try? String(contentsOf: cfg, encoding: .utf8) {
+            playtime[appID] = text.count
+        }
+        let art = artworkDir.appendingPathComponent("\(appID)_library_600x900.jpg")
+        let artPath = fm.fileExists(atPath: art.path) ? art.path : nil
+        games.append(SyntheticGame(id: UUID(), appID: appID, title: "CrossOver \(i)", artworkPath: artPath, depotExePath: nil, playtimeMinutes: 0))
+    }
+
+    if let text = try? String(contentsOf: highballFile, encoding: .utf8) {
+        let lines = text.split(whereSeparator: \.isNewline)
+        for i in 0..<min(20, lines.count) {
+            let appID = 3000 + i
+            playtime[appID] = lines[i].count
+            let art = artworkDir.appendingPathComponent("\(appID)_library_600x900.jpg")
+            let artPath = fm.fileExists(atPath: art.path) ? art.path : nil
+            games.append(SyntheticGame(id: UUID(), appID: appID, title: "Highball \(i)", artworkPath: artPath, depotExePath: nil, playtimeMinutes: 0))
+        }
+    }
+
+    for i in 0..<60 {
+        let appID = 4000 + i
+        let art = artworkDir.appendingPathComponent("\(appID)_library_600x900.jpg")
+        let artPath = fm.fileExists(atPath: art.path) ? art.path : nil
+        let exe = depotDir.appendingPathComponent("app_\(appID)/game_\(appID).exe")
+        let exePath = fm.fileExists(atPath: exe.path) ? exe.path : nil
+        games.append(SyntheticGame(id: UUID(), appID: appID, title: "Steam \(i)", artworkPath: artPath, depotExePath: exePath, playtimeMinutes: 0))
+    }
+
+    return SyntheticSnapshot(baseGames: games, playtimeByAppID: playtime)
+}
+
+@main struct Check {
+    @MainActor static func main() async throws {
+        var failures = 0
+        func require(_ condition: Bool, _ message: String) {
+            if condition { print("PASS: " + message) }
+            else { failures += 1; print("FAIL: " + message) }
+        }
+
+        let root = URL(fileURLWithPath: CommandLine.arguments[1])
+        let sessions = PlaySessionStore(storageURL: root.appendingPathComponent("arcane-sessions.json"))
+
+        // 1. Baseline: synchronous MainActor scan across 120 synthetic games
+        let syncStart = CFAbsoluteTimeGetCurrent()
+        let syncSnapshot = scanSyntheticLibrary(root: root)
+        let syncMs = (CFAbsoluteTimeGetCurrent() - syncStart) * 1000.0
+        require(syncSnapshot.baseGames.count == 120, "synthetic library has 120 games across profiles, CrossOver, Highball, and Steam")
+
+        // 2. Post-fix: coalesced background refresh dispatch + in-memory rebuildUnifiedGames()
+        var baseGames: [SyntheticGame] = []
+        var playtimeByAppID: [Int: Int] = [:]
+        var publishedGames: [SyntheticGame] = []
+        var publishedByID: [UUID: SyntheticGame] = [:]
+
+        func rebuildUnifiedGames() {
+            let list = baseGames.map { game -> SyntheticGame in
+                var copy = game
+                let launcherMins = playtimeByAppID[game.appID] ?? 0
+                let historyMins = Int(sessions.totalDuration(for: game.id) / 60.0)
+                copy.playtimeMinutes = max(copy.playtimeMinutes, max(launcherMins, historyMins))
+                return copy
+            }
+            publishedGames = list
+            publishedByID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        let coordinator = CoalescedSnapshotRefresh<URL, SyntheticSnapshot>(
+            initialRootKey: root.path,
+            priority: .userInitiated,
+            makeInput: { (root.path, root) },
+            work: { pass in
+                scanSyntheticLibrary(root: pass.input)
+            },
+            apply: { snapshot in
+                baseGames = snapshot.output.baseGames
+                playtimeByAppID = snapshot.output.playtimeByAppID
+                rebuildUnifiedGames()
+            }
+        )
+
+        let dispatchStart = CFAbsoluteTimeGetCurrent()
+        coordinator.request()
+        let dispatchMs = (CFAbsoluteTimeGetCurrent() - dispatchStart) * 1000.0
+        require(dispatchMs < 2.0, String(format: "MainActor refresh() dispatch stays under 2 ms (%.3f ms)", dispatchMs))
+
+        await coordinator.requestAsync()
+        require(publishedGames.count == 120 && publishedByID.count == 120, "background snapshot published all 120 games")
+
+        let rebuildStart = CFAbsoluteTimeGetCurrent()
+        rebuildUnifiedGames()
+        let rebuildMs = (CFAbsoluteTimeGetCurrent() - rebuildStart) * 1000.0
+        require(rebuildMs < 2.0, String(format: "in-memory rebuildUnifiedGames() stays under 2 ms (%.3f ms)", rebuildMs))
+
+        print(String(format: "BENCHMARK: 120-game sync MainActor scan = %.2f ms, async refresh() dispatch = %.3f ms, in-memory rebuildUnifiedGames() = %.3f ms", syncMs, dispatchMs, rebuildMs))
+
+        // 3. Coalescing + stale-snapshot drop under rapid refresh bursts and root change
+        let gate = Gate()
+        var currentRoot = "/Volumes/DriveA/GamePort"
+        var version = 1
+        var applied: [(String, Int)] = []
+        let coalescer = CoalescedSnapshotRefresh<Int, (String, Int)>(
+            initialRootKey: currentRoot,
+            makeInput: { (currentRoot, version) },
+            work: { pass in
+                await gate.enter()
+                return (pass.rootKey, pass.input)
+            },
+            apply: { snapshot in
+                applied.append(snapshot.output)
+            }
+        )
+
+        coalescer.request()
+        await gate.waitForStarts(1)
+        for next in 2...8 {
+            version = next
+            coalescer.request()
+        }
+        currentRoot = "/Volumes/DriveB/GamePort"
+        coalescer.invalidate(rootKey: currentRoot)
+        let waiter = Task { @MainActor in
+            await coalescer.requestAsync()
+        }
+
+        await gate.release()
+        await gate.waitForStarts(2)
+        await gate.release()
+        await waiter.value
+
+        require(coalescer.startedScans == 2, "rapid burst + root reload coalesced into 2 scans (1 active + 1 rerun)")
+        require(coalescer.discardedStaleSnapshots == 1, "stale snapshot from old generation/root was discarded")
+        require(applied.count == 1 && applied[0].0 == "/Volumes/DriveB/GamePort" && applied[0].1 == 8,
+                "only latest snapshot for new root was applied")
+
+        exit(failures == 0 ? 0 : 1)
+    }
+}
+''')
+
+        executable = scratch / 'check'
+        subprocess.run(
+            [
+                'xcrun', 'swiftc', '-parse-as-library', '-I', str(BIN),
+                str(host),
+                str(BIN / 'NXLibraryCore.o'),
+                str(BIN / 'ArcanePorting.o'),
+                '-o', str(executable),
+            ],
+            check=True,
+        )
+        result = subprocess.run(
+            [str(executable), str(scratch)],
+            check=False,
+            env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)),
+        )
+        raise SystemExit(result.returncode)
+
+
+if __name__ == '__main__':
+    main()
