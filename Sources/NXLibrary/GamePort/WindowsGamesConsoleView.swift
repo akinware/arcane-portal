@@ -49,7 +49,10 @@ struct WindowsGamesConsoleView: View {
     @State private var showAddSteam = false
     @State private var steamSearch = ""
     @State private var steamResults: [SteamStore.SearchResult] = []
-    @State private var searchingSteam = false
+    @State private var steamSearchPhase: AsyncBrowsePhase = .idle
+    @State private var steamSearchTask: Task<Void, Never>?
+    @State private var steamSearchGeneration = 0
+    @State private var steamAddError: String?
     @State private var authPrompt: StorefrontKind?
     @State private var gogDownloadID = ""
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -187,23 +190,31 @@ struct WindowsGamesConsoleView: View {
             if showAddSteam {
                 WindowsAddSteamOverlay(
                     searchText: $steamSearch,
-                    isSearching: searchingSteam,
+                    phase: steamSearchPhase,
                     results: steamResults,
+                    addError: steamAddError,
                     gamepad: .nxWindowsGamesGamepadAction,
                     onSearch: { runSteamSearch() },
+                    onClearSearch: { clearSteamSearch() },
                     onAdd: { item in
+                        steamAddError = nil
                         do {
                             let added = try gp.gameport.addCustomSteamGame(appID: item.id, title: item.name, renderer: .dxmt)
                             gp.refresh()
                             selectedRecipeID = added.id
                             tab = .all
-                            showAddSteam = false
+                            closeAddSteamOverlay()
                             gp.say("✓ \(L10n.format("Added %@", [added.title]))")
                         } catch {
-                            gp.say("✗ \(error)")
+                            let message = AsyncBrowsePhase.userFacingMessage(
+                                for: error,
+                                fallback: L10n.text("Couldn't add this Steam game.")
+                            )
+                            steamAddError = message
+                            gp.say("✗ \(message)")
                         }
                     },
-                    onClose: { showAddSteam = false }
+                    onClose: { closeAddSteamOverlay() }
                 )
                 .transition(.opacity)
             }
@@ -830,7 +841,7 @@ struct WindowsGamesConsoleView: View {
                 .disabled(gp.busy != nil)
             }
 
-            Button { showAddSteam = true } label: {
+            Button { openAddSteamOverlay(prefill: "") } label: {
                 Label(L10n.text("Add Steam Game…"), systemImage: "plus")
             }
             .buttonStyle(.bordered)
@@ -955,6 +966,40 @@ struct WindowsGamesConsoleView: View {
                                     .id("cat-crossover-\(index)")
                                 }
                             }
+                        } else if filteredRecipes.isEmpty {
+                            let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            SeleneAsyncStateView(
+                                phase: .empty,
+                                emptyIcon: .search,
+                                emptyTitle: hasQuery
+                                    ? L10n.text("No matching Windows games")
+                                    : L10n.text("No Windows games in this view"),
+                                emptyMessage: hasQuery
+                                    ? L10n.text("Clear your search or add any Windows game directly from Steam.")
+                                    : L10n.text("Switch to All or add any Windows game directly from Steam."),
+                                primaryAction: SeleneAsyncStateAction(
+                                    title: hasQuery ? "Clear Search" : "Show All",
+                                    icon: hasQuery ? .close : .collections,
+                                    action: {
+                                        if hasQuery {
+                                            query = ""
+                                        } else {
+                                            tab = .all
+                                        }
+                                        focusPane = .catalog
+                                        SoundEffectService.shared.play(.click)
+                                    }
+                                ),
+                                secondaryAction: SeleneAsyncStateAction(
+                                    title: "Add Any Steam Game",
+                                    icon: .add,
+                                    action: {
+                                        openAddSteamOverlay(prefill: query)
+                                    }
+                                ),
+                                compact: true
+                            )
+                            .padding(.top, 12)
                         } else {
                             ForEach(filteredRecipes) { recipe in
                                 catalogRow(recipe)
@@ -1835,26 +1880,109 @@ struct WindowsGamesConsoleView: View {
 
     // MARK: - Steam Store Search
 
+    private func openAddSteamOverlay(prefill: String) {
+        let trimmed = prefill.trimmingCharacters(in: .whitespacesAndNewlines)
+        steamSearchTask?.cancel()
+        steamSearchTask = nil
+        steamAddError = nil
+        if !trimmed.isEmpty {
+            steamSearch = trimmed
+            steamResults = []
+            steamSearchPhase = .idle
+            showAddSteam = true
+            runSteamSearch()
+        } else {
+            showAddSteam = true
+        }
+        SoundEffectService.shared.play(.click)
+    }
+
+    private func clearSteamSearch() {
+        steamSearchTask?.cancel()
+        steamSearchTask = nil
+        steamSearchGeneration += 1
+        steamSearch = ""
+        steamResults = []
+        steamAddError = nil
+        steamSearchPhase = .idle
+    }
+
+    private func closeAddSteamOverlay() {
+        steamSearchTask?.cancel()
+        steamSearchTask = nil
+        steamAddError = nil
+        showAddSteam = false
+    }
+
     private func runSteamSearch() {
         let q = steamSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
+        steamSearchTask?.cancel()
+        steamSearchTask = nil
+        steamSearchGeneration += 1
+        let generation = steamSearchGeneration
+        steamAddError = nil
+
+        guard !q.isEmpty else {
+            steamResults = []
+            steamSearchPhase = .idle
+            return
+        }
+
+        steamResults = []
+        steamSearchPhase = .loading
+
         if let id = SteamStore.parseAppID(q) {
-            searchingSteam = true
-            Task {
-                let title = (try? await SteamStore.fetchTitle(appID: id)) ?? "Steam Game \(id)"
-                await MainActor.run {
-                    steamResults = [SteamStore.SearchResult(id: id, name: title)]
-                    searchingSteam = false
+            steamSearchTask = Task {
+                do {
+                    let title = try await SteamStore.fetchTitle(appID: id)
+                    guard !Task.isCancelled else { return }
+                    let resolvedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let displayTitle = (resolvedTitle?.isEmpty == false) ? resolvedTitle! : "Steam Game \(id)"
+                    await MainActor.run {
+                        guard steamSearchGeneration == generation else { return }
+                        steamResults = [SteamStore.SearchResult(id: id, name: displayTitle)]
+                        steamSearchPhase = .loaded
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    let message = AsyncBrowsePhase.userFacingMessage(
+                        for: error,
+                        fallback: L10n.text("Couldn't reach Steam Store.")
+                    )
+                    await MainActor.run {
+                        guard steamSearchGeneration == generation else { return }
+                        steamResults = []
+                        steamSearchPhase = .failed(message)
+                    }
                 }
             }
             return
         }
-        searchingSteam = true
-        Task {
-            let results = (try? await SteamStore.search(q)) ?? []
-            await MainActor.run {
-                steamResults = results
-                searchingSteam = false
+
+        steamSearchTask = Task {
+            do {
+                let results = try await SteamStore.search(q)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard steamSearchGeneration == generation else { return }
+                    steamResults = results
+                    steamSearchPhase = results.isEmpty ? .empty : .loaded
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                let message = AsyncBrowsePhase.userFacingMessage(
+                    for: error,
+                    fallback: L10n.text("Couldn't reach Steam Store.")
+                )
+                await MainActor.run {
+                    guard steamSearchGeneration == generation else { return }
+                    steamResults = []
+                    steamSearchPhase = .failed(message)
+                }
             }
         }
     }
