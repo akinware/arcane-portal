@@ -39,6 +39,7 @@ struct ScreenshotViewer: View {
             Color.black.opacity(0.92)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onClose)
+                .accessibilityHidden(true)
 
             if let shown, let image = images[shown] {
                 Image(nsImage: image)
@@ -78,7 +79,8 @@ struct ScreenshotViewer: View {
             if images[current] != nil { shown = current } else if failed.contains(current) { shown = nil }
             for neighbour in [current + 1, current - 1] { await load(neighbour) }
         }
-        .accessibilityElement(children: .contain)
+        .onExitCommand(perform: onClose)
+        .seleneModalContainer()
         .accessibilityLabel(L10n.format("Screenshot %@", [String(describing: state.label)]))
     }
 

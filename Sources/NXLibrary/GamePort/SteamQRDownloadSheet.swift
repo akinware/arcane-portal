@@ -106,6 +106,7 @@ struct SteamQRDownloadSheet: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { dismissOrHide() }
+                .accessibilityHidden(true)
 
             if let session = gp.steamDownload {
                 content(session)
@@ -125,6 +126,7 @@ struct SteamQRDownloadSheet: View {
                     .environment(\.seleneMinimumFont, 12)
             }
         }
+        .seleneModalContainer(onTabCycle: cycleFocus)
         .onAppear(perform: installKeyMonitor)
         .onDisappear(perform: removeKeyMonitor)
         .onExitCommand { cancelOrDismiss() }
@@ -176,6 +178,7 @@ struct SteamQRDownloadSheet: View {
                     .seleneFont(24, .semibold)
                     .foregroundColor(SeleneTheme.ink)
                     .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Text(session.account.map { L10n.format("Windows version · Steam account %@", [$0]) }
                      ?? L10n.text("Windows version · no Windows Steam needed"))
                     .seleneFont(14, .medium)
@@ -339,6 +342,14 @@ struct SteamQRDownloadSheet: View {
         } else if case .downloading = session.phase {
             SoundEffectService.shared.play(.back)
             gp.dismissSteamDownload()
+        }
+    }
+
+    private func cycleFocus(_ reverse: Bool) {
+        let next: SeleneConfirmButton = focus == .cancel ? .confirm : .cancel
+        if next != focus {
+            focus = next
+            SoundEffectService.shared.play(.focus)
         }
     }
 

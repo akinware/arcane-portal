@@ -203,6 +203,7 @@ struct WindowsOptionsView: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { back() }
+                .accessibilityHidden(true)
 
             VStack(spacing: 0) {
                 column
@@ -211,6 +212,7 @@ struct WindowsOptionsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .seleneModalContainer()
         .onAppear {
             if pickedRow == nil { pickedRow = items.first?.id }
             installKeyMonitor()

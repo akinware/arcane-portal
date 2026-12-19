@@ -16,6 +16,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Fixed
 
+- **Modal VoiceOver and keyboard focus containment.** Custom Selene dialogs, `ScreenshotViewer`, and GamePort modal overlays now share `SeleneModalContainer` (exposing `.isModal`, moving initial VoiceOver focus into the active modal, and trapping `Tab` / `Shift-Tab` inside it) while hiding obscured shell and screen layers from assistive technology and pointer hit-testing.
 - **Launch cover input isolation and dismiss controls.** While the fullscreen launch cover is visible, controller, keyboard, and mouse-wheel input no longer reaches hidden library screens or shell menus, while macOS system shortcuts (`⌘Q`, `⌘H`) remain available. Pressing `Esc`, the controller cancel button (`B` / Circle), or VoiceOver escape now dismisses a stalled launch cover with the same fade-out and focus restoration as clicking, accompanied by a subtle bottom dismiss hint that appears only after 4 seconds.
 
 ## 0.3.13 — 2026-12-18

@@ -77,9 +77,15 @@ struct AppShellView: View {
         router.route == .library || router.route == .collection
     }
 
+    /// Any shell-level confirmation or notice modal overlay is currently presented.
+    var hasActiveModalOverlay: Bool {
+        viewModel.gameToClose != nil || viewModel.gameToRemove != nil
+            || showsUpdateOffer || showsInstallFailure || showsSettingsNotice
+    }
+
     /// The Close Game confirmation is open; menu commands and the dialog's input wait for it.
     var isCloseGameOpen: Bool {
-        viewModel.gameToClose != nil || viewModel.gameToRemove != nil || showsUpdateOffer || showsInstallFailure || showsSettingsNotice
+        hasActiveModalOverlay
     }
     var showsInstallFailure: Bool {
         viewModel.gameWithInstallFailure != nil && !viewModel.showSetupCheck

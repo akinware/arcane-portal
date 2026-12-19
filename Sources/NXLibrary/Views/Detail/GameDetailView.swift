@@ -161,6 +161,8 @@ struct GameDetailView: View {
             }
             .seleneOverlaidHints(router.overlayHasHints(viewModel))
         }
+        .accessibilityHidden(viewer != nil)
+        .allowsHitTesting(viewer == nil)
         .overlay(viewerOverlay)
         .overlay(ModsBandOverlay(host: modsHost, find: modsHost.find, game: game))
         .animation(.easeOut(duration: 0.2), value: viewer != nil)

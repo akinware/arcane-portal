@@ -57,6 +57,12 @@ struct SettingsView: View {
         _section = State(initialValue: initialSection)
     }
 
+    private var hasModalOverlay: Bool {
+        viewModel.isEditingSteamGridDBKey || igdb.isEditing
+            || gp.pendingStorageMove != nil || gp.authPrompt != nil
+            || showingControls || localePicker != nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: canvas.u(24)) {
@@ -70,6 +76,8 @@ struct SettingsView: View {
             SeleneHintsBar(right: commandHints)
         }
         .id(theme.palette.id)
+        .accessibilityHidden(hasModalOverlay)
+        .allowsHitTesting(!hasModalOverlay)
         .overlay(alignment: .bottom) {
             if let resetNotice {
                 SeleneSuccessNotice(title: L10n.text("Group reset"), message: resetNotice)

@@ -12,6 +12,7 @@ extension AppShellView {
         ZStack {
             SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
                 .onTapGesture { finishSettingsNotice(choice: 0) }
+                .accessibilityHidden(true)
             SeleneChoiceDialog(title: notice.title, message: notice.message,
                                choices: notice.retry == nil ? [notice.cancelTitle] : [notice.cancelTitle, notice.actionTitle],
                                focus: $viewModel.settingsNoticeFocus,
@@ -108,6 +109,7 @@ extension AppShellView {
         return ZStack {
             SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
                 .onTapGesture { viewModel.gameWithInstallFailure = nil }
+                .accessibilityHidden(true)
             SeleneConfirmDialog(title: L10n.text("Installation failed"),
                                 message: L10n.format("The new build of %@ has been kept.", [String(describing: game.name)])
                                     + (currentExists ? L10n.text("\nYour current app is still available.") : L10n.text("\nYou can retry installation.")),
@@ -145,6 +147,7 @@ extension AppShellView {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { viewModel.dismissCloseGame() }
+                .accessibilityHidden(true)
             SeleneConfirmDialog(title: L10n.format("Close %@?", [String(describing: game.name)]),
                                 message: L10n.text("Unsaved progress in the game will be lost."),
                                 confirmTitle: "Close",
@@ -184,6 +187,7 @@ extension AppShellView {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { viewModel.dismissRemoveGame() }
+                .accessibilityHidden(true)
             SeleneConfirmDialog(title: L10n.format("Delete %@?", [String(describing: game.name)]),
                                 message: L10n.text("It leaves the library. Your game files and the build cache stay on disk."),
                                 confirmTitle: "Delete",
@@ -201,6 +205,7 @@ extension AppShellView {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { updater.later() }
+                .accessibilityHidden(true)
             AppUpdateDialog(updater: updater, requirementNotes: updater.dialogRelease.map {
                 AppUpdate.requirementNotes($0.requirements,
                     installedXcode: setup.environmentStatus?.xcodeVersion,
