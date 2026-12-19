@@ -10,6 +10,10 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 - **Release checksums (`SHA256SUMS.txt`).** `scripts/release.sh` now writes and verifies `work/release/SHA256SUMS.txt` for both `ArcanePortal-<version>.dmg` and `NXLibrary-<version>.zip`, prints both SHA-256 digests during dry runs and uploads `SHA256SUMS.txt` alongside the archives when publishing.
 
+### Changed
+
+- **Faster library and playtime lookups.** `PlaySessionStore` now indexes per-game session aggregates so browsing Spotlight, Collection, Search, Game Details, and the Windows hub no longer linearly scans recent sessions on every refresh.
+
 ### Fixed
 
 - **Launch cover input isolation and dismiss controls.** While the fullscreen launch cover is visible, controller, keyboard, and mouse-wheel input no longer reaches hidden library screens or shell menus, while macOS system shortcuts (`⌘Q`, `⌘H`) remain available. Pressing `Esc`, the controller cancel button (`B` / Circle), or VoiceOver escape now dismisses a stalled launch cover with the same fade-out and focus restoration as clicking, accompanied by a subtle bottom dismiss hint that appears only after 4 seconds.
