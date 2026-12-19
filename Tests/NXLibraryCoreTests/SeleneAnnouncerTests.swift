@@ -65,6 +65,17 @@ final class SeleneAnnouncerTests: XCTestCase {
         XCTAssertEqual(sink.delivered.count, 3)
     }
 
+    private func waitUntil(
+        timeout: TimeInterval = 2.0,
+        pollNanoseconds: UInt64 = 10_000_000,
+        condition: () -> Bool
+    ) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            try? await Task.sleep(nanoseconds: pollNanoseconds)
+        }
+    }
+
     func testDebouncedAnnouncementsCoalesceRapidUpdates() async {
         let sink = RecordingAnnouncementSink()
         let dispatcher = SeleneAnnouncementDispatcher(sink: sink)
@@ -74,7 +85,7 @@ final class SeleneAnnouncerTests: XCTestCase {
         dispatcher.announce("No games match.", priority: .low, key: "search.findGame", debounce: 0.05)
 
         XCTAssertTrue(sink.delivered.isEmpty)
-        try? await Task.sleep(nanoseconds: 120_000_000)
+        await waitUntil { !sink.delivered.isEmpty }
 
         XCTAssertEqual(sink.delivered, [
             SeleneAnnouncement(message: "No games match.", priority: .low, key: "search.findGame"),
