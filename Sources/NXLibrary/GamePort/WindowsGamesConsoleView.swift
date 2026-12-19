@@ -10,7 +10,7 @@ import SwiftUI
 struct WindowsGamesConsoleView: View {
     let viewModel: AppViewModel
     @ObservedObject var router: AppRouter
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let showsHints: Bool
 
     enum FilterTab: String, CaseIterable, Identifiable {
