@@ -1,6 +1,6 @@
 # Arcane Portal — catalogo dei file
 
-Aggiornato il 18 dicembre 2026. Copertura di **850 file** del progetto, compresi i controlli di pubblicazione, la CI con linting degli script e regressioni app senza UI, il master dell’icona, le guide per sviluppo e media, gli screenshot del README, l'integrazione di nxnative e di GamePortKit, il canale di aggiornamento e il primo avvio che parte da ciò che è già sul Mac, il setup del porting con cartella unica per scoperta e installazione dei giochi. Le cartelle personali, gli output generati e gli appunti non versionati sono esclusi.
+Aggiornato il 19 dicembre 2026. Copertura di **853 file** del progetto, compresi i controlli di pubblicazione, la CI con linting degli script e regressioni app senza UI, il master dell’icona, le guide per sviluppo e media, gli screenshot del README, l'integrazione di nxnative e di GamePortKit, il canale di aggiornamento e il primo avvio che parte da ciò che è già sul Mac, il setup del porting con cartella unica per scoperta e installazione dei giochi. Le cartelle personali, gli output generati e gli appunti non versionati sono esclusi.
 
 La [guida tecnica](../how-it-works/architecture.md) spiega come collaborano i componenti. Qui ogni riga identifica un file e la sua responsabilità. Le sezioni Core seguono le cartelle del Core, una per area; le sezioni Porting seguono le cartelle del target `ArcanePorting`, con lo Switch; quelle UI seguono schermate e componenti. Le viste usano i modelli e i servizi del Core attraverso il coordinamento applicativo.
 
@@ -135,7 +135,7 @@ La pubblicazione comprende anche [CONTRIBUTING.md](../../CONTRIBUTING.md), [SECU
 | [Sources/NXLibrary/Models/BuildState.swift](../../Sources/NXLibrary/Models/BuildState.swift) | Enumera gli esiti e lo stato operativo del porting nella UI. |
 | [Sources/NXLibrary/Models/GameDetailsInfo.swift](../../Sources/NXLibrary/Models/GameDetailsInfo.swift) | Ispeziona DLC e salvataggi del bundle e prepara dimensioni e dettagli del gioco. |
 | [Sources/NXLibrary/Models/GamepadType.swift](../../Sources/NXLibrary/Models/GamepadType.swift) | Definisce brand dei controller e azioni astratte GamepadAction. |
-| [Sources/NXLibrary/Models/LogEntry.swift](../../Sources/NXLibrary/Models/LogEntry.swift) | Rappresenta messaggi, livelli e identità delle righe di log mostrate dall’app. |
+| [Sources/NXLibrary/Models/LogEntry.swift](../../Sources/NXLibrary/Models/LogEntry.swift) | Rappresenta messaggi, livelli (`sfSymbol`, nomi localizzati, prefissi compatti, token colore semantici) e identità delle righe di log mostrate dall’app. |
 | [Sources/NXLibrary/Models/PlayedGame.swift](../../Sources/NXLibrary/Models/PlayedGame.swift) | Gioco nxnative o Steam per schermata di lancio e card di fine sessione. |
 | [Sources/NXLibrary/Models/NXLibraryError.swift](../../Sources/NXLibrary/Models/NXLibraryError.swift) | Raggruppa errori applicativi e relative spiegazioni, compresi i rifiuti prima del porting. |
 | [Sources/NXLibrary/Models/SelectableGame.swift](../../Sources/NXLibrary/Models/SelectableGame.swift) | Rappresenta le sorgenti selezionabili e l’ordinamento delle versioni nel wizard. |
@@ -742,6 +742,9 @@ Cartelle `Sources/ArcanePorting/Mods/` e `ArcanePorting/Mods/GameBanana/`.
 | [Sources/NXLibrary/Views/Components/SeleneReveal.swift](../../Sources/NXLibrary/Views/Components/SeleneReveal.swift) | Applica l’animazione di comparsa Selene rispettando la preferenza Riduci movimento. |
 | [Sources/NXLibrary/Views/Components/SeleneSettingsRow.swift](../../Sources/NXLibrary/Views/Components/SeleneSettingsRow.swift) | Disegna righe delle impostazioni con valore, focus e azione. |
 | [Sources/NXLibrary/Views/Components/SeleneStatsRow.swift](../../Sources/NXLibrary/Views/Components/SeleneStatsRow.swift) | Disegna le statistiche compatte del gioco nella libreria. |
+| [Sources/NXLibrary/Views/Components/SeleneLogRow.swift](../../Sources/NXLibrary/Views/Components/SeleneLogRow.swift) | Riga di log condivisa da Console e porting con simbolo `LogLevel.sfSymbol`, tag severità con Differenza senza colore ed etichetta VoiceOver combinata. |
+| [Sources/NXLibrary/Views/Components/SeleneStatusIndicator.swift](../../Sources/NXLibrary/Views/Components/SeleneStatusIndicator.swift) | Indicatore di stato condiviso che abbina colore semantico, SF Symbol, stato VoiceOver e rinforzo con Differenza senza colore (pill Follow e badge tile hub). |
+| [Sources/NXLibrary/Views/Components/SeleneStepProgressView.swift](../../Sources/NXLibrary/Views/Components/SeleneStepProgressView.swift) | Indicatore ordinato di avanzamento a fasi con glifi distinti per completata, corrente e in attesa e stato VoiceOver per ogni fase. |
 | [Sources/NXLibrary/Views/Components/SeleneSwitch.swift](../../Sources/NXLibrary/Views/Components/SeleneSwitch.swift) | Disegna lo switch coerente con il tema. |
 | [Sources/NXLibrary/Views/Components/SeleneTileRing.swift](../../Sources/NXLibrary/Views/Components/SeleneTileRing.swift) | Ring e riflesso della tile selezionata; con Reduce motion il ring fermo disegnato da SwiftUI. |
 | [Sources/NXLibrary/Views/Components/TileMotionLayers.swift](../../Sources/NXLibrary/Views/Components/TileMotionLayers.swift) | Ring e riflesso come layer Core Animation in loop: nessun ridisegno dell'app tra un frame e l'altro. |
