@@ -29,7 +29,6 @@ struct CollectionView: View {
     @ObservedObject var hub = GamePortConsoleModel.shared
     /// A pick redraws a Windows game's backdrop.
     @ObservedObject var steamPicks = SteamPersonalizations.shared.artwork
-    @State var keyMonitor: Any?
 
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
                 playSessions: PlaySessionStore, artwork: ArtworkStore) {
@@ -102,7 +101,7 @@ struct CollectionView: View {
         .onAppear(perform: appear)
         // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
         .onAppear { viewModel.homeSeen = true }
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(isEnabled: { canHandleCollectionInput }, perform: handleCollectionKeyDown)
         .onChange(of: viewModel.catalogGames) {
             store.preloadCachedStoreMetadata()
             reconcile()
@@ -239,7 +238,6 @@ struct CollectionView: View {
     // MARK: - Selection
 
     func appear() {
-        installKeyMonitor()
         router.isSearchPresented = false
         store.preloadCachedStoreMetadata()
         // The starting tab is applied once per session, on the first visit to either screen.

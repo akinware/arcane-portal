@@ -452,24 +452,12 @@ extension SpotlightView {
 
     // MARK: - Keyboard
 
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown]) { event in
-            // An alert or sheet owns Return and Esc; consuming them here would
-            // replay the action that raised the alert.
-            guard !router.isMenuPresented,
-                  !NativeMenuCommands.shared.isTracking,
-                  !router.isSearchPresented,
-                  router.route == .library,
-                  viewModel.allowsScreenInput,
-                  !viewModel.isGameOptionsOpen,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            return handleSpotlightMonitorEvent(event)
-        }
+    var canHandleSpotlightInput: Bool {
+        !router.isMenuPresented &&
+        !router.isSearchPresented &&
+        router.route == .library &&
+        viewModel.allowsScreenInput &&
+        !viewModel.isGameOptionsOpen
     }
 
     /// Processes a Spotlight keyboard, scroll-wheel, or left-mouse-down monitor event once window and overlay
@@ -542,24 +530,19 @@ extension SpotlightView {
             }
             return nil
         }
-        let action: GamepadAction
-        switch event.keyCode {
-        case 123: action = .navigateLeft
-        case 124: action = .navigateRight
-        case 125: action = .navigateDown
-        case 126: action = .navigateUp
-        case 36, 49: action = .confirm
-        case 53:
-            // On the row Esc falls through to the shell, which opens the Menu.
-            guard viewModel.spotlight.focus != .row || viewModel.spotlight.isLifted
-                    || cardMenu != nil else { return event }
-            action = .cancel
-        case 7: action = .secondaryAction   // X
-        case 16: action = .contextAction    // Y
-        case 12: action = .tabPrevious      // Q
-        case 14: action = .tabNext          // E
-        default: return event
-        }
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeKeypadEnter: false,
+            includeSecondaryShortcuts: true,
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                // On the row Esc falls through to the shell, which opens the Menu.
+                if mapped == .cancel, self.viewModel.spotlight.focus == .row, !self.viewModel.spotlight.isLifted, self.cardMenu == nil {
+                    return nil
+                }
+                return mapped
+            }
+        ) else { return event }
         handle(action)
         return nil
     }
@@ -655,11 +638,6 @@ extension SpotlightView {
             state.moreIndex = 0
         }
         SoundEffectService.shared.play(.focus)
-    }
-
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }
 

@@ -92,43 +92,30 @@ extension CollectionView {
 
     // MARK: - Keyboard
 
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            // An alert or sheet owns Return and Esc; consuming them here would
-            // replay the action that raised the alert.
-            guard !router.isMenuPresented,
-                  !NativeMenuCommands.shared.isTracking,
-                  !router.isSearchPresented,
-                  router.route == .collection,
-                  viewModel.allowsScreenInput,
-                  !viewModel.isGameOptionsOpen,
-                  !router.isScreenshotViewerOpen,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 49: action = .confirm
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            case 12: action = .tabPrevious      // Q
-            case 14: action = .tabNext          // E
-            default: return event               // Esc falls through to the shell, which opens the Menu.
-            }
-            handle(action)
-            return nil
-        }
+    var canHandleCollectionInput: Bool {
+        !router.isMenuPresented &&
+        !router.isSearchPresented &&
+        router.route == .collection &&
+        viewModel.allowsScreenInput &&
+        !viewModel.isGameOptionsOpen &&
+        !router.isScreenshotViewerOpen
     }
 
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+    func handleCollectionKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeKeypadEnter: false,
+            includeSecondaryShortcuts: true,
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                // Esc falls through to the shell, which opens the Menu.
+                switch mapped {
+                case .navigateUp, .navigateDown, .cancel: return nil
+                default: return mapped
+                }
+            }
+        ) else { return event }
+        handle(action)
+        return nil
     }
 }
