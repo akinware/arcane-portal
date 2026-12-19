@@ -86,25 +86,25 @@ struct MenuOverlayView: View {
                     .frame(height: canvas.u(labelBand), alignment: .bottom)
                     .opacity(isFocused ? 1 : 0)
                     .offset(y: isFocused || reduceMotion ? 0 : canvas.u(6))
-                    .animation(SeleneTheme.focusIn, value: isFocused)
+                    .seleneAnimation(SeleneTheme.focusIn, value: isFocused)
                     .padding(.bottom, canvas.u(labelGap))
 
                 ZStack {
                     Circle()
                         .fill(SeleneTheme.ink.opacity(isFocused ? 0.12 : 0))
                         .frame(width: canvas.u(dotSize), height: canvas.u(dotSize))
-                        .animation(SeleneTheme.focusIn, value: isFocused)
+                        .seleneAnimation(SeleneTheme.focusIn, value: isFocused)
                     Circle()
                         .strokeBorder(SeleneTheme.ink, lineWidth: canvas.u(ringWidth))
                         .frame(width: canvas.u(dotSize), height: canvas.u(dotSize))
                         .opacity(isFocused ? 1 : 0)
-                        .animation(SeleneTheme.focusIn, value: isFocused)
+                        .seleneAnimation(SeleneTheme.focusIn, value: isFocused)
                     MaterialIconView(action.icon, size: iconSize)
                         .foregroundColor(SeleneTheme.ink)
                 }
                 .frame(width: canvas.u(dotSize), height: canvas.u(dotSize))
                 .scaleEffect(isFocused && !reduceMotion ? focusedScale : 1)
-                .animation(reduceMotion ? nil : SeleneTheme.quick, value: isFocused)
+                .seleneAnimation(SeleneTheme.quick, value: isFocused)
             }
             .frame(width: canvas.u(cellWidth))
             .contentShape(Rectangle())
@@ -124,14 +124,14 @@ struct MenuOverlayView: View {
         .accessibilityAddTraits(isFocused ? [.isSelected] : [])
         .opacity(presented ? 1 : 0)
         .offset(y: presented || reduceMotion ? 0 : canvas.u(24))
-        .animation(entrance(index), value: presented)
-        .animation(SeleneTheme.quick, value: powerOpen)
+        .seleneAnimation(entrance(index), value: presented)
+        .seleneAnimation(SeleneTheme.quick, value: powerOpen)
     }
 
     private func entrance(_ index: Int) -> Animation {
         let curve = SeleneTheme.cubicOut(0.26)
         // Selene's icons rise one after another, 25 ms apart.
-        return reduceMotion ? .easeOut(duration: 0.12) : curve.delay(Double(index) * 0.025)
+        return curve.delay(Double(index) * 0.025)
     }
 
     // MARK: - Power pills
