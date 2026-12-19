@@ -30,13 +30,6 @@ extension AppShellView {
                     .transition(overlayTransition)
                     .zIndex(0.8)
             }
-            if router.route == .windowsGames {
-                WindowsGamesConsoleView(viewModel: viewModel, router: router, showsHints: settings.settings.showButtonHints)
-                    .opacity(opacityBelowCover(0.8))
-                    .allowsHitTesting(!currentBackdropCover.covers(0.8))
-                    .transition(overlayTransition)
-                    .zIndex(0.8)
-            }
             if router.route == .console {
                 ConsoleView(viewModel: viewModel, router: router,
                             showsHints: settings.settings.showButtonHints)
@@ -178,9 +171,9 @@ extension AppShellView {
                     game: game,
                     origin: viewModel.gameOptionsOrigin,
                     onClose: { viewModel.windowsOptionsGame = nil },
-                    onOpenCatalog: {
+                    onOpenSettings: {
                         viewModel.windowsOptionsGame = nil
-                        router.openWindowsGames()
+                        router.openSettings(.gamePort)
                     }
                 )
                 .opacity(opacityBelowCover(2))

@@ -121,7 +121,7 @@ extension SpotlightView {
         case 0:
             guard hub.busy == nil, !hub.launchState.isLaunching else { return }
             SoundEffectService.shared.play(.click)
-            if hub.playRoute(for: game) == .storesSetup { router.openWindowsGames() }
+            if hub.playRoute(for: game) == .storesSetup { router.openSettings(.gamePort) }
             else { hub.activateUnifiedGame(game) }
         case 1: SoundEffectService.shared.play(.click); viewModel.openWindowsOptions(game, from: .spotlight)
         case 2: SoundEffectService.shared.play(.click); hub.toggleFavorite(game)
@@ -331,7 +331,7 @@ extension SpotlightView {
             }
             if let hubGame = hub.unifiedGamesByID[id] {
                 SoundEffectService.shared.play(.click)
-                if hub.playRoute(for: hubGame) == .storesSetup { router.openWindowsGames() }
+                if hub.playRoute(for: hubGame) == .storesSetup { router.openSettings(.gamePort) }
                 else { hub.activateUnifiedGame(hubGame) }
                 return
             }
@@ -342,9 +342,6 @@ extension SpotlightView {
                 return
             }
             play(game)
-        case .card(.windowsGames):
-            SoundEffectService.shared.play(.click)
-            router.openWindowsGames()
         case .card(.collection):
             SoundEffectService.shared.play(.click)
             router.openCollection()

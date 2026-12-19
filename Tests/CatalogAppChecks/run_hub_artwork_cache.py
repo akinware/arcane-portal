@@ -21,8 +21,8 @@ def check_static_invariants():
     assert 'NSImage(contentsOf:' not in tile_view, 'UnifiedHubTileArtwork must not call NSImage(contentsOf:)'
     assert 'AsyncImage(' not in tile_view, 'UnifiedHubTileArtwork must not call AsyncImage('
 
-    windows_console = (ROOT / 'Sources/NXLibrary/GamePort/WindowsGamesConsoleView.swift').read_text()
-    assert 'AsyncImage(' not in windows_console, 'WindowsGamesConsoleView must not call AsyncImage('
+    add_game_windows = (ROOT / 'Sources/NXLibrary/Views/AddGame/AddGameView+Windows.swift').read_text()
+    assert 'AsyncImage(' not in add_game_windows, 'AddGameView+Windows must not call AsyncImage('
 
     played = (ROOT / 'Sources/NXLibrary/Views/Spotlight/GameArtLoader+Played.swift').read_text()
     assert 'NSImage(data:' not in played, 'GameArtLoader+Played must not call NSImage(data:)'

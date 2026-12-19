@@ -126,23 +126,19 @@ public struct AppSettings: Codable, Equatable {
     /// not know it still reads this list.
     public var spotlightCards: [SpotlightCard]
     public var showsModsCard: Bool
+    /// Retired; kept for backward-compatible decoding of older preferences files.
     public var showsWindowsCard: Bool
 
     /// The cards in Spotlight's row, in their canonical order.
     public var visibleSpotlightCards: [SpotlightCard] {
         get {
             SpotlightCard.allCases.filter {
-                switch $0 {
-                case .mods: return showsModsCard
-                case .windowsGames: return showsWindowsCard
-                default: return spotlightCards.contains($0)
-                }
+                $0 == .mods ? showsModsCard : spotlightCards.contains($0)
             }
         }
         set {
-            spotlightCards = SpotlightCard.allCases.filter { $0 != .mods && $0 != .windowsGames && newValue.contains($0) }
+            spotlightCards = SpotlightCard.allCases.filter { $0 != .mods && newValue.contains($0) }
             showsModsCard = newValue.contains(.mods)
-            showsWindowsCard = newValue.contains(.windowsGames)
         }
     }
     public var spotlightOrder: [String]
@@ -289,7 +285,8 @@ public struct AppSettings: Codable, Equatable {
         self.lastSelectedGameID = try container.decodeIfPresent(UUID.self, forKey: .lastSelectedGameID)
         self.colorThemeID = try container.decodeIfPresent(String.self, forKey: .colorThemeID) ?? "selene"
         self.buttonNames = try container.decodeIfPresent(ButtonNameStyle.self, forKey: .buttonNames) ?? .automatic
-        let cards = try container.decodeIfPresent([SpotlightCard].self, forKey: .spotlightCards) ?? [.surprise, .activity, .addGame]
+        let rawCards = try container.decodeIfPresent([String].self, forKey: .spotlightCards)
+        let cards = rawCards?.compactMap(SpotlightCard.init(rawValue:)) ?? [.surprise, .activity, .addGame]
         self.spotlightCards = cards.filter { $0 != .mods }
         self.showsModsCard = try container.decodeIfPresent(Bool.self, forKey: .showsModsCard) ?? true
         self.showsWindowsCard = try container.decodeIfPresent(Bool.self, forKey: .showsWindowsCard) ?? true

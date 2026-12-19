@@ -85,9 +85,8 @@ final class SpotlightRowTests: XCTestCase {
     }
 
     func testCardTitlesIconsAndKeys() {
-        XCTAssertEqual(SpotlightCard.allCases.map(\.title), ["Windows Games", "Collection", "Surprise me", "Activity", "Mods", "Add Game"])
-        XCTAssertEqual(SpotlightCard.allCases.map(\.icon), [.monitor, .collections, .casino, .timeline, .puzzle, .add])
-        XCTAssertEqual(SpotlightItem.card(.windowsGames).key, "card:windowsGames")
+        XCTAssertEqual(SpotlightCard.allCases.map(\.title), ["Collection", "Surprise me", "Activity", "Mods", "Add Game"])
+        XCTAssertEqual(SpotlightCard.allCases.map(\.icon), [.collections, .casino, .timeline, .puzzle, .add])
         XCTAssertEqual(SpotlightItem.card(.addGame).key, "card:addGame")
         let id = UUID()
         XCTAssertEqual(SpotlightItem.game(id).key, "game:\(id.uuidString)")

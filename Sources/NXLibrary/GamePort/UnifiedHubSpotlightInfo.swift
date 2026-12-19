@@ -18,7 +18,6 @@ struct UnifiedHubSpotlightInfo: View {
     var onHoverPill: (Int) -> Void = { _ in }
     /// Collection's head: its logo layout and no pills (A plays, Y opens Options, as on its other games).
     var collection = false
-    let onOpenCatalog: () -> Void
 
     @State private var logo: NSImage?
     @State private var shown = true

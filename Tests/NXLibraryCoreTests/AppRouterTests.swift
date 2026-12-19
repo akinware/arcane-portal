@@ -113,17 +113,17 @@ final class AppRouterTests: XCTestCase {
 final class MenuSelectionModelTests: XCTestCase {
     func testMenuOrder() {
         XCTAssertEqual(MenuAction.allCases,
-                       [.windowsGames, .addGame, .refreshLibrary, .settings, .theme, .console, .setupCheck, .manageSources, .power])
+                       [.addGame, .refreshLibrary, .settings, .theme, .console, .setupCheck, .manageSources, .power])
         XCTAssertEqual(MenuAction.allCases.map(\.title),
-                       ["Windows Games", "Add Game", "Library refresh", "Settings", "Theme", "Console", "Setup check", "Manage sources", "Power"])
+                       ["Add Game", "Library refresh", "Settings", "Theme", "Console", "Setup check", "Manage sources", "Power"])
         XCTAssertEqual(PowerAction.allCases, [.quit, .hide, .relaunch])
         XCTAssertEqual(PowerAction.allCases.map(\.title), ["Quit", "Hide", "Restart app"])
     }
 
     func testMoveClampsAtBothEnds() {
-        var model = MenuSelectionModel(selected: .windowsGames)
+        var model = MenuSelectionModel(selected: .addGame)
         model.move(by: -1)
-        XCTAssertEqual(model.selected, .windowsGames)
+        XCTAssertEqual(model.selected, .addGame)
         model.move(by: 10)
         XCTAssertEqual(model.selected, .power)
         model.move(by: 1)

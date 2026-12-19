@@ -1,5 +1,4 @@
 import SwiftUI
-import GamePortKit
 import NXLibraryCore
 import ArcanePorting
 
@@ -52,7 +51,6 @@ struct SpotlightCardInfoView: View {
 
     private var headline: String {
         switch card {
-        case .windowsGames: return "Stores & Catalog"
         case .collection: return "Collection"
         case .surprise: return "Surprise me"
         case .activity: return L10n.text("Activity")
@@ -63,7 +61,6 @@ struct SpotlightCardInfoView: View {
 
     private var about: String {
         switch card {
-        case .windowsGames: return "Connect Steam, Epic Games, GOG, Battle.net, or browse 810+ Windows games."
         case .collection: return L10n.text("Every game in your library, in one row.")
         case .surprise: return L10n.text("Can't decide? Pick a game for me.")
         case .activity: return L10n.text("What you played this week.")
@@ -74,7 +71,6 @@ struct SpotlightCardInfoView: View {
 
     private var action: String? {
         switch card {
-        case .windowsGames: return "Open"
         case .collection: return "Open"
         case .surprise: return "Pick"
         // Activity and Mods have no button here: the hint in the corner says it once.
@@ -86,15 +82,6 @@ struct SpotlightCardInfoView: View {
     @ViewBuilder
     private var detail: some View {
         switch card {
-        case .windowsGames:
-            let gp = GamePortConsoleModel.shared
-            HStack(spacing: canvas.u(26)) {
-                stat("LIBRARY", "\(gp.unifiedGames.count)")
-                divider
-                stat("RUNNER", gp.crossOverInstallation.map { "CrossOver \($0.version ?? "")" } ?? "PowerKit")
-                divider
-                stat("STORES", "Steam · Epic · GOG · Battle.net")
-            }
         case .collection:
             HStack(spacing: canvas.u(26)) {
                 stat(L10n.text("GAMES"), "\(gameCount)")
