@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// Browsing a source: opening it, its search, closing it and opening its page.
