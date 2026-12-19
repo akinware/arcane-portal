@@ -184,6 +184,7 @@ struct GamePortConfirmOverlay: View {
     let message: String
     let confirmTitle: String
     let paths: [GamePortUninstallTarget]
+    var preserveSaves: Binding<Bool>? = nil
     @Binding var focus: SeleneConfirmButton
     let onCancel: () -> Void
     let onConfirm: () -> Void
@@ -191,10 +192,17 @@ struct GamePortConfirmOverlay: View {
     static func uninstallMessage(
         title: String,
         plan: GamePortUninstallPlan,
+        preserveSaves: Bool = true,
         permanentReason: String? = nil
     ) -> String {
         if let reason = permanentReason {
             if plan.includesProfile {
+                if preserveSaves {
+                    return L10n.format(
+                        "Could not move these folders for %@ to the Trash (%@). Permanently delete them instead? Your Windows saves have been preserved, but the profile and all of its snapshots will be permanently deleted and cannot be recovered. Mac Steam, CrossOver, and Highball installs are not affected.",
+                        [title, reason]
+                    )
+                }
                 return L10n.format(
                     "Could not move these folders for %@ to the Trash (%@). Permanently delete them instead? Any game saves stored inside this Windows profile and all of its snapshots will be permanently deleted and cannot be recovered. Mac Steam, CrossOver, and Highball installs are not affected.",
                     [title, reason]
@@ -206,6 +214,12 @@ struct GamePortConfirmOverlay: View {
             )
         }
         if plan.includesProfile {
+            if preserveSaves {
+                return L10n.format(
+                    "Move GamePort's folders for %@ to the Trash? Windows saves inside this profile will be preserved in GamePort's preserved-saves folder before removal. All snapshots of this profile will be moved to the Trash. Mac Steam, CrossOver, and Highball installs are not affected.",
+                    [title]
+                )
+            }
             return L10n.format(
                 "Move GamePort's folders for %@ to the Trash? This includes any game saves stored inside this Windows profile and all of its snapshots. You can restore them from the Trash until you empty it. Mac Steam, CrossOver, and Highball installs are not affected.",
                 [title]
@@ -233,28 +247,51 @@ struct GamePortConfirmOverlay: View {
                 onCancel: onCancel,
                 onConfirm: onConfirm
             ) {
-                if !paths.isEmpty {
-                    VStack(alignment: .leading, spacing: canvas.u(8)) {
-                        ForEach(Array(paths.enumerated()), id: \.offset) { _, target in
+                VStack(alignment: .leading, spacing: canvas.u(12)) {
+                    if let preserveSaves {
+                        Toggle(isOn: preserveSaves) {
                             VStack(alignment: .leading, spacing: canvas.u(2)) {
-                                Text(target.label)
-                                    .seleneFont(13, .semibold)
-                                    .foregroundColor(SeleneTheme.ink75)
-                                Text(target.url.path)
-                                    .seleneFont(12, .regular, design: .monospaced)
+                                Text(L10n.text("Keep Windows saves"))
+                                    .seleneFont(14, .semibold)
+                                    .foregroundColor(SeleneTheme.ink)
+                                Text(L10n.text("Copies drive_c/users saves to GamePort's preserved-saves folder before removing the profile."))
+                                    .seleneFont(12)
                                     .foregroundColor(SeleneTheme.ink60)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        .toggleStyle(.switch)
+                        .padding(canvas.u(14))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                                .fill(SeleneTheme.glassLight)
+                        )
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(canvas.u(14))
-                    .background(
-                        RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
-                            .fill(SeleneTheme.glassLight)
-                    )
-                    .padding(.top, canvas.u(18))
+
+                    if !paths.isEmpty {
+                        VStack(alignment: .leading, spacing: canvas.u(8)) {
+                            ForEach(Array(paths.enumerated()), id: \.offset) { _, target in
+                                VStack(alignment: .leading, spacing: canvas.u(2)) {
+                                    Text(target.label)
+                                        .seleneFont(13, .semibold)
+                                        .foregroundColor(SeleneTheme.ink75)
+                                    Text(target.url.path)
+                                        .seleneFont(12, .regular, design: .monospaced)
+                                        .foregroundColor(SeleneTheme.ink60)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(canvas.u(14))
+                        .background(
+                            RoundedRectangle(cornerRadius: canvas.u(14), style: .continuous)
+                                .fill(SeleneTheme.glassLight)
+                        )
+                    }
                 }
+                .padding(.top, (preserveSaves != nil || !paths.isEmpty) ? canvas.u(18) : 0)
             }
         }
         .onExitCommand(perform: onCancel)

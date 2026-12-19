@@ -885,9 +885,9 @@ final class GamePortConsoleModel: ObservableObject {
         }
     }
 
-    /// Stops any running profile process and moves the confirmed GamePort-owned targets to the Trash
-    /// (or permanently deletes them when `mode == .permanent`). External installs (Mac Steam, CrossOver,
-    /// Highball, storefronts) are never deleted.
+    /// Stops any running profile process, preserves Windows saves by default, and moves the confirmed
+    /// GamePort-owned targets to the Trash (or permanently deletes them when `mode == .permanent`).
+    /// External installs (Mac Steam, CrossOver, Highball, storefronts) and other titles' saves are never touched.
     func uninstallWindowsGame(
         title: String,
         plan: GamePortUninstallPlan,
@@ -895,7 +895,9 @@ final class GamePortConsoleModel: ObservableObject {
         steamAppID: Int?,
         gameID: UUID? = nil,
         mode: GamePortUninstallMode = .trash,
-        onTrashFailed: (@MainActor (GamePortUninstallPlan, String) -> Void)? = nil,
+        preserveSaves: Bool = true,
+        alreadyPreservedSavesURL: URL? = nil,
+        onTrashFailed: (@MainActor (GamePortUninstallPlan, String, URL?) -> Void)? = nil,
         then: (@MainActor () -> Void)? = nil
     ) {
         if let reason = maintenanceBlockReason(profileID: profileID, appID: steamAppID) {
@@ -916,9 +918,9 @@ final class GamePortConsoleModel: ObservableObject {
             onError: { [weak self] error in
                 guard let self else { return }
                 if let uninstallError = error as? GamePortUninstallError,
-                   case .trashFailed(let remaining, let reason) = uninstallError,
+                   case .trashFailed(let remaining, let reason, let preservedSavesURL) = uninstallError,
                    let onTrashFailed, !remaining.isEmpty {
-                    onTrashFailed(remaining, reason)
+                    onTrashFailed(remaining, reason, preservedSavesURL)
                     return
                 }
                 let message = GamePortErrorPresentation.message(
@@ -941,17 +943,27 @@ final class GamePortConsoleModel: ObservableObject {
             }
         ) { kit, _ in
             let root = kit.paths.root
-            try GamePortUninstallScope.validateOwnedTargets(plan, within: root)
-            if let profileID, plan.includesProfile {
-                try Self.ensureProfileStopped(profileID, kit: kit)
-            }
+            let stopHandler: (() throws -> Bool)? = {
+                guard let profileID, plan.includesProfile else { return nil }
+                return {
+                    try Self.ensureProfileStopped(profileID, kit: kit)
+                    return true
+                }
+            }()
+            let result = try GamePortUninstallScope.execute(
+                plan,
+                within: root,
+                mode: mode,
+                preserveSaves: preserveSaves,
+                alreadyPreservedSavesURL: alreadyPreservedSavesURL,
+                stopProfile: stopHandler
+            )
+            let saveNote = result.preservedSavesURL != nil ? " (saves preserved)" : ""
             switch mode {
             case .trash:
-                _ = try GamePortUninstallScope.trashOwnedTargets(plan, within: root)
-                return "Moved \(title) to the Trash"
+                return "Moved \(title) to the Trash\(saveNote)"
             case .permanent:
-                _ = try GamePortUninstallScope.removeOwnedTargets(plan, within: root)
-                return "Uninstalled \(title)"
+                return "Uninstalled \(title)\(saveNote)"
             }
         }
     }

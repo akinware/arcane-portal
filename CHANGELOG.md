@@ -8,7 +8,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Added
 
-- **Snapshot history picker and confirmed Windows game uninstall.** Windows game options (`Maintenance & Files`) and the Windows Games console now list all APFS snapshots with per-row **Restore** and confirmed **Delete** actions, and offer a confirmed **Uninstall…** action that verifies the profile has stopped, clearly warns about saves and snapshots inside the profile, moves only GamePort-owned profile and downloaded Steam depot folders to the Trash (offering permanent deletion only if moving to the Trash fails), and leaves Mac Steam, CrossOver, and Highball installs untouched.
+- **Snapshot history picker and confirmed Windows game uninstall.** Windows game options (`Maintenance & Files`) and the Windows Games console now list all APFS snapshots with per-row **Restore** and confirmed **Delete** actions, and offer a confirmed **Uninstall…** action that verifies the drive is connected and the profile has stopped, preserves Windows saves (`drive_c/users`) by default into `GamePort/preserved-saves` before removal (with an explicit toggle to opt out), moves only GamePort-owned profile and downloaded Steam depot folders to the Trash (offering a cancelable permanent-deletion fallback only if moving to the Trash fails), and leaves other titles' saves and Mac Steam, CrossOver, and Highball installs untouched.
 - **Release checksums (`SHA256SUMS.txt`).** `scripts/release.sh` now writes and verifies `work/release/SHA256SUMS.txt` for both `ArcanePortal-<version>.dmg` and `NXLibrary-<version>.zip`, prints both SHA-256 digests during dry runs and uploads `SHA256SUMS.txt` alongside the archives when publishing.
 
 ## 0.3.13 — 2026-12-18

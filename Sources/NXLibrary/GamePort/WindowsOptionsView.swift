@@ -96,7 +96,15 @@ struct WindowsOptionsView: View {
     private enum PendingConfirmation: Equatable {
         case deleteSnapshot(Profile, GamePortKit.Snapshot)
         case uninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan)
-        case permanentUninstall(title: String, profileID: String?, steamAppID: Int?, plan: GamePortUninstallPlan, reason: String)
+        case permanentUninstall(
+            title: String,
+            profileID: String?,
+            steamAppID: Int?,
+            plan: GamePortUninstallPlan,
+            reason: String,
+            preserveSaves: Bool,
+            preservedSavesURL: URL?
+        )
     }
 
     @State private var level: Level = .main
@@ -104,6 +112,7 @@ struct WindowsOptionsView: View {
     @State private var keyMonitor: Any?
     @State private var confirmation: PendingConfirmation?
     @State private var confirmFocus: SeleneConfirmButton = .cancel
+    @State private var preserveSavesOnUninstall = true
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -594,11 +603,12 @@ struct WindowsOptionsView: View {
                 id: .uninstallGame,
                 icon: .delete,
                 title: "Uninstall…",
-                about: maintenanceBlock?.explanation ?? "Moves GamePort's Windows profile (including saves and snapshots) and downloaded files to the Trash.",
-                help: "Moves GamePort-owned files for this game (including saves inside the profile and its snapshots) to the Trash after confirmation.",
+                about: maintenanceBlock?.explanation ?? "Preserves Windows saves by default and moves GamePort's profile and downloaded files to the Trash.",
+                help: "Preserves Windows saves by default and moves GamePort-owned files for this game to the Trash after confirmation.",
                 enabled: !isMaintenanceBlocked,
                 destructive: true
             ) {
+                preserveSavesOnUninstall = true
                 confirmFocus = .cancel
                 confirmation = .uninstall(
                     title: current.title,
@@ -1243,17 +1253,27 @@ struct WindowsOptionsView: View {
         case .uninstall(let title, _, _, let plan):
             GamePortConfirmOverlay(
                 title: "Uninstall Windows Game?",
-                message: GamePortConfirmOverlay.uninstallMessage(title: title, plan: plan),
+                message: GamePortConfirmOverlay.uninstallMessage(
+                    title: title,
+                    plan: plan,
+                    preserveSaves: preserveSavesOnUninstall
+                ),
                 confirmTitle: "Move to Trash",
                 paths: plan.targets,
+                preserveSaves: plan.includesProfile ? $preserveSavesOnUninstall : nil,
                 focus: $confirmFocus,
                 onCancel: dismissConfirmation,
                 onConfirm: { confirmPending(pending) }
             )
-        case .permanentUninstall(let title, _, _, let plan, let reason):
+        case .permanentUninstall(let title, _, _, let plan, let reason, let preserveSaves, _):
             GamePortConfirmOverlay(
                 title: "Delete Permanently?",
-                message: GamePortConfirmOverlay.uninstallMessage(title: title, plan: plan, permanentReason: reason),
+                message: GamePortConfirmOverlay.uninstallMessage(
+                    title: title,
+                    plan: plan,
+                    preserveSaves: preserveSaves,
+                    permanentReason: reason
+                ),
                 confirmTitle: "Delete Permanently",
                 paths: plan.targets,
                 focus: $confirmFocus,
@@ -1275,6 +1295,7 @@ struct WindowsOptionsView: View {
         case .deleteSnapshot(let profile, let snapshot):
             gp.deleteSnapshot(snapshot, for: profile, appID: current.steamAppID)
         case .uninstall(let title, let profileID, let steamAppID, let plan):
+            let preserveSaves = preserveSavesOnUninstall
             gp.uninstallWindowsGame(
                 title: title,
                 plan: plan,
@@ -1282,21 +1303,24 @@ struct WindowsOptionsView: View {
                 steamAppID: steamAppID,
                 gameID: current.id,
                 mode: .trash,
-                onTrashFailed: { remaining, reason in
+                preserveSaves: preserveSaves,
+                onTrashFailed: { remaining, reason, preservedSavesURL in
                     confirmFocus = .cancel
                     confirmation = .permanentUninstall(
                         title: title,
                         profileID: profileID,
                         steamAppID: steamAppID,
                         plan: remaining,
-                        reason: reason
+                        reason: reason,
+                        preserveSaves: preserveSaves,
+                        preservedSavesURL: preservedSavesURL
                     )
                 },
                 then: {
                     onClose()
                 }
             )
-        case .permanentUninstall(let title, let profileID, let steamAppID, let plan, _):
+        case .permanentUninstall(let title, let profileID, let steamAppID, let plan, _, let preserveSaves, let preservedSavesURL):
             gp.uninstallWindowsGame(
                 title: title,
                 plan: plan,
@@ -1304,6 +1328,8 @@ struct WindowsOptionsView: View {
                 steamAppID: steamAppID,
                 gameID: current.id,
                 mode: .permanent,
+                preserveSaves: preserveSaves,
+                alreadyPreservedSavesURL: preservedSavesURL,
                 then: {
                     onClose()
                 }
