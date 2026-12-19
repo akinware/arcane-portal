@@ -100,7 +100,7 @@ final class PlaySessionStoreLastPlayedTests: XCTestCase {
             XCTAssertEqual(store.lastPlayed(for: gameID), linearLastPlayed(in: store, for: gameID))
         }
 
-        // Measure sorting 500 games by lastPlayed (as LibraryQuery.sort(.recentlyPlayed) does).
+        // Measure sorting 500 games by lastPlayed (as LibraryQuery.applyCatalog does).
         let start = CFAbsoluteTimeGetCurrent()
         var checksum: Double = 0
         for _ in 0..<20 {

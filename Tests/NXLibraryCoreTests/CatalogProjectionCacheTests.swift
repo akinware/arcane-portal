@@ -19,7 +19,6 @@ final class CatalogProjectionCacheTests: XCTestCase {
 
     private var enabledSources: [CatalogSourceConfiguration] {
         [
-            CatalogSourceConfiguration(integration: .nxnative, isEnabled: true),
             CatalogSourceConfiguration(integration: .steam, isEnabled: true, rootURL: URL(fileURLWithPath: "/tmp/Steam")),
         ]
     }
@@ -27,7 +26,7 @@ final class CatalogProjectionCacheTests: XCTestCase {
     func testCacheReusesVisibleProjectionAndFilteredQueryAcrossRepeatedReads() {
         let games = makeGames(count: 100)
         let cache = CatalogProjectionCache()
-        let query = LibraryQuery(sort: .nameAscending, filter: .all)
+        let query = LibraryQuery(filter: .all)
         let history = StubHistory()
 
         // Simulate 50 repeated reads (e.g. cursor moves or unrelated UI ticks).
@@ -50,8 +49,8 @@ final class CatalogProjectionCacheTests: XCTestCase {
     func testCacheInvalidatesOnSourceCatalogQueryAndHistoryRevisionChanges() {
         var games = makeGames(count: 20)
         let cache = CatalogProjectionCache()
-        let allQuery = LibraryQuery(sort: .recentlyPlayed, filter: .all)
-        let favQuery = LibraryQuery(sort: .nameAscending, filter: .favorites)
+        let allQuery = LibraryQuery(filter: .all)
+        let favQuery = LibraryQuery(filter: .favorites)
         var history = StubHistory()
 
         cache.update(games: games, sources: enabledSources)
@@ -73,12 +72,16 @@ final class CatalogProjectionCacheTests: XCTestCase {
         XCTAssertEqual(sorted.first?.id, games[3].id)
 
         // Source configuration change recomputes visible projection and clears filtered cache.
-        let disabledSources = [CatalogSourceConfiguration(integration: .nxnative, isEnabled: true)]
+        let disabledSources = [
+            CatalogSourceConfiguration(integration: .steam, isEnabled: false, rootURL: URL(fileURLWithPath: "/tmp/Steam")),
+        ]
         cache.update(games: games, sources: disabledSources)
         XCTAssertEqual(cache.visibleProjectionCount, 2)
         XCTAssertTrue(cache.visibleGames.isEmpty)
         XCTAssertTrue(cache.visibleGamesByID.isEmpty)
         XCTAssertTrue(cache.visibleSteamAppIDs.isEmpty)
+        XCTAssertTrue(cache.filteredGames(query: allQuery, history: history, historyRevision: 1).isEmpty)
+        XCTAssertEqual(cache.queryEvaluationCount, 4)
 
         // Re-enabling sources and mutating a game recomputes visible projection.
         games[1].setHidden(true)
