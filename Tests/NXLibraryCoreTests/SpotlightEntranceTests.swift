@@ -70,9 +70,16 @@ final class SpotlightEntranceTests: XCTestCase {
 
     func testNoInputUntilTheEntranceHasLanded() {
         for phase: SpotlightEntrance.Phase in [.covered, .waiting, .playing] {
-            XCTAssertFalse(phase.takesInput, "no key, click, wheel or press skips the entrance (\(phase))")
+            XCTAssertFalse(phase.takesInput, "hit-testing and direct input wait until landed (\(phase))")
         }
         XCTAssertTrue(SpotlightEntrance.Phase.landed.takesInput)
+    }
+
+    func testWaitingAndPlayingCanSkipWhileCoveredStaysBlocked() {
+        XCTAssertFalse(SpotlightEntrance.Phase.covered.canSkip, "Welcome, Setup, and window settling stay non-interactive")
+        XCTAssertTrue(SpotlightEntrance.Phase.waiting.canSkip)
+        XCTAssertTrue(SpotlightEntrance.Phase.playing.canSkip)
+        XCTAssertFalse(SpotlightEntrance.Phase.landed.canSkip)
     }
 
     func testTopBarAndHintsComeInLast() {
