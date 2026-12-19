@@ -57,6 +57,35 @@ public actor GameBananaClient {
                         lifetime: 86400) { try? JSONDecoder().decode(GameBananaGamePage.self, from: $0).records }
     }
 
+    /// Searches up to the first two non-empty names concurrently and merges results in name order without duplicates.
+    public func searchGames(names: [String]) async throws -> [GameBananaGame] {
+        let queries = Array(names.filter { !$0.isEmpty }.prefix(2))
+        guard !queries.isEmpty else { return [] }
+        let batches: [Int: [GameBananaGame]]
+        if queries.count == 1 {
+            batches = [0: try await searchGames(queries[0])]
+        } else {
+            batches = try await withThrowingTaskGroup(of: (Int, [GameBananaGame]).self) { group in
+                for (index, name) in queries.enumerated() {
+                    group.addTask { (index, try await self.searchGames(name)) }
+                }
+                var collected: [Int: [GameBananaGame]] = [:]
+                for try await (index, games) in group {
+                    collected[index] = games
+                }
+                return collected
+            }
+        }
+        var seen: Set<Int> = []
+        var results: [GameBananaGame] = []
+        for index in 0..<queries.count {
+            for game in batches[index] ?? [] where seen.insert(game.id).inserted {
+                results.append(game)
+            }
+        }
+        return results
+    }
+
     public func modPage(gameID: Int, page: Int, perPage: Int) async throws -> GameBananaModPage {
         try await fetch(GameBananaAPI.modIndexURL(gameID: gameID, page: page, perPage: perPage), kind: "index",
                         key: "\(gameID)-\(page)-\(perPage)", lifetime: 6 * 3600) {

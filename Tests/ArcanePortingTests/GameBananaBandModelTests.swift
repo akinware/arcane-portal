@@ -175,7 +175,28 @@ final class GameBananaBandModelTests: XCTestCase {
         await waitUntil { model.phase == .ready }
         watch.cancel()
         XCTAssertEqual(counts.filter { $0 > 0 }, [5, 12])
-        XCTAssertEqual(model.available.map(\.id), Array(1...12))
+        XCTAssertEqual(Set(model.available.map(\.id)), Set(1...12))
+        let firstRanks = model.available.prefix(5).map(\.rank)
+        let restRanks = model.available.dropFirst(5).map(\.rank)
+        XCTAssertEqual(firstRanks, firstRanks.sorted())
+        XCTAssertEqual(restRanks, restRanks.sorted())
+    }
+
+    func testFirstGroupShowsWithoutWaitingForSlowModOnPageOne() async throws {
+        try serveTwelveMods()
+        let records = (1...6).map { #"{"_idRow": \#($0), "_sName": "Mod \#($0)", "_aSubmitter": {"_sName": "A"}}"# }
+        http.serve("_nPage=1&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": [\#(records.joined(separator: ","))]}"#)
+        http.delay("itemid=11&", nanoseconds: 400_000_000)
+        let model = band()
+        let start = Date()
+        model.start(names: ["A"], store: store(gameA))
+        await waitUntil { model.available.count == 5 }
+        let firstGroupElapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(model.available.map(\.id), [2, 3, 4, 5, 6])
+        XCTAssertLessThan(firstGroupElapsed, 0.30, "first group of 5 must show without waiting for slow mod 1")
+        await waitUntil { model.phase == .ready }
+        XCTAssertEqual(model.available.count, 6)
+        XCTAssertEqual(Set(model.available.map(\.id)), Set(1...6))
     }
 
     /// Each group shows with its art already decoded, so no tile fills in after the others.

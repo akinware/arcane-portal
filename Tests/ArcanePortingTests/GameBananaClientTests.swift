@@ -11,36 +11,60 @@ final class FakeGameBananaHTTP: ArtworkHTTPClient, @unchecked Sendable {
     private var inFlight = 0
     private(set) var highWater = 0
     var delayNanoseconds: UInt64 = 0
+    private var delays: [(String, UInt64)] = []
+    private var inFlightByPattern: [String: Int] = [:]
+    private var highWaterByPattern: [String: Int] = [:]
 
     func serve(_ match: String, _ body: String, status: Int = 200) { locked { routes.append((match, Data(body.utf8), status)) } }
     func fail(_ match: String, _ error: URLError) { locked { failures[match] = error } }
     func clearFailures() { locked { failures = [:] } }
+    func delay(_ match: String, nanoseconds: UInt64) { locked { delays.append((match, nanoseconds)) } }
+    func trackConcurrency(_ pattern: String) {
+        locked {
+            highWaterByPattern[pattern] = 0
+            inFlightByPattern[pattern] = 0
+        }
+    }
+    func highWater(for pattern: String) -> Int { locked { highWaterByPattern[pattern] ?? 0 } }
     var requests: [URLRequest] { locked { requestLog } }
     func count(_ match: String) -> Int { requests.filter { $0.url!.absoluteString.contains(match) }.count }
 
     private func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
 
-    private func begin(_ request: URLRequest) -> Result<(Data, Int), URLError>? {
+    private func begin(_ request: URLRequest) -> (Result<(Data, Int), URLError>?, UInt64) {
         locked {
             requestLog.append(request)
             inFlight += 1
             highWater = max(highWater, inFlight)
             let url = request.url!.absoluteString
-            if let failure = failures.first(where: { url.contains($0.key) }) { return .failure(failure.value) }
-            if let exact = routes.last(where: { $0.0 == url }) ?? routes.last(where: { url.contains($0.0) }) {
-                return .success((exact.1, exact.2))
+            for pattern in highWaterByPattern.keys where url.contains(pattern) {
+                let next = (inFlightByPattern[pattern] ?? 0) + 1
+                inFlightByPattern[pattern] = next
+                highWaterByPattern[pattern] = max(highWaterByPattern[pattern] ?? 0, next)
             }
-            return nil
+            let delay = delays.last(where: { url.contains($0.0) })?.1 ?? delayNanoseconds
+            if let failure = failures.first(where: { url.contains($0.key) }) { return (.failure(failure.value), delay) }
+            if let exact = routes.last(where: { $0.0 == url }) ?? routes.last(where: { url.contains($0.0) }) {
+                return (.success((exact.1, exact.2)), delay)
+            }
+            return (nil, delay)
         }
     }
 
-    private func end() { locked { inFlight -= 1 } }
+    private func end(_ url: String) {
+        locked {
+            inFlight -= 1
+            for pattern in highWaterByPattern.keys where url.contains(pattern) {
+                inFlightByPattern[pattern] = max(0, (inFlightByPattern[pattern] ?? 0) - 1)
+            }
+        }
+    }
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let outcome = begin(request)
-        if delayNanoseconds > 0 { try? await Task.sleep(nanoseconds: delayNanoseconds) }
-        end()
         let url = request.url!
+        let (outcome, delay) = begin(request)
+        if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+        end(url.absoluteString)
         switch outcome {
         case .failure(let error): throw error
         case .success(let (data, status)):
@@ -154,6 +178,19 @@ final class GameBananaClientTests: XCTestCase {
         XCTAssertEqual(http.count("Core/Item/Data"), 10)
         XCTAssertLessThanOrEqual(http.highWater, 4)
         XCTAssertGreaterThan(http.highWater, 1)
+    }
+
+    func testSearchGamesByNamesRunsConcurrentlyAndPreservesDeduplicationOrder() async throws {
+        http.serve("First%20Name", #"{"_aRecords": [{"_idRow": 1, "_sName": "First"}, {"_idRow": 2, "_sName": "From First"}]}"#)
+        http.serve("Second%20Name", #"{"_aRecords": [{"_idRow": 2, "_sName": "From Second"}, {"_idRow": 3, "_sName": "Third"}]}"#)
+        http.delay("First%20Name", nanoseconds: 120_000_000)
+        http.delay("Second%20Name", nanoseconds: 40_000_000)
+        http.trackConcurrency("Util/Search")
+        let games = try await client().searchGames(names: ["", "First Name", "Second Name", "Ignored Third"])
+        XCTAssertEqual(http.count("Util/Search"), 2)
+        XCTAssertEqual(http.highWater(for: "Util/Search"), 2)
+        XCTAssertEqual(games.map(\.id), [1, 2, 3])
+        XCTAssertEqual(games[1].name, "From First")
     }
 
     func testImageCacheRefusesUntrustedHost() async throws {

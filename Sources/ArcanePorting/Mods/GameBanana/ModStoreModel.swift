@@ -178,10 +178,7 @@ public final class ModStoreModel: ObservableObject {
         case .noPage: return nil
         case nil: break
         }
-        var results: [GameBananaGame] = []
-        for name in game.names.filter({ !$0.isEmpty }).prefix(2) {
-            results += try await client.searchGames(name).filter { found in !results.contains { $0.id == found.id } }
-        }
+        let results = try await client.searchGames(names: game.names)
         guard !Task.isCancelled,
               case .matched(let match) = GameBananaMatch.decide(names: game.names, results: results.filter { !$0.hasContentRatings })
         else { return nil }

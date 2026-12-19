@@ -59,7 +59,7 @@ final class AvailableModsFinderTests: XCTestCase {
         profile(2, files: [(21, ["exefs/main.npdm"])])
         profile(3, files: [(31, ["romfs/a.bin"])])
         profile(4, files: [(41, ["romfs/b.bin"]), (42, ["60fps.pchtxt"])])
-        let mods = try await collect(finder())
+        let mods = try await collect(finder()).sorted { $0.rank < $1.rank }
         XCTAssertEqual(mods.map(\.id), [1, 4])
         XCTAssertEqual(mods[1].files.map(\.id), [41])
         XCTAssertEqual(mods[0].author, "Author 1")
@@ -99,7 +99,8 @@ final class AvailableModsFinderTests: XCTestCase {
         profile(1, files: [(11, ["romfs/a.bin"])])
         profile(2, files: [(21, ["romfs/a.bin"])])
         let mods = try await collect(finder(want: 1, installed: [1, 2]))
-        XCTAssertEqual(mods.map(\.id), [1, 2])
+        XCTAssertEqual(mods.count, 2)
+        XCTAssertEqual(Set(mods.map(\.id)), [1, 2])
     }
 
     /// An installed mod that no longer works or is gone from GameBanana stays out, and the others still come.
@@ -116,8 +117,78 @@ final class AvailableModsFinderTests: XCTestCase {
         page([1, 2, 3, 4, 5], complete: false)
         for id in 1...5 { profile(id, files: [(id * 10, ["romfs/a"])]) }
         let mods = try await collect(finder(want: 2))
-        XCTAssertEqual(mods.map(\.id), [1, 2])
+        XCTAssertEqual(mods.count, 2)
+        XCTAssertEqual(Set(mods.map(\.id)).count, 2)
+        XCTAssertTrue(Set(mods.map(\.id)).isSubset(of: Set(1...5)))
         XCTAssertEqual(http.count("_nPage=2&"), 0)
+    }
+
+    func testMultiFileArchiveChecksOverlapAndKeepNewestFirst() async throws {
+        page([1], complete: true)
+        profile(1, files: [
+            (11, ["romfs/a.bin"]),
+            (12, ["romfs/b.bin"]),
+            (13, ["exefs/main.npdm"]),
+            (14, ["romfs/unavailable.bin"]),
+            (15, ["romfs/d.bin"]),
+            (16, ["romfs/e.bin"]),
+        ])
+        http.serve("itemid=14&", "busy", status: 503)
+        http.delay("Core/Item/Data", nanoseconds: 80_000_000)
+        http.trackConcurrency("Core/Item/Data")
+        let start = Date()
+        let mods = try await collect(finder())
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(mods.map(\.id), [1])
+        XCTAssertEqual(mods[0].files.map(\.id), [16, 15, 12, 11])
+        XCTAssertGreaterThan(http.highWater(for: "Core/Item/Data"), 1, "per-file archive checks must overlap in flight")
+        XCTAssertLessThanOrEqual(http.highWater(for: "Core/Item/Data"), 4, "must respect GameBananaGate 4-request limit")
+        XCTAssertLessThan(elapsed, 0.40, "6 files at 80ms each should complete faster than sequential 480ms")
+    }
+
+    func testSlowModDoesNotBlockFasterModsOnSamePage() async throws {
+        page([1, 2, 3], complete: true)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        profile(2, files: [(21, ["romfs/b.bin"])])
+        profile(3, files: [(31, ["romfs/c.bin"])])
+        http.delay("itemid=11&", nanoseconds: 250_000_000)
+        var arrived: [Int] = []
+        for try await mod in finder().stream(gameID: 6376) { arrived.append(mod.id) }
+        XCTAssertEqual(arrived.count, 3)
+        XCTAssertEqual(arrived.last, 1, "slow mod 1 must not block faster mods 2 and 3 from yielding")
+        XCTAssertEqual(Set(arrived.prefix(2)), [2, 3])
+    }
+
+    func testWantCancelsRemainingSlowModsOnCurrentPage() async throws {
+        page([1, 2, 3], complete: false)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        profile(2, files: [(21, ["romfs/b.bin"])])
+        profile(3, files: [(31, ["romfs/c.bin"])])
+        http.delay("itemid=11&", nanoseconds: 500_000_000)
+        let start = Date()
+        let mods = try await collect(finder(want: 2))
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(Set(mods.map(\.id)), [2, 3])
+        XCTAssertLessThan(elapsed, 0.35, "reaching want should cancel remaining slow tasks on the page")
+        XCTAssertEqual(http.count("_nPage=2&"), 0)
+    }
+
+    func testUnshownInstalledModsRunConcurrentlyWithDeterministicRanks() async throws {
+        page([1], complete: true)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        for id in [71, 72, 73, 74] { profile(id, files: [(id * 10 + 1, ["romfs/a.bin"])]) }
+        http.delay("Mod/7", nanoseconds: 80_000_000)
+        http.trackConcurrency("Mod/7")
+        let start = Date()
+        let mods = try await collect(finder(installed: [71, 72, 73, 74]))
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(mods.first?.id, 1)
+        let ordered = mods.sorted { $0.rank < $1.rank }
+        XCTAssertEqual(ordered.map(\.id), [1, 71, 72, 73, 74])
+        XCTAssertEqual(ordered.map(\.rank), [0, 1, 2, 3, 4])
+        XCTAssertGreaterThan(http.highWater(for: "Mod/7"), 1, "unshown installed mods must load concurrently")
+        XCTAssertLessThanOrEqual(http.highWater(for: "Mod/7"), 4, "must respect GameBananaGate 4-request limit")
+        XCTAssertLessThan(elapsed, 0.28, "4 installed mods at 80ms each should complete faster than sequential 320ms")
     }
 
     func testStopsAtMaxScanned() async throws {
