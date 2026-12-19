@@ -7,7 +7,7 @@ import SwiftUI
 /// taken, and what to do when Steam waits on a hidden prompt or stops progressing.
 struct GameLaunchStatusPanel: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let profile: Profile
     let recipe: Recipe?
 

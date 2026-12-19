@@ -9,7 +9,7 @@ import SwiftUI
 struct UnifiedHubSpotlightInfo: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
 
     let game: UnifiedHubGame
     var releaseYear: String? = nil
