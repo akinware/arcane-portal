@@ -28,7 +28,7 @@ def check_static_invariants():
     assert 'StorageInfo.inspect(' not in init_block, 'GamePortConsoleModel.init() must not call StorageInfo.inspect'
     assert 'loadCachedVerdicts()' not in init_block, 'GamePortConsoleModel.init() must not call loadCachedVerdicts()'
 
-    header_block = slice_between(model, 'final class GamePortConsoleModel: ObservableObject {', 'init() {')
+    header_block = slice_between(model, 'final class GamePortConsoleModel {', 'init() {')
     assert 'StorageInfo.inspect(' not in header_block, 'GamePortConsoleModel property initializers must not call StorageInfo.inspect'
 
     rebuild_block = slice_between(model, 'func rebuildUnifiedGames() {', 'func refreshPlaytime() {')
