@@ -58,9 +58,22 @@ def check_static_invariants():
     refresh_end = model_src.index('func rebuildUnifiedGames()', refresh_start)
     refresh_body = model_src[refresh_start:refresh_end]
     assert 'assignIfChanged(' in refresh_body, 'refresh() must guard assignments with assignIfChanged'
+    assert 'assignIfChanged(\\.launchOptionsByProfile,' in refresh_body, (
+        'refresh() must guard launchOptionsByProfile with assignIfChanged'
+    )
     assert 'Self.checksEqual(' in refresh_body, 'refresh() must guard checks with equality check'
     assert 'Self.installedEnginesEqual(' in refresh_body, 'refresh() must guard installedEngines with equality check'
     assert 'Self.steamBaseEqual(' in refresh_body, 'refresh() must guard steamBase with equality check'
+
+    set_args_start = model_src.index('func setLaunchArguments(')
+    set_env_start = model_src.index('func setEnvironmentVariables(', set_args_start)
+    diag_start = model_src.index('func diagnosticReport(', set_env_start)
+    assert 'if launchOptionsByProfile[profileID] != options' in model_src[set_args_start:set_env_start], (
+        'setLaunchArguments must guard launchOptionsByProfile writes with equality check'
+    )
+    assert 'if launchOptionsByProfile[profileID] != options' in model_src[set_env_start:diag_start], (
+        'setEnvironmentVariables must guard launchOptionsByProfile writes with equality check'
+    )
 
     rebuild_end = model_src.index('func refreshPlaytime()', refresh_end)
     rebuild_body = model_src[refresh_end:rebuild_end]
@@ -141,6 +154,11 @@ struct StubMoveProgress: Equatable {
     var currentItem: String
 }
 
+struct StubLaunchOptions: Equatable {
+    var launchArguments: String = ""
+    var environmentVariables: [String: String] = [:]
+}
+
 /// Control model representing the previous ObservableObject + @Published implementation.
 @MainActor
 final class BaselineConsoleModel: ObservableObject {
@@ -190,6 +208,7 @@ final class ObservableConsoleModel {
 
     var unifiedGames: [StubGame] = []
     var unifiedGamesByID: [UUID: StubGame] = [:]
+    var launchOptionsByProfile: [String: StubLaunchOptions] = [:]
     var focusRecipeID: String?
     var hubFavorites: Set<UUID> = []
     var hubHidden: Set<UUID> = []
@@ -255,10 +274,16 @@ final class ObservableConsoleModel {
         busy = nil
     }
 
-    func refresh(games: [StubGame]) {
+    func refresh(
+        games: [StubGame],
+        launchOptions: [String: StubLaunchOptions]? = nil
+    ) {
         assignIfChanged(\.checksCount, to: checksCount)
         assignIfChanged(\.recipesCount, to: recipesCount)
         assignIfChanged(\.profilesCount, to: profilesCount)
+        if let launchOptions {
+            assignIfChanged(\.launchOptionsByProfile, to: launchOptions)
+        }
         profilesByRecipe["recipe-1"] = "profile-1"
         labResultsByProfile["profile-1"] = ["ok"]
         playSessionCache["profile-1"] = Date()
@@ -268,6 +293,22 @@ final class ObservableConsoleModel {
         assignIfChanged(\.unifiedGames, to: games)
         let byID = Dictionary(games.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         assignIfChanged(\.unifiedGamesByID, to: byID)
+    }
+
+    func setLaunchArguments(_ args: String, for profileID: String) {
+        var next = launchOptionsByProfile[profileID] ?? StubLaunchOptions()
+        next.launchArguments = args
+        if launchOptionsByProfile[profileID] != next {
+            launchOptionsByProfile[profileID] = next
+        }
+    }
+
+    func setEnvironmentVariables(_ env: [String: String], for profileID: String) {
+        var next = launchOptionsByProfile[profileID] ?? StubLaunchOptions()
+        next.environmentVariables = env
+        if launchOptionsByProfile[profileID] != next {
+            launchOptionsByProfile[profileID] = next
+        }
     }
 
     func toggleFavorite(_ id: UUID) {
@@ -457,10 +498,46 @@ enum GamePortObservationCheck {
         require(spotlightHits.value == 0, "storage move completion caused 0 Spotlight invalidations (got \(spotlightHits.value))")
         require(collectionHits.value == 0, "storage move completion caused 0 Collection invalidations (got \(collectionHits.value))")
 
-        // 2d. No-op refresh() with unchanged catalog + @ObservationIgnored cache mutations
-        model.refresh(games: catalog)
-        require(spotlightHits.value == 0, "no-op refresh() caused 0 Spotlight invalidations (got \(spotlightHits.value))")
-        require(collectionHits.value == 0, "no-op refresh() caused 0 Collection invalidations (got \(collectionHits.value))")
+        // 2d. Per-title launch options overrides + no-op refresh() together
+        let launchOptionsHits = Counter()
+        withObservationTracking {
+            _ = model.launchOptionsByProfile
+        } onChange: {
+            launchOptionsHits.increment()
+        }
+        model.setLaunchArguments("-dx11 -novid", for: "profile-a")
+        require(launchOptionsHits.value == 1, "per-title setLaunchArguments notified launchOptionsByProfile observer (got \(launchOptionsHits.value))")
+        require(spotlightHits.value == 0, "per-title setLaunchArguments caused 0 Spotlight invalidations (got \(spotlightHits.value))")
+        require(collectionHits.value == 0, "per-title setLaunchArguments caused 0 Collection invalidations (got \(collectionHits.value))")
+
+        let envOverrideHits = Counter()
+        withObservationTracking {
+            _ = model.launchOptionsByProfile
+        } onChange: {
+            envOverrideHits.increment()
+        }
+        model.setEnvironmentVariables(["DXVK_HUD": "fps"], for: "profile-b")
+        require(envOverrideHits.value == 1, "per-title setEnvironmentVariables notified launchOptionsByProfile observer (got \(envOverrideHits.value))")
+        require(model.launchOptionsByProfile["profile-a"]?.launchArguments == "-dx11 -novid", "profile-a launch arguments remained isolated")
+        require(model.launchOptionsByProfile["profile-b"]?.environmentVariables == ["DXVK_HUD": "fps"], "profile-b environment overrides remained isolated")
+
+        // Duplicate per-title write and no-op refresh() with unchanged per-title overrides must emit 0 notifications
+        let launchOptionsNoOpHits = Counter()
+        withObservationTracking {
+            _ = model.launchOptionsByProfile
+        } onChange: {
+            launchOptionsNoOpHits.increment()
+        }
+        model.setLaunchArguments("-dx11 -novid", for: "profile-a")
+        model.setEnvironmentVariables(["DXVK_HUD": "fps"], for: "profile-b")
+        let expectedOverrides: [String: StubLaunchOptions] = [
+            "profile-a": StubLaunchOptions(launchArguments: "-dx11 -novid", environmentVariables: [:]),
+            "profile-b": StubLaunchOptions(launchArguments: "", environmentVariables: ["DXVK_HUD": "fps"]),
+        ]
+        model.refresh(games: catalog, launchOptions: expectedOverrides)
+        require(launchOptionsNoOpHits.value == 0, "duplicate per-title writes + no-op refresh() caused 0 launchOptionsByProfile invalidations (got \(launchOptionsNoOpHits.value))")
+        require(spotlightHits.value == 0, "no-op refresh() with per-title overrides caused 0 Spotlight invalidations (got \(spotlightHits.value))")
+        require(collectionHits.value == 0, "no-op refresh() with per-title overrides caused 0 Collection invalidations (got \(collectionHits.value))")
 
         // 3. Positive tracking: hubFavorites, hubHidden, hubRunners notify and persist across relaunch
         let favHits = Counter()

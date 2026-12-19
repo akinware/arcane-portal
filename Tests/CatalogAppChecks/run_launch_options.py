@@ -33,6 +33,7 @@ set_steam_launch_args = extract_method(
 
 HOST = r'''
 import Foundation
+import Observation
 @testable import NXLibraryCore
 @testable import ArcanePorting
 
@@ -62,6 +63,64 @@ final class LaunchOptionsRouteHost {
     }
 
     // ACTUAL_SET_STEAM_LAUNCH_ARGUMENTS
+}
+
+final class ObservationCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = 0
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _value
+    }
+
+    func increment() {
+        lock.lock()
+        _value += 1
+        lock.unlock()
+    }
+}
+
+@Observable
+final class LaunchOptionsObservationHost {
+    var launchOptionsByProfile: [String: WindowsGameLaunchOptions] = [:]
+    var unrelatedCatalogCount: Int = 0
+
+    private func assignIfChanged<T: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<LaunchOptionsObservationHost, T>,
+        to value: T
+    ) {
+        if self[keyPath: keyPath] != value {
+            self[keyPath: keyPath] = value
+        }
+    }
+
+    func refresh(
+        profiles: [(id: String, directory: URL, fallbackEnvironment: [String: String])],
+        catalogCount: Int
+    ) {
+        let next = profiles.reduce(into: [String: WindowsGameLaunchOptions]()) { map, profile in
+            map[profile.id] = WindowsLaunchOptionsStore.load(
+                profileDirectory: profile.directory,
+                fallbackEnvironment: profile.fallbackEnvironment
+            )
+        }
+        assignIfChanged(\.launchOptionsByProfile, to: next)
+        assignIfChanged(\.unrelatedCatalogCount, to: catalogCount)
+    }
+
+    func setLaunchArguments(_ rawArguments: String, for profileID: String, directory: URL, fallbackEnvironment: [String: String]) throws {
+        var options = launchOptionsByProfile[profileID] ?? WindowsLaunchOptionsStore.load(
+            profileDirectory: directory,
+            fallbackEnvironment: fallbackEnvironment
+        )
+        options.launchArguments = LaunchArgumentParser.normalize(rawArguments)
+        try WindowsLaunchOptionsStore.save(options, profileDirectory: directory)
+        if launchOptionsByProfile[profileID] != options {
+            launchOptionsByProfile[profileID] = options
+        }
+    }
 }
 
 @main struct LaunchOptionsAppCheck {
@@ -297,7 +356,72 @@ final class LaunchOptionsRouteHost {
         let clearedWindows = WindowsLaunchOptionsStore.load(profileDirectory: windowsProfileDir, fallbackEnvironment: fallbackEnv)
         try require(clearedWindows.isEmpty, "Cleared Windows launch options re-hydrated stale fallback on relaunch")
 
-        print("Actual launch-options app route checks passed: legacy migration, decode, Steam route/reconcile/relaunch, Windows persistence/redaction/rollback/relaunch.")
+        // 5. Per-title overrides + @Observable no-op refresh() together (saved, fallback-only, and partial legacy).
+        let titleADir = root.appendingPathComponent("obs-title-a", isDirectory: true)
+        let titleBDir = root.appendingPathComponent("obs-title-b", isDirectory: true)
+        let titleCDir = root.appendingPathComponent("obs-title-c", isDirectory: true)
+        for dir in [titleADir, titleBDir, titleCDir] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try WindowsLaunchOptionsStore.save(
+            WindowsGameLaunchOptions(
+                launchArguments: "-dx11 -novid",
+                environmentVariables: [LaunchEnvironmentVariable(key: "DXVK_HUD", value: "fps")]
+            ),
+            profileDirectory: titleADir
+        )
+        try Data(#"{"environmentVariables":[{"key":"MTL_HUD_ENABLED","value":"1"}]}"#.utf8)
+            .write(to: WindowsLaunchOptionsStore.fileURL(in: titleCDir))
+
+        let observedProfiles: [(id: String, directory: URL, fallbackEnvironment: [String: String])] = [
+            (id: "title-a", directory: titleADir, fallbackEnvironment: [:]),
+            (id: "title-b", directory: titleBDir, fallbackEnvironment: ["WINEDLLOVERRIDES": "d3dcompiler_47=n,b"]),
+            (id: "title-c", directory: titleCDir, fallbackEnvironment: [:]),
+        ]
+        let obsHost = LaunchOptionsObservationHost()
+        obsHost.refresh(profiles: observedProfiles, catalogCount: 3)
+        try require(obsHost.launchOptionsByProfile["title-a"]?.launchArguments == "-dx11 -novid",
+                    "Title A launch arguments missing after initial refresh")
+        try require(obsHost.launchOptionsByProfile["title-b"]?.mergedEnvironment == ["WINEDLLOVERRIDES": "d3dcompiler_47=n,b"],
+                    "Title B fallback environment missing after initial refresh")
+        try require(obsHost.launchOptionsByProfile["title-c"]?.mergedEnvironment == ["MTL_HUD_ENABLED": "1"],
+                    "Title C partial legacy environment missing after initial refresh")
+
+        let launchOptionsInvalidations = ObservationCounter()
+        let unrelatedInvalidations = ObservationCounter()
+        withObservationTracking {
+            _ = obsHost.launchOptionsByProfile
+        } onChange: {
+            launchOptionsInvalidations.increment()
+        }
+        withObservationTracking {
+            _ = obsHost.unrelatedCatalogCount
+        } onChange: {
+            unrelatedInvalidations.increment()
+        }
+        try obsHost.setLaunchArguments("-vulkan -windowed", for: "title-a", directory: titleADir, fallbackEnvironment: [:])
+        try require(launchOptionsInvalidations.value == 1,
+                    "Updating Title A launch arguments should invalidate launchOptionsByProfile once (got \(launchOptionsInvalidations.value))")
+        try require(unrelatedInvalidations.value == 0,
+                    "Updating Title A launch arguments must not invalidate unrelated tracked properties (got \(unrelatedInvalidations.value))")
+        try require(obsHost.launchOptionsByProfile["title-b"]?.mergedEnvironment == ["WINEDLLOVERRIDES": "d3dcompiler_47=n,b"],
+                    "Updating Title A must not disturb Title B overrides")
+
+        // No-op duplicate write + no-op refresh() reloading all 3 profiles from disk must emit 0 invalidations.
+        let noOpInvalidations = ObservationCounter()
+        withObservationTracking {
+            _ = obsHost.launchOptionsByProfile
+        } onChange: {
+            noOpInvalidations.increment()
+        }
+        try obsHost.setLaunchArguments("-vulkan -windowed", for: "title-a", directory: titleADir, fallbackEnvironment: [:])
+        obsHost.refresh(profiles: observedProfiles, catalogCount: 3)
+        try require(noOpInvalidations.value == 0,
+                    "No-op refresh() with saved, fallback-hydrated, and partial legacy per-title overrides emitted \(noOpInvalidations.value) invalidations")
+        try require(unrelatedInvalidations.value == 0,
+                    "No-op refresh() must not invalidate unrelated tracked properties (got \(unrelatedInvalidations.value))")
+
+        print("Actual launch-options app route checks passed: legacy migration, decode, Steam route/reconcile/relaunch, Windows persistence/redaction/rollback/relaunch, and @Observable per-title overrides + no-op refresh.")
     }
 
     static func requireGame(_ games: [CatalogGame], id: UUID) throws -> CatalogGame {

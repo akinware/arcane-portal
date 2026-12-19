@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// One ordered key-value environment variable override for a Windows game profile.
@@ -18,9 +19,27 @@ public struct LaunchEnvironmentVariable: Codable, Equatable, Identifiable, Senda
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        key = try c.decodeIfPresent(String.self, forKey: .key) ?? ""
-        value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        let decodedKey = try c.decodeIfPresent(String.self, forKey: .key) ?? ""
+        let decodedValue = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        id = try c.decodeIfPresent(UUID.self, forKey: .id)
+            ?? Self.stableID(for: "env-decode:\(decodedKey)=\(decodedValue)")
+        key = decodedKey
+        value = decodedValue
+    }
+
+    /// Deterministic UUID derived from a canonical seed so fallback-hydrated and legacy
+    /// entries remain `Equatable` across repeated no-op `refresh()` calls.
+    static func stableID(for seed: String) -> UUID {
+        let digest = SHA256.hash(data: Data(seed.utf8))
+        var bytes = Array(digest.prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
     }
 }
 
@@ -340,8 +359,13 @@ public enum WindowsLaunchOptionsStore {
             return decoded
         }
         guard !fallbackEnvironment.isEmpty else { return WindowsGameLaunchOptions() }
+        let profileKey = profileDirectory.standardizedFileURL.path
         let vars = fallbackEnvironment.keys.sorted().map { key in
-            LaunchEnvironmentVariable(key: key, value: fallbackEnvironment[key] ?? "")
+            LaunchEnvironmentVariable(
+                id: LaunchEnvironmentVariable.stableID(for: "env-fallback:\(profileKey):\(key)"),
+                key: key,
+                value: fallbackEnvironment[key] ?? ""
+            )
         }
         return WindowsGameLaunchOptions(launchArguments: "", environmentVariables: vars)
     }

@@ -333,6 +333,35 @@ final class GameLaunchOptionsTests: XCTestCase {
         XCTAssertEqual(afterClear.environmentVariables, [])
     }
 
+    func testWindowsLaunchOptionsStoreLoadIsEquatableAcrossNoOpReloads() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        // 1. Fallback-hydrated profile without launch-options.json produces identical values on repeated loads.
+        let fallbackEnv = ["WINEDLLOVERRIDES": "d3dcompiler_47=n,b", "DXVK_HUD": "fps"]
+        let fallbackFirst = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        let fallbackSecond = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertEqual(fallbackFirst, fallbackSecond)
+
+        // 2. Partial legacy JSON without env-var `id` fields produces identical values on repeated loads.
+        let partialLegacyJSON = #"{"environmentVariables":[{"key":"DXVK_HUD","value":"fps"}]}"#
+        try Data(partialLegacyJSON.utf8).write(to: WindowsLaunchOptionsStore.fileURL(in: dir))
+        let partialFirst = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        let partialSecond = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertEqual(partialFirst, partialSecond)
+
+        // 3. Modern saved sidecar produces identical values on repeated loads.
+        let saved = WindowsGameLaunchOptions(
+            launchArguments: "-dx11 -novid",
+            environmentVariables: [LaunchEnvironmentVariable(key: "MTL_HUD_ENABLED", value: "1")]
+        )
+        try WindowsLaunchOptionsStore.save(saved, profileDirectory: dir)
+        let modernFirst = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        let modernSecond = WindowsLaunchOptionsStore.load(profileDirectory: dir, fallbackEnvironment: fallbackEnv)
+        XCTAssertEqual(modernFirst, modernSecond)
+    }
+
     func testWindowsLaunchOptionsStoreRollsBackSidecarWhenProfileUpdateFails() throws {
         struct ProfileCommitError: Error, Equatable {}
 

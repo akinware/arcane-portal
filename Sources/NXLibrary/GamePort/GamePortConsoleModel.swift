@@ -826,7 +826,9 @@ final class GamePortConsoleModel {
                     try gameport.profiles.save(profile)
                 }
             }
-            launchOptionsByProfile[profileID] = options
+            if launchOptionsByProfile[profileID] != options {
+                launchOptionsByProfile[profileID] = options
+            }
             clearGameError(forProfileID: profileID)
             refresh()
             return nil
@@ -866,7 +868,9 @@ final class GamePortConsoleModel {
                 profile.environment = saved.mergedEnvironment
                 try gameport.profiles.save(profile)
             }
-            launchOptionsByProfile[profileID] = options
+            if launchOptionsByProfile[profileID] != options {
+                launchOptionsByProfile[profileID] = options
+            }
             clearGameError(forProfileID: profileID)
             refresh()
             return nil
