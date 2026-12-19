@@ -1,6 +1,7 @@
 import Foundation
 import GamePortKit
 import NXLibraryCore
+import Observation
 
 /// Pending download awaiting user confirmation because the target GamePort drive is low on free space.
 struct PendingDiskSpaceDownload: Identifiable, Equatable {
@@ -16,28 +17,29 @@ struct PendingDiskSpaceDownload: Identifiable, Equatable {
 /// is live at a time, pause/cancel transition through `.stopping` until the owned child
 /// process confirms exit, and unrelated processes are never signalled by name/title match.
 @MainActor
-final class DownloadQueueManager: ObservableObject {
-    @Published private(set) var state: DownloadQueueState
-    @Published var isPresented = false
-    @Published var presentedOrigin: DownloadOrigin = .spotlight
-    @Published private(set) var activeQRCode: SteamQRCode?
-    @Published var diskSpacePrompt: PendingDiskSpaceDownload?
+@Observable
+final class DownloadQueueManager {
+    private(set) var state: DownloadQueueState
+    var isPresented = false
+    var presentedOrigin: DownloadOrigin = .spotlight
+    private(set) var activeQRCode: SteamQRCode?
+    var diskSpacePrompt: PendingDiskSpaceDownload?
 
-    private let persistence: DownloadQueuePersistence
-    private let coordinator: DownloadQueueCoordinator
-    private var gameportProvider: () -> GamePort
-    private var isMovingStorageProvider: () -> Bool
-    private var logHandler: (String) -> Void
-    private var refreshHandler: () -> Void
-    private var failureHandler: (UUID, String, String) -> Void
+    @ObservationIgnored private let persistence: DownloadQueuePersistence
+    @ObservationIgnored private let coordinator: DownloadQueueCoordinator
+    @ObservationIgnored private var gameportProvider: () -> GamePort
+    @ObservationIgnored private var isMovingStorageProvider: () -> Bool
+    @ObservationIgnored private var logHandler: (String) -> Void
+    @ObservationIgnored private var refreshHandler: () -> Void
+    @ObservationIgnored private var failureHandler: (UUID, String, String) -> Void
 
-    private var estimator = DownloadTelemetryEstimator()
-    private var lastDirectorySampleDate: Date = .distantPast
-    private var directorySizeTask: Task<Void, Never>?
-    private var sampledSteamBytes: Int64?
+    @ObservationIgnored private var estimator = DownloadTelemetryEstimator()
+    @ObservationIgnored private var lastDirectorySampleDate: Date = .distantPast
+    @ObservationIgnored private var directorySizeTask: Task<Void, Never>?
+    @ObservationIgnored private var sampledSteamBytes: Int64?
 
     /// Optional per-entry error callbacks (e.g. Spotlight game error banners for Epic downloads).
-    private var entryErrorCallbacks: [UUID: @MainActor (Error) -> Void] = [:]
+    @ObservationIgnored private var entryErrorCallbacks: [UUID: @MainActor (Error) -> Void] = [:]
 
     init(
         persistence: DownloadQueuePersistence = DownloadQueuePersistence(),

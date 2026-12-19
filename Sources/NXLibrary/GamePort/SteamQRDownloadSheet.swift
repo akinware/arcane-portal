@@ -8,7 +8,7 @@ import SwiftUI
 /// so only this layer redraws as downloads report progress, not the whole app shell.
 struct SpotlightSteamDownloadOverlay: View {
     let viewModel: AppViewModel
-    @ObservedObject var queue = GamePortConsoleModel.shared.downloadQueue
+    var queue = GamePortConsoleModel.shared.downloadQueue
 
     static func isShowing(_ gp: GamePortConsoleModel) -> Bool {
         gp.downloadQueue.isPresented && gp.downloadQueue.presentedOrigin == .spotlight
@@ -28,7 +28,7 @@ struct SpotlightSteamDownloadOverlay: View {
 /// and pre-install disk space warnings.
 struct SteamQRDownloadSheet: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var queue = GamePortConsoleModel.shared.downloadQueue
+    var queue = GamePortConsoleModel.shared.downloadQueue
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
     var canHandleInput: () -> Bool = { true }
 
@@ -754,7 +754,7 @@ struct GlassProgressBar: View {
 /// while downloads are running, queued, paused, or failed in the background.
 struct SteamDownloadMiniStatus: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var queue = GamePortConsoleModel.shared.downloadQueue
+    var queue = GamePortConsoleModel.shared.downloadQueue
     let origin: DownloadOrigin
 
     var body: some View {

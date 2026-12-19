@@ -160,9 +160,14 @@ extension GamePortConsoleModel {
                         Task { @MainActor in
                             let model = GamePortConsoleModel.shared
                             guard model.isMovingStorage else { return }
-                            model.storageMoveProgress = prog
+                            if model.storageMoveProgress != prog {
+                                model.storageMoveProgress = prog
+                            }
                             let pct = Int((min(max(prog.fraction, 0), 1) * 100).rounded())
-                            model.busy = "Moving games (\(pct)%)"
+                            let busyLabel = "Moving games (\(pct)%)"
+                            if model.busy != busyLabel {
+                                model.busy = busyLabel
+                            }
                         }
                     },
                     isCancelled: {
