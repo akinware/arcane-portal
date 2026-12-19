@@ -14,6 +14,11 @@ extension AppViewModel {
         do { applyCatalog(try catalogRepository.setHidden(hidden, for: game.id)); return true }
         catch { reportCatalogFailure(error); return false }
     }
+    @discardableResult
+    func setCatalogSteamLaunchArguments(_ arguments: String, game: CatalogGame) -> Bool {
+        do { applyCatalog(try catalogRepository.setSteamLaunchArguments(arguments, for: game.id)); return true }
+        catch { reportCatalogFailure(error); return false }
+    }
     var currentFocusedCatalogGame: CatalogGame? {
         let id: UUID?
         switch router?.route {

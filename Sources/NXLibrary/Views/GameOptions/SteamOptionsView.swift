@@ -21,6 +21,7 @@ struct SteamOptionsView: View {
     @State private var pickedRow: GameOptionsRow?
     @State private var artworkOpen = false
     @State private var metadataOpen = false
+    @State private var launchOptionsOpen = false
     @State private var keyMonitor: Any?
 
     @Environment(\.seleneCanvas) private var canvas
@@ -36,7 +37,11 @@ struct SteamOptionsView: View {
     }
 
     private var presentation: SteamOptionsPresentation {
-        SteamOptionsPresentation(canPlay: player.canPlay(current), hasApp: application != nil)
+        SteamOptionsPresentation(
+            canPlay: player.canPlay(current),
+            hasApp: application != nil,
+            launchArguments: current.steamGame?.launchArguments ?? ""
+        )
     }
 
     private var rows: [GameOptionsRow] { presentation.focusableRows(level: level, origin: origin) }
@@ -46,7 +51,7 @@ struct SteamOptionsView: View {
         return GameOptionsFocus(row: pickedRow, in: rows).row(in: rows)
     }
 
-    private var panelOpen: Bool { artworkOpen || metadataOpen }
+    private var panelOpen: Bool { artworkOpen || metadataOpen || launchOptionsOpen }
 
     var body: some View {
         let p = presentation
@@ -86,6 +91,23 @@ struct SteamOptionsView: View {
         .task(id: game.id) {
             // Change metadata's Automatic is the store's text; ask for it before the panel opens.
             await SteamGameFacts.shared.load(current, language: L10n.context.language)
+        }
+        .sheet(isPresented: $launchOptionsOpen) {
+            LaunchArgumentsEditorSheet(
+                gameTitle: current.name,
+                initialArguments: current.steamGame?.launchArguments ?? "",
+                helperNote: L10n.text("Mac Steam displays a native confirmation prompt before starting a game with custom launch arguments."),
+                onSave: { updated in
+                    guard viewModel.setCatalogSteamLaunchArguments(updated, game: current) else {
+                        return viewModel.alertMessage ?? "Could not save launch arguments. Try again."
+                    }
+                    launchOptionsOpen = false
+                    return nil
+                },
+                onCancel: {
+                    launchOptionsOpen = false
+                }
+            )
         }
     }
 
@@ -179,6 +201,9 @@ struct SteamOptionsView: View {
             SoundEffectService.shared.play(.click)
             onClose()
             SteamPlayCoordinator.shared.press(game)
+        case .launchOptions:
+            SoundEffectService.shared.play(.click)
+            launchOptionsOpen = true
         case .editDetails:
             SoundEffectService.shared.play(.click)
             pickedRow = presentation.focusableRows(level: .editDetails, origin: origin).first

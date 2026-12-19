@@ -211,7 +211,12 @@ final class SteamPlayCoordinator: ObservableObject {
         let presentation = CatalogGamePresentation(game: game, sourceEnabled: steamEnabled)
         let client = Self.steamClientURL
         var state = states[game.id] ?? SteamPlayState()
-        let request = state.requestPlay(target: presentation.launchTarget, clientAvailable: client != nil, now: Date())
+        let request = state.requestPlay(
+            target: presentation.launchTarget,
+            clientAvailable: client != nil,
+            now: Date(),
+            launchArguments: game.steamGame?.launchArguments ?? ""
+        )
         states[game.id] = state
         switch request {
         case .resume(let pid):

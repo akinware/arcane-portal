@@ -94,8 +94,32 @@ public struct SteamCatalogGame: Codable, Equatable, Identifiable, Sendable {
     /// Ambiguity survives missing/partial sources; only complete evidence clears it.
     public var needsInstallationReview = false
     public var installations: [SteamCatalogInstallation] = []
+    /// Per-game custom launch arguments forwarded via `steam://run/<appID>//<args>/`.
+    public var launchArguments: String = ""
 
-    public init(id: UUID = UUID(), appID: UInt32, name: String) { self.id = id; self.appID = appID; self.name = name }
+    public init(id: UUID = UUID(), appID: UInt32, name: String, launchArguments: String = "") {
+        self.id = id
+        self.appID = appID
+        self.name = name
+        self.launchArguments = launchArguments
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, appID, name, isFavorite, isHidden, hasBeenRecognized, needsInstallationReview, installations, launchArguments
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        appID = try c.decode(UInt32.self, forKey: .appID)
+        name = try c.decode(String.self, forKey: .name)
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        isHidden = try c.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
+        hasBeenRecognized = try c.decodeIfPresent(Bool.self, forKey: .hasBeenRecognized) ?? false
+        needsInstallationReview = try c.decodeIfPresent(Bool.self, forKey: .needsInstallationReview) ?? false
+        installations = try c.decodeIfPresent([SteamCatalogInstallation].self, forKey: .installations) ?? []
+        launchArguments = try c.decodeIfPresent(String.self, forKey: .launchArguments) ?? ""
+    }
 
     /// Descriptive lookup in catalog order, shared by artwork, facts and process observation.
     /// Play separately checks source status, review and installation uniqueness in `CatalogGamePresentation`.

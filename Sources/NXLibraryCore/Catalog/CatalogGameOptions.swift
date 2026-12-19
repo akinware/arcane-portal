@@ -20,16 +20,25 @@ public struct SteamOptionsPresentation: Equatable, Sendable {
     public let canPlay: Bool
     /// The installation's app was found, so Finder has something to reveal.
     public let hasApp: Bool
+    /// Saved per-game Steam launch arguments, shown as a brief summary on the Launch options row.
+    public let launchArguments: String
 
-    public init(canPlay: Bool, hasApp: Bool) {
+    public init(canPlay: Bool, hasApp: Bool, launchArguments: String = "") {
         self.canPlay = canPlay
         self.hasApp = hasApp
+        self.launchArguments = launchArguments
     }
 
     public func entries(level: GameOptionsLevel, origin: GameOptionsOrigin) -> [GameOptionsEntry] {
         switch level {
         case .main:
-            return CatalogGameOptions.commonRows(origin: origin).map(GameOptionsEntry.row)
+            var rows = CatalogGameOptions.commonRows(origin: origin)
+            if let playIndex = rows.firstIndex(of: .play) {
+                rows.insert(.launchOptions, at: playIndex + 1)
+            } else {
+                rows.insert(.launchOptions, at: 0)
+            }
+            return rows.map(GameOptionsEntry.row)
         case .editDetails:
             return [.heading("Edit details"), .row(.changeArtwork), .row(.changeMetadata), .row(.storePage)]
         }
@@ -54,6 +63,11 @@ public struct SteamOptionsPresentation: Equatable, Sendable {
     public func about(_ row: GameOptionsRow) -> String? {
         switch row {
         case .play: return L10n.text("Start the game through Steam.")
+        case .launchOptions:
+            if let summary = LaunchArgumentParser.argumentsSummary(launchArguments) {
+                return L10n.format("Arguments: %@", [summary])
+            }
+            return L10n.text("Pass custom command-line arguments when launching through Steam.")
         case .editDetails: return L10n.text("Artwork, metadata and the store page.")
         case .changeArtwork: return L10n.text("Cover, background, icon and logo, from Steam, online sources or a file.")
         case .storePage: return L10n.text("Open the game’s Steam store page.")

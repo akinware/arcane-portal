@@ -159,12 +159,12 @@ ufficiale Valve (`SteamPlatformLogo`), con l’attribuzione in Settings › Abou
 | in download, senza client Steam | «Downloading», spento | «Steam is not installed on this Mac.» |
 | in avvio, in gioco, errore | Cancel, Resume, Try again | il motivo |
 
-Opzioni (`SteamOptionsView`): Play, Edit details (Change artwork, Change metadata, Store page), Move (solo Spotlight),
+Opzioni (`SteamOptionsView`): Play, Launch options, Edit details (Change artwork, Change metadata, Store page), Move (solo Spotlight),
 Favorite, Hidden, Show in Finder.
 
 ## Play, sessioni e primo piano
 
-- Play invia `steam://run/<AppID>` (`SteamPlayCoordinator`) solo al client di Valve registrato. La richiesta aspetta che Arcane Portal ordini e invii la finestra d'attesa al server delle finestre, così la copertura precede il passaggio di Space. Se il pannello non si prepara, la richiesta parte entro un secondo.
+- Play invia `steam://run/<AppID>` (o `steam://run/<AppID>//<args>/` con percent-encoding quando il giocatore salva argomenti di avvio in Launch options; in quel caso Steam mostra la propria conferma nativa) (`SteamPlayCoordinator`) solo al client di Valve registrato. La richiesta aspetta che Arcane Portal ordini e invii la finestra d'attesa al server delle finestre, così la copertura precede il passaggio di Space. Se il pannello non si prepara, la richiesta parte entro un secondo.
   Il controllo senza finestre attende il completamento del task di ripiego, così il carico del runner non anticipa l'asserzione rispetto all'invio.
 - La sessione inizia quando compare il processo dell’app installata (stesso bundle ed eseguibile) e finisce quando
   esce. Steam aperto non conta; un gioco avviato da Steam viene seguito allo stesso modo. Attesa massima 300 s; un pid

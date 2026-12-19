@@ -69,18 +69,32 @@ public struct SteamPlayState: Equatable, Sendable {
     /// Steam's Downloads page, for a game Steam is still installing. With `launchURL`, the only URLs Arcane sends.
     public static let downloadsURL = URL(string: "steam://open/downloads")!
 
-    /// Built from a validated numeric AppID, nothing else.
-    public static func launchURL(appID: UInt32) -> URL? {
-        appID > 0 ? URL(string: "steam://run/\(appID)") : nil
+    /// Built from a validated numeric AppID and optional custom launch arguments.
+    /// Empty arguments keep `steam://run/<appID>`; non-empty arguments use `steam://run/<appID>//<encoded>/`.
+    public static func launchURL(appID: UInt32, launchArguments: String = "") -> URL? {
+        guard appID > 0 else { return nil }
+        let normalized = LaunchArgumentParser.normalize(launchArguments)
+        if normalized.isEmpty {
+            return URL(string: "steam://run/\(appID)")
+        }
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%"))
+        guard let encoded = normalized.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: "steam://run/\(appID)//\(encoded)/")
     }
 
-    public mutating func requestPlay(target: CatalogLaunchTarget?, clientAvailable: Bool, now: Date) -> Request {
+    public mutating func requestPlay(
+        target: CatalogLaunchTarget?,
+        clientAvailable: Bool,
+        now: Date,
+        launchArguments: String = ""
+    ) -> Request {
         switch phase {
         case .running(let pid): return .resume(pid: pid)
         case .starting: return .wait
         case .idle, .failed: break
         }
-        guard case .steam(let appID)? = target, let url = Self.launchURL(appID: appID) else {
+        guard case .steam(let appID)? = target,
+              let url = Self.launchURL(appID: appID, launchArguments: launchArguments) else {
             phase = .failed(.unavailable); return .refuse(.unavailable)
         }
         guard clientAvailable else { phase = .failed(.clientMissing); return .refuse(.clientMissing) }

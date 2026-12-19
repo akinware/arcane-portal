@@ -52,6 +52,8 @@ struct WindowsGamesConsoleView: View {
     @State private var searchingSteam = false
     @State private var authPrompt: StorefrontKind?
     @State private var gogDownloadID = ""
+    @State private var launchArgsProfile: Profile?
+    @State private var envVarsProfile: Profile?
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
     private var filteredRecipes: [Recipe] {
@@ -176,12 +178,48 @@ struct WindowsGamesConsoleView: View {
         .onChange(of: launchAttentionAnnouncement) { _, _ in announceLaunchAttention() }
         .onChange(of: gp.focusRecipeID) { _, _ in _ = applyFocus() }
         .onReceive(NotificationCenter.default.publisher(for: .nxWindowsGamesGamepadAction)) { note in
+            guard launchArgsProfile == nil, envVarsProfile == nil else { return }
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
         }
         .onExitCommand {
-            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
+            guard !showAddSteam, authPrompt == nil, launchArgsProfile == nil, envVarsProfile == nil,
+                  !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
             handleBack()
+        }
+        .sheet(item: $launchArgsProfile) { profile in
+            let options = gp.launchOptions(for: profile)
+            LaunchArgumentsEditorSheet(
+                gameTitle: profile.title,
+                initialArguments: options.launchArguments,
+                onSave: { updated in
+                    if let error = gp.setLaunchArguments(updated, for: profile.id) {
+                        return error
+                    }
+                    launchArgsProfile = nil
+                    return nil
+                },
+                onCancel: {
+                    launchArgsProfile = nil
+                }
+            )
+        }
+        .sheet(item: $envVarsProfile) { profile in
+            let options = gp.launchOptions(for: profile)
+            EnvironmentVariablesEditorSheet(
+                gameTitle: profile.title,
+                initialVariables: options.environmentVariables,
+                onSave: { updated in
+                    if let error = gp.setEnvironmentVariables(updated, for: profile.id) {
+                        return error
+                    }
+                    envVarsProfile = nil
+                    return nil
+                },
+                onCancel: {
+                    envVarsProfile = nil
+                }
+            )
         }
         .overlay {
             if showAddSteam {
@@ -534,6 +572,8 @@ struct WindowsGamesConsoleView: View {
                   !NativeMenuCommands.shared.isTracking,
                   !showAddSteam,
                   authPrompt == nil,
+                  launchArgsProfile == nil,
+                  envVarsProfile == nil,
                   !gp.steamDownloadPresented,
                   let window = event.window,
                   !window.isSheet,
@@ -718,6 +758,12 @@ struct WindowsGamesConsoleView: View {
                 let on = !profile.metalHUD
                 gp.updateProfile(profile.id) { $0.metalHUD = on }
             })
+            actions.append(StageAction(id: "perf-launch-args", label: "Edit Launch Arguments", isMutating: false, isEnabled: gp.busy == nil) {
+                launchArgsProfile = profile
+            })
+            actions.append(StageAction(id: "perf-env-vars", label: "Edit Environment Variables", isMutating: false, isEnabled: gp.busy == nil) {
+                envVarsProfile = profile
+            })
             actions.append(StageAction(id: "perf-snapshot", label: "Snapshot Now", isMutating: true, isEnabled: gp.busy == nil) {
                 gp.job("Snapshot \(profile.id)") { k, _ in try k.snapshot(profile.id).name }
             })
@@ -730,7 +776,7 @@ struct WindowsGamesConsoleView: View {
                 })
             }
             actions.append(StageAction(id: "perf-copy-report", label: "Copy Diagnostic Report", isMutating: false, isEnabled: true) {
-                let report = gp.gameport.diagnosticReport(profileID: profile.id)
+                let report = gp.diagnosticReport(for: profile.id)
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(report, forType: .string)
                 gp.say("✓ Copied redacted diagnostic report")
@@ -1798,6 +1844,67 @@ struct WindowsGamesConsoleView: View {
 
             Divider().background(SeleneTheme.ink15)
 
+            let launchOptions = gp.launchOptions(for: profile)
+            let argsSummary = LaunchArgumentParser.argumentsSummary(launchOptions.launchArguments)
+            let envSummary = LaunchArgumentParser.environmentSummary(launchOptions.environmentVariables)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Launch Arguments"))
+                            .font(.callout.bold())
+                            .foregroundStyle(.white)
+                        Text(argsSummary ?? L10n.text("None configured"))
+                            .font(.system(.caption, design: argsSummary != nil ? .monospaced : .default))
+                            .foregroundStyle(argsSummary != nil ? .white.opacity(0.85) : .secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    if argsSummary != nil {
+                        Button(L10n.text("Clear")) {
+                            gp.setLaunchArguments("", for: profile.id)
+                        }
+                        .controlSize(.small)
+                        .disabled(gp.busy != nil)
+                    }
+                    Button(L10n.text("Edit…")) {
+                        launchArgsProfile = profile
+                    }
+                    .controlSize(.small)
+                    .disabled(gp.busy != nil)
+                    .overlay(stageFocusOverlay("perf-launch-args"))
+                    .id("stage-perf-launch-args")
+                }
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Environment Variables"))
+                            .font(.callout.bold())
+                            .foregroundStyle(.white)
+                        Text(envSummary ?? L10n.text("None configured"))
+                            .font(.system(.caption, design: envSummary != nil ? .monospaced : .default))
+                            .foregroundStyle(envSummary != nil ? .white.opacity(0.85) : .secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    if envSummary != nil {
+                        Button(L10n.text("Clear")) {
+                            gp.setEnvironmentVariables([], for: profile.id)
+                        }
+                        .controlSize(.small)
+                        .disabled(gp.busy != nil)
+                    }
+                    Button(L10n.text("Edit…")) {
+                        envVarsProfile = profile
+                    }
+                    .controlSize(.small)
+                    .disabled(gp.busy != nil)
+                    .overlay(stageFocusOverlay("perf-env-vars"))
+                    .id("stage-perf-env-vars")
+                }
+            }
+
+            Divider().background(SeleneTheme.ink15)
+
             HStack {
                 Text("APFS Snapshots (\(snaps.count))").font(.callout.bold()).foregroundStyle(.white)
                 Spacer()
@@ -1819,7 +1926,7 @@ struct WindowsGamesConsoleView: View {
                     .id("stage-perf-rollback")
                 }
                 Button("Copy Diagnostic Report") {
-                    let report = gp.gameport.diagnosticReport(profileID: profile.id)
+                    let report = gp.diagnosticReport(for: profile.id)
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(report, forType: .string)
                     gp.say("✓ Copied redacted diagnostic report")
