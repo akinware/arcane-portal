@@ -561,7 +561,7 @@ extension GamePortConsoleModel {
         switch filter {
         case .all: return base
         case .installed: return base.filter(\.isReady)
-        case .recentlyPlayed: return base.filter { $0.lastPlayed != nil || $0.isReady }
+        case .recentlyPlayed: return base.filter { $0.lastPlayed != nil }
         case .notPlayed: return base.filter { $0.playtimeMinutes == 0 }
         case .favorites: return base.filter { isFavorite($0) }
         }

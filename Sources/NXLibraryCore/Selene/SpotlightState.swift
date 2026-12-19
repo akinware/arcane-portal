@@ -51,6 +51,8 @@ public struct SpotlightState: Equatable {
     public var modsIndex = 0
     /// Non-nil while a tile is lifted for moving.
     public var lift: SpotlightLift?
+    /// Non-nil while the Filter & Sort quick-picker is open.
+    public var filterMenu: LibraryFilterMenuState? = nil
     /// The starting tab is applied once per app session, on the first visit.
     public var startingTabApplied: Bool
 

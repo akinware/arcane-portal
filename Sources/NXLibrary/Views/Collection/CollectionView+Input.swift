@@ -6,6 +6,7 @@ import ArcanePorting
 /// Collection's controller, keyboard and pointer input.
 extension CollectionView {
     func handle(_ action: GamepadAction) {
+        if filterMenu != nil { return handleFilterMenu(action) }
         var moved = false
         let ids = rowIDs
         switch action {
@@ -24,7 +25,8 @@ extension CollectionView {
         case .tabNext:
             setFilter(filter.shifted(by: 1))
         case .rightStickPress:
-            setFilter(filter.cycled())
+            filterMenu = LibraryFilterMenuState()
+            SoundEffectService.shared.play(.click)
         case .confirm:
             if let id = viewModel.librarySelection.selectedGameID, selectedCatalogGame != nil || selectedHubGame != nil {
                 activate(id)
@@ -59,6 +61,38 @@ extension CollectionView {
             router.openSettings(.startUp)
         }
         if moved { SoundEffectService.shared.play(.focus) }
+    }
+
+    private func handleFilterMenu(_ action: GamepadAction) {
+        guard var menu = filterMenu else { return }
+        switch action {
+        case .navigateUp:
+            if menu.moveVertical(by: -1) {
+                filterMenu = menu
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateDown:
+            if menu.moveVertical(by: 1) {
+                filterMenu = menu
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateLeft, .navigateRight:
+            let delta = action == .navigateLeft ? -1 : 1
+            switch menu.focusedRow {
+            case .platform: setPlatform(platform.shifted(by: delta))
+            case .sort: setSort(sort.shifted(by: delta))
+            }
+        case .confirm:
+            switch menu.focusedRow {
+            case .platform: setPlatform(platform.cycled())
+            case .sort: setSort(sort.cycled())
+            }
+        case .cancel, .rightStickPress:
+            filterMenu = nil
+            SoundEffectService.shared.play(.focus)
+        default:
+            break
+        }
     }
 
     /// A on a cover, or a double click: the library's games play or open Details; a Windows game plays the
@@ -115,7 +149,17 @@ extension CollectionView {
             switch event.keyCode {
             case 123: action = .navigateLeft
             case 124: action = .navigateRight
+            case 125:
+                guard filterMenu != nil else { return event }
+                action = .navigateDown
+            case 126:
+                guard filterMenu != nil else { return event }
+                action = .navigateUp
             case 36, 49: action = .confirm
+            case 53:
+                guard filterMenu != nil else { return event }
+                action = .cancel
+            case 3: action = .rightStickPress   // F (Filter & Sort)
             case 7: action = .secondaryAction   // X
             case 16: action = .contextAction    // Y
             case 12: action = .tabPrevious      // Q
