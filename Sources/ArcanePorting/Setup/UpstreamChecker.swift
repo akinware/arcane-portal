@@ -76,23 +76,32 @@ public enum UpstreamCheckerError: Error, Equatable, LocalizedError {
     }
 }
 
-public protocol UpstreamHTTPClient {
-    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
-}
+public typealias UpstreamHTTPClient = HTTPClient
 
-public struct URLSessionUpstreamClient: UpstreamHTTPClient {
-    private let session: URLSession
+public struct URLSessionUpstreamClient: UpstreamHTTPClient, Sendable {
+    public static let defaultMaxBytes = 4 * 1024 * 1024
+    public static let defaultMaxRedirects = 3
 
-    public init(session: URLSession = .shared) {
-        self.session = session
+    private let httpClient: URLSessionHTTPClient
+
+    public init(session: URLSession = .shared,
+                maxBytes: Int = URLSessionUpstreamClient.defaultMaxBytes,
+                maxRedirects: Int = URLSessionUpstreamClient.defaultMaxRedirects,
+                validateURL: @escaping @Sendable (URL) -> Bool = RemoteMediaURL.isPublicHTTPS) {
+        self.httpClient = URLSessionHTTPClient(
+            session: session,
+            maxBytes: maxBytes,
+            redirectPolicy: .follow(maxRedirects: maxRedirects),
+            validateURL: validateURL
+        )
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        return (data, http)
+        try await httpClient.data(for: request)
+    }
+
+    public func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
+        try await httpClient.data(for: request, maxBytes: maxBytes)
     }
 }
 
