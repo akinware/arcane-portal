@@ -87,14 +87,14 @@ struct AddGameStepThreeView: View {
                 .shadow(color: .black.opacity(0.5), radius: canvas.u(12))
                 Text(game.name)
                     .seleneFont(19, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
             if let caption {
                 Text(caption)
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
@@ -113,7 +113,7 @@ struct AddGameStepThreeView: View {
             if porting.buildStages.isEmpty {
                 Text(L10n.text("Starting the porting…"))
                     .seleneFont(17)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
             }
             ForEach(porting.buildStages) { stage in
                 HStack(spacing: canvas.u(12)) {
@@ -122,11 +122,11 @@ struct AddGameStepThreeView: View {
                     VStack(alignment: .leading, spacing: canvas.u(2)) {
                         Text(stage.name.prefix(1).uppercased() + stage.name.dropFirst())
                             .seleneFont(17, stage.isRunning ? .semibold : .regular)
-                            .foregroundColor(stage.isRunning ? SeleneTheme.ink : SeleneTheme.ink75)
+                            .foregroundStyle(stage.isRunning ? SeleneTheme.ink : SeleneTheme.ink75)
                         if stage.isRunning, !porting.currentStepName.isEmpty {
                             Text(porting.currentStepName)
                                 .seleneFont(13, .regular, design: .monospaced)
-                                .foregroundColor(SeleneTheme.ink60)
+                                .foregroundStyle(SeleneTheme.ink60)
                                 .lineLimit(1)
                         }
                     }
@@ -134,7 +134,7 @@ struct AddGameStepThreeView: View {
                     if let elapsed = stage.elapsedSeconds {
                         Text(PortingETA.elapsed(elapsed))
                             .seleneFont(14, .regular, design: .monospaced)
-                            .foregroundColor(SeleneTheme.ink60)
+                            .foregroundStyle(SeleneTheme.ink60)
                     }
                 }
                 .padding(.horizontal, canvas.u(16))
@@ -153,11 +153,11 @@ struct AddGameStepThreeView: View {
         if stage.isFailed {
             SeleneDecorativeIcon("xmark")
                 .seleneFont(14, .bold)
-                .foregroundColor(PortingPillCopy.softRed)
+                .foregroundStyle(PortingPillCopy.softRed)
         } else if stage.hasWarning {
             SeleneDecorativeIcon("exclamationmark.triangle.fill")
                 .seleneFont(14, .bold)
-                .foregroundColor(SeleneTheme.untested)
+                .foregroundStyle(SeleneTheme.untested)
         } else if stage.isRunning {
             ProgressView()
                 .controlSize(.small)
@@ -165,7 +165,7 @@ struct AddGameStepThreeView: View {
         } else {
             SeleneDecorativeIcon("checkmark")
                 .seleneFont(14, .bold)
-                .foregroundColor(PortingLogBox.softGreen)
+                .foregroundStyle(PortingLogBox.softGreen)
         }
     }
 
@@ -181,14 +181,14 @@ struct AddGameStepThreeView: View {
             HStack(spacing: 14) {
                 SeleneDecorativeIcon("checkmark.circle.fill")
                     .seleneFont(34)
-                    .foregroundColor(SeleneTheme.success)
+                    .foregroundStyle(SeleneTheme.success)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(heldGameName == nil ? L10n.text("Ready to play") : PendingInstall.title)
                         .seleneFont(34, .semibold)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                     Text(path)
                         .seleneFont(14, .regular, design: .monospaced)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .lineLimit(2)
                         .truncationMode(.middle)
                 }
@@ -198,16 +198,16 @@ struct AddGameStepThreeView: View {
             Text(heldGameName.map(PendingInstall.message(gameName:))
                  ?? L10n.text("The app was installed atomically. Your library now points at the new build."))
                 .seleneFont(14)
-                .foregroundColor(SeleneTheme.ink90)
+                .foregroundStyle(SeleneTheme.ink90)
 
             ForEach(porting.buildStages.filter(\.hasWarning)) { stage in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     SeleneDecorativeIcon("exclamationmark.triangle.fill")
                         .seleneFont(14)
-                        .foregroundColor(SeleneTheme.untested)
+                        .foregroundStyle(SeleneTheme.untested)
                     Text(BuildWarningCopy.text(stage: stage.name, summary: stage.summary))
                         .seleneFont(14)
-                        .foregroundColor(SeleneTheme.ink90)
+                        .foregroundStyle(SeleneTheme.ink90)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -226,12 +226,12 @@ struct AddGameStepThreeView: View {
                 VStack(alignment: .leading, spacing: canvas.u(12)) {
                     Text(error)
                         .seleneFont(19)
-                        .foregroundColor(SeleneTheme.ink90)
+                        .foregroundStyle(SeleneTheme.ink90)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(viewModel.canRetryReadyInstall ? L10n.text("Your build has been kept. Retry installs it without porting again.")
                          : reason?.next ?? L10n.text("The previous app was left untouched. The log has the failing command and output."))
                         .seleneFont(17)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, canvas.u(8))
@@ -249,14 +249,14 @@ struct AddGameStepThreeView: View {
                 HStack(alignment: .top, spacing: 14) {
                     SeleneDecorativeIcon("stop.circle.fill")
                         .seleneFont(34)
-                        .foregroundColor(SeleneTheme.untested)
+                        .foregroundStyle(SeleneTheme.untested)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(L10n.text("Porting cancelled"))
                             .seleneFont(34, .semibold)
-                            .foregroundColor(SeleneTheme.ink)
+                            .foregroundStyle(SeleneTheme.ink)
                         Text(L10n.text("The previous app was left untouched. You can retry or go back to the review step."))
                             .seleneFont(15)
-                            .foregroundColor(SeleneTheme.ink90)
+                            .foregroundStyle(SeleneTheme.ink90)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -278,14 +278,14 @@ struct AddGameStepThreeView: View {
             HStack(spacing: 14) {
                 SeleneDecorativeIcon("hammer.fill")
                     .seleneFont(34)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("No build is active"))
                         .seleneFont(19, .semibold)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                     Text(L10n.text("Go back to the review step and choose Add & Build to start a build."))
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink90)
+                        .foregroundStyle(SeleneTheme.ink90)
                 }
                 Spacer()
             }
@@ -486,12 +486,12 @@ struct PortingLogBox: View {
                     if let last = logs.last, !expanded {
                         Text(last.message)
                             .seleneFont(12, .regular, design: .monospaced)
-                            .foregroundColor(SeleneTheme.ink60)
+                            .foregroundStyle(SeleneTheme.ink60)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                 }
-                .foregroundColor(SeleneTheme.ink75)
+                .foregroundStyle(SeleneTheme.ink75)
                 .padding(.horizontal, canvas.u(16))
                 .frame(height: canvas.u(40))
                 .contentShape(Rectangle())
@@ -522,7 +522,7 @@ struct PortingLogBox: View {
                     ForEach(recent) { entry in
                         Text(entry.message)
                             .seleneFont(12, .regular, design: .monospaced)
-                            .foregroundColor(color(entry.level))
+                            .foregroundStyle(color(entry.level))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .id(entry.id)

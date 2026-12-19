@@ -39,11 +39,11 @@ struct SetupCheckView: View {
                 SetupStepIndicator(page: .requirements).padding(.bottom, canvas.u(18))
                 Text(L10n.text("Let's get Arcane Portal ready"))
                     .seleneFont(46, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(L10n.text("Check what you need to build. Your games come next."))
                     .seleneFont(19)
-                    .foregroundColor(SeleneTheme.ink75)
+                    .foregroundStyle(SeleneTheme.ink75)
                     .padding(.top, canvas.u(10))
                 grid.padding(.top, canvas.u(30))
                 panel.padding(.top, canvas.u(22))
@@ -94,11 +94,11 @@ struct SetupCheckView: View {
         return SeleneActionButton(action: { move(to: .card(index)); activate() }) {
             VStack(spacing: 0) {
                 MaterialIconView(Self.icon(item.id), size: 26)
-                    .foregroundColor(SeleneTheme.glyph)
+                    .foregroundStyle(SeleneTheme.glyph)
                     .frame(height: canvas.u(30))
                 Text(L10n.text(item.title))
                     .seleneFont(18, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                     .padding(.top, canvas.u(8))
                 StatusChip(item: item, popping: popping.contains(item.id))
@@ -153,23 +153,23 @@ struct SetupCheckView: View {
         let story = panelStory
         return HStack(alignment: .top, spacing: canvas.u(22)) {
             MaterialIconView(story.icon, size: 34)
-                .foregroundColor(story.tone)
+                .foregroundStyle(story.tone)
                 .frame(width: canvas.u(40))
             VStack(alignment: .leading, spacing: canvas.u(6)) {
                 HStack(spacing: canvas.u(12)) {
-                    Text(L10n.text(story.title)).seleneFont(24, .semibold).foregroundColor(SeleneTheme.ink)
+                    Text(L10n.text(story.title)).seleneFont(24, .semibold).foregroundStyle(SeleneTheme.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(story.state.uppercased())
                         .seleneFont(13, .bold)
-                        .foregroundColor(story.tone)
+                        .foregroundStyle(story.tone)
                 }
                 Text(story.about)
                     .seleneFont(17)
-                    .foregroundColor(SeleneTheme.ink90)
+                    .foregroundStyle(SeleneTheme.ink90)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(story.detail)
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink75)
+                    .foregroundStyle(SeleneTheme.ink75)
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .help(story.detail)
@@ -178,7 +178,7 @@ struct SetupCheckView: View {
             if let action = story.action {
                 HStack(spacing: canvas.u(8)) {
                     SelenePromptBadge(button: .a, height: 26)
-                    Text(action).seleneFont(17, .semibold).foregroundColor(SeleneTheme.ink)
+                    Text(action).seleneFont(17, .semibold).foregroundStyle(SeleneTheme.ink)
                 }
             }
         }
@@ -290,7 +290,7 @@ private struct StatusChip: View {
         let tone = Self.tone(item)
         Text(item.chip)
             .seleneFont(12, .bold)
-            .foregroundColor(tone)
+            .foregroundStyle(tone)
             .lineLimit(1)
             .padding(.horizontal, canvas.u(10))
             .padding(.vertical, canvas.u(3))

@@ -112,11 +112,11 @@ struct FindGameView: View {
     private var field: some View {
         HStack(spacing: canvas.u(14)) {
             MaterialIconView(.search, size: 24)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
             TextField(L10n.text("Find a game"), text: $query)
                 .textFieldStyle(.plain)
                 .seleneFont(19)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .focused($fieldFocused)
                 .onSubmit { pick(results.first) }
         }
@@ -135,7 +135,7 @@ struct FindGameView: View {
         if !query.isEmpty && games.isEmpty {
             Text(L10n.text("No games match."))
                 .seleneFont(19)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(canvas.u(160)), spacing: canvas.u(28)),
                                      count: Self.columns),
@@ -168,7 +168,7 @@ struct FindGameView: View {
                 .animation(reduceMotion ? nil : SeleneTheme.quick, value: selected)
             Text(game.name)
                 .seleneFont(15, selected ? .semibold : .regular)
-                .foregroundColor(selected ? SeleneTheme.ink : SeleneTheme.ink60)
+                .foregroundStyle(selected ? SeleneTheme.ink : SeleneTheme.ink60)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .frame(width: canvas.u(160))

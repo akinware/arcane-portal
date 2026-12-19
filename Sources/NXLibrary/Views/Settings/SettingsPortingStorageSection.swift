@@ -10,11 +10,11 @@ struct SettingsPortingStorageSection: View {
     var body: some View {
         VStack(spacing: 9) {
             Text(L10n.text("Largest build caches first. Sizes describe file contents; the space recovered can differ. Shared folders count once in totals."))
-                .seleneFont(15).foregroundColor(SeleneTheme.ink60)
+                .seleneFont(15).foregroundStyle(SeleneTheme.ink60)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let snapshot = viewModel.storageSnapshot {
                 if snapshot.games.isEmpty {
-                    Text(L10n.text("Add a game to see its storage here.")).seleneFont(15).foregroundColor(SeleneTheme.ink60)
+                    Text(L10n.text("Add a game to see its storage here.")).seleneFont(15).foregroundStyle(SeleneTheme.ink60)
                 }
                 ForEach(snapshot.games) { game in
                     SeleneButtonRow(game.name, id: game.rowID,

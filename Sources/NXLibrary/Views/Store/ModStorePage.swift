@@ -67,12 +67,12 @@ struct ModStorePage: View {
             if let line = statusLine {
                 HStack(spacing: canvas.u(12)) {
                     if catalog.refreshing { ProgressView().controlSize(.small).tint(SeleneTheme.ink60) }
-                    Text(line).seleneFont(18, .medium).foregroundColor(SeleneTheme.ink75)
+                    Text(line).seleneFont(18, .medium).foregroundStyle(SeleneTheme.ink75)
                 }
             }
             Text(L10n.text("Mod data provided by GameBanana · only mods that work with Arcane Portal are shown"))
                 .seleneFont(14)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
         }
         .frame(width: canvas.u(1700), alignment: .leading)
         .padding(.top, canvas.u(8))
@@ -113,7 +113,7 @@ struct ModStoreSortBar: View {
                     MaterialIconView(choice.icon, size: 22).iconOnCaps(of: 18, .semibold)
                     Text(choice.title).seleneFont(18, .semibold)
                 }
-                .foregroundColor(chosen ? SeleneTheme.onFocus : SeleneTheme.ink)
+                .foregroundStyle(chosen ? SeleneTheme.onFocus : SeleneTheme.ink)
                 .padding(.horizontal, canvas.u(22))
                 .frame(height: canvas.u(52))
                 .background(Capsule().fill(chosen ? SeleneTheme.focus : SeleneTheme.glass))
@@ -184,27 +184,27 @@ struct ModStoreFeatured<Chip: View>: View {
                 VStack(alignment: .leading, spacing: canvas.u(12)) {
                     Text(L10n.format("FEATURED · %@", [String(describing: entry.gameName.uppercased())]))
                         .seleneFont(15, .semibold)
-                        .foregroundColor(SeleneTheme.ink75)
+                        .foregroundStyle(SeleneTheme.ink75)
                         .lineLimit(1)
                     Text(entry.mod.name)
                         .seleneFont(46, .semibold)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(L10n.format("by %@", [String(describing: entry.mod.author)]))
                         .seleneFont(19, .medium)
-                        .foregroundColor(SeleneTheme.ink82)
+                        .foregroundStyle(SeleneTheme.ink82)
                     HStack(spacing: canvas.u(22)) {
                         stat(.thumbUp, "\(entry.mod.likes)")
                         stat(.download, "\(entry.mod.downloads)")
-                        Text(entry.category.title).seleneFont(16, .medium).foregroundColor(SeleneTheme.ink75)
+                        Text(entry.category.title).seleneFont(16, .medium).foregroundStyle(SeleneTheme.ink75)
                     }
                     .padding(.top, canvas.u(4))
                     HStack(spacing: canvas.u(14)) {
                         chip(entry)
                         HStack(spacing: canvas.u(8)) {
                             SelenePromptBadge(button: .a)
-                            Text(L10n.text("View")).seleneFont(18).foregroundColor(SeleneTheme.ink90)
+                            Text(L10n.text("View")).seleneFont(18).foregroundStyle(SeleneTheme.ink90)
                         }
                     }
                     .padding(.top, canvas.u(10))
@@ -243,7 +243,7 @@ struct ModStoreFeatured<Chip: View>: View {
             MaterialIconView(icon, size: 18).iconOnCaps(of: 16, .semibold)
             Text(value).seleneFont(16, .semibold)
         }
-        .foregroundColor(SeleneTheme.ink82)
+        .foregroundStyle(SeleneTheme.ink82)
     }
 }
 
@@ -273,13 +273,13 @@ struct ModStoreRow: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: canvas.u(14)) {
                 if case .category(let category) = section.kind {
-                    MaterialIconView(category.icon, size: 25).foregroundColor(SeleneTheme.ink75)
+                    MaterialIconView(category.icon, size: 25).foregroundStyle(SeleneTheme.ink75)
                         .iconOnCaps(of: Self.titleSize, .semibold)
                 }
                 DetailsBandTitle(text: section.title, size: Self.titleSize)
                 Text(section.entries.count == 1 ? L10n.text("1 mod") : L10n.format("%@ mods", [String(describing: section.entries.count)]))
                     .seleneFont(16, .medium)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
             }
             HStack(alignment: .top, spacing: canvas.u(ModStoreLayout.gap)) {
                 ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
@@ -342,11 +342,11 @@ struct ModStoreTile: View {
                 chip.padding(.bottom, canvas.u(4))
                 Text(entry.mod.name)
                     .seleneFont(19, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                 Text(showsGame ? entry.gameName : L10n.format("by %@", [String(describing: entry.mod.author)]))
                     .seleneFont(14, .medium)
-                    .foregroundColor(SeleneTheme.ink75)
+                    .foregroundStyle(SeleneTheme.ink75)
                     .lineLimit(1)
             }
             .padding(canvas.u(16))
@@ -378,7 +378,7 @@ struct ModStoreChip: View {
         if let text = host.chip(for: entry) {
             Text(text)
                 .seleneFont(13, .semibold)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .padding(.horizontal, canvas.u(10))
                 .padding(.vertical, canvas.u(4))
                 .background(Capsule().fill(SeleneTheme.glassSolid))

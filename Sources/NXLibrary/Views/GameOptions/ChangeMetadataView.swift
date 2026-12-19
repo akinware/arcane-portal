@@ -145,18 +145,18 @@ struct ChangeMetadataView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L10n.text("CHANGE METADATA"))
                         .seleneFont(15, .semibold)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(8))
                     Text(subject.name)
                         .seleneFont(40)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .lineLimit(1)
                         .padding(.leading, canvas.u(6))
                         .padding(.bottom, canvas.u(14))
                     tabs
                     Text(failure ?? sourceStatus)
                         .seleneFont(14)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .lineLimit(1)
                         .help(failure ?? sourceStatus)
                         .padding(.leading, canvas.u(10))
@@ -209,7 +209,7 @@ struct ChangeMetadataView: View {
             ForEach(MetadataField.allCases, id: \.self) { tab in
                 Text(tab.title)
                     .seleneFont(17, .semibold)
-                    .foregroundColor(tab == field ? SeleneTheme.ink : SeleneTheme.ink60)
+                    .foregroundStyle(tab == field ? SeleneTheme.ink : SeleneTheme.ink60)
                     .padding(.horizontal, canvas.u(20))
                     .padding(.vertical, canvas.u(9))
                     .background(Capsule().fill(tab == field ? SeleneTheme.glassSolid : Color.clear))
@@ -261,7 +261,7 @@ struct ChangeMetadataView: View {
         return SeleneOptionRow(icon: icon(row), title: text.title, about: text.value,
                                focused: focused, enabled: enabled(row), aboutPreview: excerpt(text.value)) {
             if isCurrent(row) {
-                MaterialIconView(.check, size: 26).foregroundColor(SeleneTheme.focus)
+                MaterialIconView(.check, size: 26).foregroundStyle(SeleneTheme.focus)
             }
         }
     }
@@ -476,10 +476,10 @@ struct ChangeMetadataView: View {
                         : field == .releaseDate ? L10n.text("YYYY-MM-DD")
                         : field == .description ? L10n.text("⌘Return to save · Empty for Automatic") : L10n.text("Empty for Automatic"))
                         .seleneFont(14)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                 }
                 .seleneFont(17)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .padding(canvas.u(16))
                 .background(RoundedRectangle(cornerRadius: canvas.u(12)).fill(SeleneTheme.glassLight))
                 .padding(.top, canvas.u(24))

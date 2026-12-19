@@ -28,13 +28,13 @@ struct SeleneConfirmDialog<Detail: View>: View {
         VStack(spacing: 0) {
             Text(L10n.text(title))
                 .seleneFont(34, .semibold)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
                 .seleneFont(19)
-                .foregroundColor(SeleneTheme.ink75)
+                .foregroundStyle(SeleneTheme.ink75)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, canvas.u(14))
@@ -106,7 +106,7 @@ struct SeleneDialogNotes: View {
             Text(line.text.uppercased())
                 .seleneFont(13, .semibold)
                 .tracking(1.2)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.top, first ? 0 : canvas.u(10))
                 .accessibilityAddTraits(.isHeader)
         case .item:
@@ -118,14 +118,14 @@ struct SeleneDialogNotes: View {
                     .accessibilityHidden(true)
                 inline(line.text)
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink82)
+                    .foregroundStyle(SeleneTheme.ink82)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, canvas.u(2))
         case .text:
             inline(line.text)
                 .seleneFont(15)
-                .foregroundColor(SeleneTheme.ink75)
+                .foregroundStyle(SeleneTheme.ink75)
                 .fixedSize(horizontal: false, vertical: true)
         case .blank:
             Color.clear.frame(height: canvas.u(2))
@@ -157,16 +157,16 @@ struct SeleneSuccessNotice: View {
         HStack(spacing: canvas.u(16)) {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: canvas.u(30), weight: .light))
-                .foregroundColor(SeleneTheme.ink75)
+                .foregroundStyle(SeleneTheme.ink75)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: canvas.u(6)) {
                 Text(L10n.text(title))
                     .seleneFont(28, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                 if let message {
                     Text(message)
                         .seleneFont(17)
-                        .foregroundColor(SeleneTheme.ink75)
+                        .foregroundStyle(SeleneTheme.ink75)
                 }
             }
         }
@@ -222,11 +222,11 @@ struct SeleneChoiceDialog: View {
         VStack(spacing: 0) {
             Text(L10n.text(title))
                 .seleneFont(34, .semibold)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text(message)
                 .seleneFont(19)
-                .foregroundColor(SeleneTheme.ink75)
+                .foregroundStyle(SeleneTheme.ink75)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, canvas.u(14))
             HStack(spacing: canvas.u(18)) {

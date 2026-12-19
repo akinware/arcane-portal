@@ -39,14 +39,14 @@ struct SettingsAboutSection: View {
             SelenePanel(AppIdentity.name) {
                 Text(L10n.text("A free, open-source game library and launcher for Mac. Play installed games and port compatible Switch titles with nxnative."))
                     .seleneFont(16)
-                    .foregroundColor(SeleneTheme.ink90)
+                    .foregroundStyle(SeleneTheme.ink90)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.format("Version %@ · Build %@ · Engine %@", [String(describing: version), String(describing: buildDate), String(describing: seleneShort(viewModel.pinnedEngineCommit))]))
                     .seleneFont(13, .regular, design: .monospaced)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 Text(L10n.text("Play time is tracked only for launches from Arcane Portal. Not affiliated with Nintendo."))
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 updateRow
                 Button {
                     copyDiagnostics()
@@ -56,7 +56,7 @@ struct SettingsAboutSection: View {
                         SeleneDecorativeIcon(didCopyDiagnostics ? "checkmark" : "doc.on.doc")
                     }
                     .seleneFont(14, .semibold)
-                    .foregroundColor(SeleneTheme.glyph)
+                    .foregroundStyle(SeleneTheme.glyph)
                 }
                 .buttonStyle(.plain)
                 .padding(6)
@@ -77,14 +77,14 @@ struct SettingsAboutSection: View {
                                 HStack(spacing: 4) {
                                     Text(credit.name)
                                         .seleneFont(15, .semibold)
-                                        .foregroundColor(SeleneTheme.ink)
+                                        .foregroundStyle(SeleneTheme.ink)
                                     SeleneDecorativeIcon("arrow.up.right")
                                         .seleneFont(11)
-                                        .foregroundColor(SeleneTheme.ink60)
+                                        .foregroundStyle(SeleneTheme.ink60)
                                 }
                                 Text(credit.role)
                                     .seleneFont(12)
-                                    .foregroundColor(SeleneTheme.ink60)
+                                    .foregroundStyle(SeleneTheme.ink60)
                                     .lineLimit(2)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,7 +103,7 @@ struct SettingsAboutSection: View {
             SelenePanel(L10n.text("Visual direction")) {
                 Text(L10n.text("Inspired by Selene (MIT) by Matthew Silva."))
                     .seleneFont(16, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                 Button {
                     if let url = URL(string: "https://github.com/mattxslv/Selene") {
                         NSWorkspace.shared.open(url)
@@ -114,7 +114,7 @@ struct SettingsAboutSection: View {
                         SeleneDecorativeIcon("arrow.up.right")
                     }
                     .seleneFont(14, .semibold)
-                    .foregroundColor(SeleneTheme.glyph)
+                    .foregroundStyle(SeleneTheme.glyph)
                 }
                 .buttonStyle(.plain)
                 .padding(6)
@@ -122,24 +122,24 @@ struct SettingsAboutSection: View {
                 .id("selene-row-Selene")
                 Text(L10n.text("Selene is a Playnite theme for Windows. No Selene name, logo, wallpaper, avatar or sound is used as Arcane Portal branding; this is a visual adaptation in SwiftUI."))
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             SelenePanel(L10n.text("Nintendo Store data")) {
                 Text(L10n.text("Descriptions, genres and artwork are fetched from the public Nintendo Store catalog for personal use, cached locally for seven days, and never committed or redistributed."))
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink90)
+                    .foregroundStyle(SeleneTheme.ink90)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.text("The app ships no keys, ROMs, game art or Nintendo UI assets."))
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
             }
 
             SelenePanel(L10n.text("Licenses")) {
                 Text(L10n.text("Arcane Portal is personal software released under the MIT license. nxnative, Ryujinx, SPIR-V Cross, LibHac and the other dependencies retain their own licenses through the engine."))
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink90)
+                    .foregroundStyle(SeleneTheme.ink90)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Button {
@@ -150,7 +150,7 @@ struct SettingsAboutSection: View {
                         SeleneDecorativeIcon("arrow.up.right")
                     }
                     .seleneFont(14, .semibold)
-                    .foregroundColor(SeleneTheme.glyph)
+                    .foregroundStyle(SeleneTheme.glyph)
                 }
                 .buttonStyle(.plain)
                 .padding(6)
@@ -159,14 +159,14 @@ struct SettingsAboutSection: View {
 
                 Text(L10n.text("This app is not affiliated with Nintendo."))
                     .seleneFont(13, .semibold)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 Text(L10n.text("This app is not affiliated with Valve."))
                     .seleneFont(13, .semibold)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 // Valve's attribution for the Steam logo, in Valve's own wording for each language.
                 Text(L10n.text("©2026 Valve Corporation. Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation in the U.S. and/or other countries."))
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -195,16 +195,16 @@ struct SettingsAboutSection: View {
                     VStack(alignment: .leading, spacing: canvas.u(4)) {
                         Text(L10n.text(Self.supportTitle, context: localization))
                             .seleneFont(19, .semibold)
-                            .foregroundColor(SeleneTheme.ink)
+                            .foregroundStyle(SeleneTheme.ink)
                         Text(L10n.text("Optional contributions support development and maintenance.", context: localization))
                             .seleneFont(14)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundStyle(SeleneTheme.ink75)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: canvas.u(8))
                     SeleneDecorativeIcon("arrow.up.right")
                         .seleneFont(16, .semibold)
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: SeleneTheme.cardRadius, style: .continuous))
@@ -252,14 +252,14 @@ struct SettingsAboutSection: View {
             HStack(spacing: 14) {
                 Text(updateText)
                     .seleneFont(14)
-                    .foregroundColor(SeleneTheme.ink90)
+                    .foregroundStyle(SeleneTheme.ink90)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 ForEach(updateActions, id: \.title) { action in
                     Button(action.title, action: action.perform)
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(action.enabled ? SeleneTheme.glyph : SeleneTheme.ink60)
+                        .foregroundStyle(action.enabled ? SeleneTheme.glyph : SeleneTheme.ink60)
                         .disabled(!action.enabled)
                         .padding(6)
                         .seleneRowFocus(focusedRowTitle == action.title)

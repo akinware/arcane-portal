@@ -134,20 +134,20 @@ struct CheatsPanel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L10n.text("CHEATS"))
                         .seleneFont(15, .semibold)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(8))
                     Text(game.name)
                         .seleneFont(40)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .lineLimit(1)
                         .padding(.leading, canvas.u(6))
                     Text(CheatCopy.header(version: context?.version ?? game.versionString, buildID: context?.buildID))
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(8))
                     Text(CheatCopy.about)
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, canvas.u(8))
                         .padding(.top, canvas.u(4))
@@ -232,12 +232,12 @@ struct CheatsPanel: View {
                         MaterialIconView(.info, size: 20)
                     }
                     .seleneFont(16)
-                    .foregroundColor(SeleneTheme.ink75)
+                    .foregroundStyle(SeleneTheme.ink75)
                 }
                 if let message {
                     Text(message)
                         .seleneFont(16, .medium)
-                        .foregroundColor(SeleneTheme.danger)
+                        .foregroundStyle(SeleneTheme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -271,7 +271,7 @@ struct CheatsPanel: View {
         case .heading(let title):
             Text(title.uppercased())
                 .seleneFont(14, .semibold)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.leading, canvas.u(10))
                 .padding(.top, canvas.u(14))
         case .text(let title, let about, let chip, let dim):

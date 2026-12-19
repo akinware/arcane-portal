@@ -11,11 +11,11 @@ extension GameOptionsView {
         return VStack(alignment: .leading, spacing: 0) {
             Text(L10n.text("GAME OPTIONS"))
                 .seleneFont(15, .semibold)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.leading, canvas.u(8))
             Text(current.name)
                 .seleneFont(40)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .lineLimit(1)
                 .padding(.leading, canvas.u(6))
                 // With the list's 6 top inset this keeps Selene's 20 under the name.
@@ -65,7 +65,7 @@ extension GameOptionsView {
         case .heading(let text):
             Text(text)
                 .seleneFont(17, .semibold)
-                .foregroundColor(isSelene ? SeleneTheme.ink75 : SeleneTheme.glyph)
+                .foregroundStyle(isSelene ? SeleneTheme.ink75 : SeleneTheme.glyph)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, canvas.u(26))
                 .padding(.top, canvas.u(16))
@@ -73,10 +73,10 @@ extension GameOptionsView {
             VStack(alignment: .leading, spacing: canvas.u(3)) {
                 Text(title)
                     .seleneFont(21, .medium)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 Text(text)
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,11 +165,11 @@ extension GameOptionsView {
                     SeleneValueChip(text: row == .cheats ? presentation.cheatsValue : presentation.modsValue)
                 }
                 MaterialIconView(.chevron, size: 24)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
             }
         } else if row.opensSubmenu {
             MaterialIconView(.chevron, size: 24)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
         } else {
             EmptyView()
         }

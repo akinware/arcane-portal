@@ -77,7 +77,7 @@ struct SpotlightRowView: View {
                 let item = items[selected]
                 Text(title(of: item))
                     .seleneFont(22)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                     .frame(width: canvas.u(420), alignment: .leading)
                     .offset(x: canvas.u(SpotlightRowGeometry.place(of: selected, selected: selected)
@@ -212,7 +212,7 @@ struct SpotlightRowView: View {
                 case .card(let card):
                     face.fill(SeleneTheme.glass)
                         .overlay(face.strokeBorder(SeleneTheme.ink15, lineWidth: max(1, canvas.u(1))))
-                        .overlay(MaterialIconView(card.icon, size: 60).foregroundColor(SeleneTheme.ink))
+                        .overlay(MaterialIconView(card.icon, size: 60).foregroundStyle(SeleneTheme.ink))
                 }
             }
             .frame(width: side, height: side)
@@ -262,8 +262,8 @@ struct SpotlightRowView: View {
             }
         }()
         return VStack(alignment: .leading, spacing: canvas.u(6)) {
-            Text(title).seleneFont(22, .medium).foregroundColor(SeleneTheme.ink90)
-            Text(hint).seleneFont(16).foregroundColor(SeleneTheme.ink60)
+            Text(title).seleneFont(22, .medium).foregroundStyle(SeleneTheme.ink90)
+            Text(hint).seleneFont(16).foregroundStyle(SeleneTheme.ink60)
                 .frame(maxWidth: canvas.u(380), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -339,7 +339,7 @@ struct ModsCardCover: View {
                     .transition(.opacity)
             }
             MaterialIconView(.puzzle, size: 60)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .shadow(color: .black.opacity(0.45), radius: canvas.u(8))
         }
         .frame(width: side, height: side)

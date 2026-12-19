@@ -18,14 +18,14 @@ struct SettingsLibrarySection: View {
                 HStack(spacing: 10) {
                     Text(viewModel.libraryFolder?.path ?? L10n.text("Not selected"))
                         .seleneFont(15, .medium)
-                        .foregroundColor(SeleneTheme.ink.opacity(0.62))
+                        .foregroundStyle(SeleneTheme.ink.opacity(0.62))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: 320, alignment: .trailing)
                     Button(L10n.text("Change")) { viewModel.selectLibraryFolder() }
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                     Button(L10n.text("Reset")) {
                         viewModel.libraryFolder = URL(fileURLWithPath: viewModel.defaultInstallPath)
                             .appendingPathComponent("Applications")
@@ -33,7 +33,7 @@ struct SettingsLibrarySection: View {
                     }
                     .buttonStyle(.plain)
                     .seleneFont(14, .semibold)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                 }
             }
 
@@ -43,19 +43,19 @@ struct SettingsLibrarySection: View {
                 HStack(spacing: 10) {
                     Text(porting.gameFilesFolder?.path ?? L10n.text("Not selected · Optional"))
                         .seleneFont(15, .medium)
-                        .foregroundColor(SeleneTheme.ink.opacity(0.62))
+                        .foregroundStyle(SeleneTheme.ink.opacity(0.62))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: 320, alignment: .trailing)
                     Button(L10n.text("Choose")) { porting.selectGameFolder() }
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                     if porting.gameFilesFolder != nil {
                         Button(L10n.text("Clear")) { porting.selectedGameFolder = nil }
                             .buttonStyle(.plain)
                             .seleneFont(14, .semibold)
-                            .foregroundColor(SeleneTheme.danger)
+                            .foregroundStyle(SeleneTheme.danger)
                     }
                 }
             }
@@ -77,7 +77,7 @@ struct SettingsLibrarySection: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)

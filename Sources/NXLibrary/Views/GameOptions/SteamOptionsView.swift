@@ -94,11 +94,11 @@ struct SteamOptionsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(L10n.text("GAME OPTIONS"))
                 .seleneFont(15, .semibold)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.leading, canvas.u(8))
             Text(current.name)
                 .seleneFont(40)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .lineLimit(1)
                 .padding(.leading, canvas.u(6))
                 .padding(.bottom, canvas.u(14))
@@ -136,7 +136,7 @@ struct SteamOptionsView: View {
         case .heading(let text):
             Text(L10n.text(text))
                 .seleneFont(17, .semibold)
-                .foregroundColor(SeleneTheme.ink75)
+                .foregroundStyle(SeleneTheme.ink75)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, canvas.u(26))
                 .padding(.top, canvas.u(16))
@@ -150,7 +150,7 @@ struct SteamOptionsView: View {
         if row.isToggle {
             SeleneSwitch(isOn: .constant(toggleValue(row))).allowsHitTesting(false)
         } else if row.opensSubmenu {
-            MaterialIconView(.chevron, size: 24).foregroundColor(SeleneTheme.ink60)
+            MaterialIconView(.chevron, size: 24).foregroundStyle(SeleneTheme.ink60)
         } else {
             EmptyView()
         }

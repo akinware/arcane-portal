@@ -12,7 +12,7 @@ struct SettingsAPISection: View {
         VStack(alignment: .leading, spacing: canvas.u(8)) {
             Text(L10n.text("Connect optional services to enrich your library with ratings and artwork. Public sources remain available without API keys."))
                 .seleneFont(16)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -24,10 +24,10 @@ struct SettingsAPISection: View {
                       : "Optional critic scores with your own credentials")) {
                 HStack(spacing: canvas.u(18)) {
                     Button(L10n.text(igdb.isConfigured ? "Edit credentials" : "Connect")) { igdb.isEditing = true }
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                     if igdb.isConfigured {
                         Button(L10n.text("Remove")) { Task { await igdb.remove() } }
-                            .foregroundColor(SeleneTheme.ink60).disabled(igdb.isRemoving)
+                            .foregroundStyle(SeleneTheme.ink60).disabled(igdb.isRemoving)
                     }
                 }
                 .buttonStyle(.plain).seleneFont(15, .semibold)

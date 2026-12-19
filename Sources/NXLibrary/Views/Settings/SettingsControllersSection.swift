@@ -19,11 +19,11 @@ struct SettingsControllersSection: View {
                 HStack(spacing: 10) {
                     Text(controller.isGamepadConnected ? L10n.text("Connected") : L10n.text("Not connected"))
                         .seleneFont(13, .semibold)
-                        .foregroundColor(controller.isGamepadConnected ? SeleneTheme.success : SeleneTheme.ink60)
+                        .foregroundStyle(controller.isGamepadConnected ? SeleneTheme.success : SeleneTheme.ink60)
                     Button(L10n.text("Detect")) { controller.refreshControllers() }
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                 }
             }
 
@@ -47,7 +47,7 @@ struct SettingsControllersSection: View {
                     .accessibilityValue(deadzoneText)
                     Text(deadzoneText)
                         .seleneFont(13, .semibold, design: .monospaced)
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                         .frame(width: 38, alignment: .trailing)
                 }
             }

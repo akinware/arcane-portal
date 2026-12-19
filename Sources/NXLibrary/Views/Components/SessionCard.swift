@@ -86,10 +86,10 @@ struct SessionCardView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L10n.text("Session ended"))
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink.opacity(0.62))
+                        .foregroundStyle(SeleneTheme.ink.opacity(0.62))
                     Text(summary.gameName)
                         .seleneFont(22, .semibold)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.top, canvas.u(2))
@@ -98,7 +98,7 @@ struct SessionCardView: View {
                         figure(summary.thisSession, L10n.text("this session"))
                         Text("·")
                             .seleneFont(18)
-                            .foregroundColor(SeleneTheme.ink.opacity(0.45))
+                            .foregroundStyle(SeleneTheme.ink.opacity(0.45))
                         figure(summary.total, L10n.text("total"))
                     }
                 }
@@ -143,10 +143,10 @@ struct SessionCardView: View {
         HStack(alignment: .lastTextBaseline, spacing: canvas.u(7)) {
             Text(value)
                 .seleneFont(20, .semibold)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
             Text(L10n.text(label))
                 .seleneFont(15)
-                .foregroundColor(SeleneTheme.ink.opacity(0.6))
+                .foregroundStyle(SeleneTheme.ink.opacity(0.6))
         }
         .lineLimit(1)
         .fixedSize()

@@ -139,11 +139,11 @@ struct ChangeArtworkView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(browsing.map { L10n.format("%@ · BROWSE ONLINE", [String(describing: $0.title.uppercased())]) } ?? L10n.text("CHANGE ARTWORK"))
                         .seleneFont(15, .semibold)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(8))
                     Text(subject.name)
                         .seleneFont(40)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .lineLimit(1)
                         .padding(.leading, canvas.u(6))
                         .padding(.bottom, canvas.u(14))
@@ -239,7 +239,7 @@ struct ChangeArtworkView: View {
             ForEach(ArtworkSlot.allCases, id: \.self) { tab in
                 Text(tab.title)
                     .seleneFont(17, .semibold)
-                    .foregroundColor(tab == slot ? SeleneTheme.ink : SeleneTheme.ink60)
+                    .foregroundStyle(tab == slot ? SeleneTheme.ink : SeleneTheme.ink60)
                     .padding(.horizontal, canvas.u(20))
                     .padding(.vertical, canvas.u(9))
                     .background(Capsule().fill(tab == slot ? SeleneTheme.glassSolid : Color.clear))
@@ -254,12 +254,12 @@ struct ChangeArtworkView: View {
     /// The source's search, prefilled with the game's name; Return searches.
     private var searchField: some View {
         HStack(spacing: canvas.u(10)) {
-            MaterialIconView(.search, size: 22).foregroundColor(SeleneTheme.ink60)
+            MaterialIconView(.search, size: 22).foregroundStyle(SeleneTheme.ink60)
             TextField("", text: $browseDraft,
-                      prompt: Text(L10n.format("Search %@", [String(describing: browsing?.title ?? "")])).foregroundColor(SeleneTheme.ink60))
+                      prompt: Text(L10n.format("Search %@", [String(describing: browsing?.title ?? "")])).foregroundStyle(SeleneTheme.ink60))
                 .textFieldStyle(.plain)
                 .seleneFont(18)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .focused($fieldFocused)
                 .onSubmit(submitSearch)
                 .onExitCommand { fieldFocused = false }
@@ -279,7 +279,7 @@ struct ChangeArtworkView: View {
     private var status: some View {
         Text(message ?? (browsing.map(browseStatus) ?? mainStatus))
             .seleneFont(16)
-            .foregroundColor(SeleneTheme.ink60)
+            .foregroundStyle(SeleneTheme.ink60)
             .lineLimit(1)
             .frame(height: canvas.u(22), alignment: .leading)
             .padding(.leading, canvas.u(10))

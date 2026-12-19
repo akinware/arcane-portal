@@ -147,19 +147,19 @@ struct ConsoleView: View {
             Text(L10n.text("CONSOLE"))
                 .seleneFont(15, .semibold)
                 .tracking(1.2)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.leading, canvas.u(8))
             HStack(alignment: .firstTextBaseline) {
                 Text(L10n.text("Build and launch output"))
                     .seleneFont(40)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: canvas.u(20))
                 Text(countLine(logs))
                     .seleneFont(15)
                     .monospacedDigit()
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
             }
             .padding(.horizontal, canvas.u(6))
             controls
@@ -188,7 +188,7 @@ struct ConsoleView: View {
                 pill(.filter(item)) {
                     Text(L10n.text(item.title))
                         .seleneFont(15, filter == item ? .semibold : .regular)
-                        .foregroundColor(filter == item ? SeleneTheme.ink : SeleneTheme.ink60)
+                        .foregroundStyle(filter == item ? SeleneTheme.ink : SeleneTheme.ink60)
                 }
                 .background(Capsule().fill(filter == item ? SeleneTheme.glassLight : Color.clear))
             }
@@ -196,18 +196,18 @@ struct ConsoleView: View {
             pill(.search) {
                 HStack(spacing: canvas.u(8)) {
                     MaterialIconView(.search, size: 16)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                     if searching {
                         TextField(L10n.text("Search"), text: $searchText)
                             .textFieldStyle(.plain)
                             .seleneFont(15)
-                            .foregroundColor(SeleneTheme.ink)
+                            .foregroundStyle(SeleneTheme.ink)
                             .focused($searchFocused)
                             .onSubmit(endSearch)
                     } else {
                         Text(searchText.isEmpty ? L10n.text("Search") : searchText)
                             .seleneFont(15)
-                            .foregroundColor(searchText.isEmpty ? SeleneTheme.ink60 : SeleneTheme.ink)
+                            .foregroundStyle(searchText.isEmpty ? SeleneTheme.ink60 : SeleneTheme.ink)
                             .lineLimit(1)
                         Spacer(minLength: 0)
                     }
@@ -222,28 +222,28 @@ struct ConsoleView: View {
                         .frame(width: canvas.u(7), height: canvas.u(7))
                     Text(L10n.text("Follow"))
                         .seleneFont(15)
-                        .foregroundColor(follow ? SeleneTheme.ink : SeleneTheme.ink60)
+                        .foregroundStyle(follow ? SeleneTheme.ink : SeleneTheme.ink60)
                 }
             }
             pill(.copy) {
                 Text(didCopy ? L10n.text("Copied") : L10n.text("Copy log"))
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
             }
             pill(.diagnostics) {
                 Text(didCopyDiagnostics ? L10n.text("Copied") : L10n.text("Copy diagnostics"))
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
             }
             pill(.reveal) {
                 Text(L10n.text("Show in Finder"))
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
             }
             pill(.clear) {
                 Text(L10n.text("Clear"))
                     .seleneFont(15)
-                    .foregroundColor(PortingPillCopy.softRed)
+                    .foregroundStyle(PortingPillCopy.softRed)
             }
         }
         .padding(.horizontal, canvas.u(4))
@@ -312,11 +312,11 @@ struct ConsoleView: View {
         HStack(alignment: .firstTextBaseline, spacing: canvas.u(16)) {
             Text(entry.formattedTimestamp)
                 .seleneFont(12, .regular, design: .monospaced)
-                .foregroundColor(SeleneTheme.ink25)
+                .foregroundStyle(SeleneTheme.ink25)
                 .frame(width: canvas.u(64), alignment: .leading)
             Text(entry.message)
                 .seleneFont(13, entry.level == .step ? .medium : .regular, design: .monospaced)
-                .foregroundColor(color(for: entry.level))
+                .foregroundStyle(color(for: entry.level))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -330,15 +330,15 @@ struct ConsoleView: View {
     private var emptyState: some View {
         VStack(spacing: canvas.u(8)) {
             MaterialIconView(.terminal, size: 30)
-                .foregroundColor(SeleneTheme.ink25)
+                .foregroundStyle(SeleneTheme.ink25)
             Text(viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match"))
                 .seleneFont(19, .medium)
-                .foregroundColor(SeleneTheme.ink82)
+                .foregroundStyle(SeleneTheme.ink82)
             Text(viewModel.logs.isEmpty
                  ? L10n.text("Portings and launches write here.")
                  : L10n.text("Try another filter or search."))
                 .seleneFont(14)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
         }
         .frame(maxWidth: .infinity, minHeight: canvas.u(360))
     }

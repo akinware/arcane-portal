@@ -40,7 +40,7 @@ struct GamePortStoreAuthDialog: View {
                     TextField(L10n.text("Authorization code"), text: $authCode)
                         .textFieldStyle(.plain)
                         .seleneFont(17, .regular, design: .monospaced)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .focused($fieldFocused)
                         .onSubmit(connect)
                         .onExitCommand(perform: cancel)
@@ -120,13 +120,13 @@ struct WindowsAddSteamOverlay: View {
             VStack(alignment: .leading, spacing: canvas.u(18)) {
                 Text(L10n.text("Add Any Steam Windows Game"))
                     .seleneFont(26, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
 
                 HStack(spacing: canvas.u(12)) {
                     TextField(L10n.text("Search Steam Store or paste App ID / URL…"), text: $searchText)
                         .textFieldStyle(.plain)
                         .seleneFont(16)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .focused($fieldFocused)
                         .onSubmit(onSearch)
                         .onExitCommand(perform: close)
@@ -159,7 +159,7 @@ struct WindowsAddSteamOverlay: View {
                         ProgressView().controlSize(.small)
                         Text(L10n.text("Searching Steam…"))
                             .seleneFont(14, .medium)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundStyle(SeleneTheme.ink75)
                     }
                 }
 
@@ -226,11 +226,11 @@ struct WindowsAddSteamOverlay: View {
             VStack(alignment: .leading, spacing: canvas.u(2)) {
                 Text(item.name)
                     .seleneFont(16, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                 Text(L10n.format("Steam App ID: %lld", [Int64(item.id)]))
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
             }
             Spacer()
             SelenePillButton(title: "Add", minWidth: 96, height: 38, horizontalPadding: 18, focused: focused) {

@@ -59,11 +59,11 @@ struct ControlsView: View {
                     VStack(alignment: .leading, spacing: canvas.u(12)) {
                         Text(L10n.text("Controls"))
                             .seleneFont(40)
-                            .foregroundColor(SeleneTheme.ink)
+                            .foregroundStyle(SeleneTheme.ink)
                             .accessibilityAddTraits(.isHeader)
                         Text(inGame ? L10n.text("Default game inputs. Older builds may differ.") : L10n.text("Navigate Arcane Portal."))
                             .seleneFont(19)
-                            .foregroundColor(SeleneTheme.ink60)
+                            .foregroundStyle(SeleneTheme.ink60)
                             .padding(.bottom, canvas.u(18))
                         SeleneSegmented(selection: $inGame, options: [(false, "Library"), (true, "In game")])
                             .padding(.bottom, canvas.u(18))
@@ -73,7 +73,7 @@ struct ControlsView: View {
                             Button(L10n.text("Detect")) { controller.refreshControllers() }
                                 .buttonStyle(.plain)
                                 .seleneFont(15, .semibold)
-                                .foregroundColor(SeleneTheme.glyph)
+                                .foregroundStyle(SeleneTheme.glyph)
                         }
                         .id(0)
                         ForEach(rows.indices, id: \.self) { index in

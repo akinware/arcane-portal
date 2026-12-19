@@ -254,17 +254,17 @@ struct WindowsOptionsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(sectionHeader)
                 .seleneFont(15, .semibold)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.leading, canvas.u(8))
             HStack(alignment: .firstTextBaseline, spacing: canvas.u(14)) {
                 Text(current.title)
                     .seleneFont(40)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Text(current.storeBadge)
                     .seleneFont(16, .medium)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .lineLimit(1)
             }
             .padding(.leading, canvas.u(6))
@@ -275,7 +275,7 @@ struct WindowsOptionsView: View {
                     ProgressView().controlSize(.small)
                     Text(busy)
                         .seleneFont(15, .medium)
-                        .foregroundColor(SeleneTheme.ink75)
+                        .foregroundStyle(SeleneTheme.ink75)
                 }
                 .padding(.leading, canvas.u(8))
                 .padding(.bottom, canvas.u(10))
@@ -351,7 +351,7 @@ struct WindowsOptionsView: View {
     private func sectionHeading(_ text: String) -> some View {
         Text(text)
             .seleneFont(17, .semibold)
-            .foregroundColor(SeleneTheme.ink75)
+            .foregroundStyle(SeleneTheme.ink75)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, canvas.u(26))
             .padding(.top, canvas.u(14))
@@ -378,14 +378,14 @@ struct WindowsOptionsView: View {
         case .none:
             EmptyView()
         case .chevron:
-            MaterialIconView(.chevron, size: 24).foregroundColor(SeleneTheme.ink60)
+            MaterialIconView(.chevron, size: 24).foregroundStyle(SeleneTheme.ink60)
         case .toggle(let on):
             SeleneSwitch(isOn: .constant(on)).allowsHitTesting(false)
         case .cycle(let value):
             HStack(spacing: canvas.u(8)) {
-                MaterialIconView(.chevronLeft, size: 18).foregroundColor(SeleneTheme.ink60)
+                MaterialIconView(.chevronLeft, size: 18).foregroundStyle(SeleneTheme.ink60)
                 SeleneValueChip(text: value)
-                MaterialIconView(.chevron, size: 18).foregroundColor(SeleneTheme.ink60)
+                MaterialIconView(.chevron, size: 18).foregroundStyle(SeleneTheme.ink60)
             }
         }
     }
@@ -819,19 +819,19 @@ struct WindowsOptionsView: View {
                     if profile == nil {
                         Text("Not set up yet. These are the settings it will start with.")
                             .seleneFont(14)
-                            .foregroundColor(SeleneTheme.ink60)
+                            .foregroundStyle(SeleneTheme.ink60)
                     }
                     ForEach(setup.basics) { setupRow($0) }
                     if !setup.tweaks.isEmpty {
                         Text("Changed for this game")
                             .seleneFont(15, .semibold)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundStyle(SeleneTheme.ink75)
                             .padding(.top, canvas.u(4))
                         ForEach(setup.tweaks) { setupRow($0) }
                     } else {
                         Text("Nothing else is changed for this game.")
                             .seleneFont(14)
-                            .foregroundColor(SeleneTheme.ink60)
+                            .foregroundStyle(SeleneTheme.ink60)
                     }
                     if let source = setup.source {
                         infoLine(icon: statusIcon(setup.status), title: "Where these settings come from", detail: source)
@@ -839,47 +839,47 @@ struct WindowsOptionsView: View {
                     if !setup.notes.isEmpty {
                         Text("Notes")
                             .seleneFont(15, .semibold)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundStyle(SeleneTheme.ink75)
                             .padding(.top, canvas.u(4))
                         ForEach(setup.notes, id: \.self) { note in
                             Label(note, systemImage: "text.bubble")
                                 .seleneFont(14)
-                                .foregroundColor(SeleneTheme.ink75)
+                                .foregroundStyle(SeleneTheme.ink75)
                         }
                     }
                     if !setup.knownIssues.isEmpty {
                         Text("Known problems")
                             .seleneFont(15, .semibold)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundStyle(SeleneTheme.ink75)
                             .padding(.top, canvas.u(4))
                         ForEach(Array(setup.knownIssues.enumerated()), id: \.offset) { _, issue in
                             VStack(alignment: .leading, spacing: 2) {
                                 Label(issue.symptom, systemImage: "exclamationmark.triangle")
                                     .seleneFont(14)
-                                    .foregroundColor(SeleneTheme.ink75)
+                                    .foregroundStyle(SeleneTheme.ink75)
                                 if let fix = issue.fix {
-                                    Text("Fix: \(fix)").seleneFont(13).foregroundColor(SeleneTheme.ink60)
+                                    Text("Fix: \(fix)").seleneFont(13).foregroundStyle(SeleneTheme.ink60)
                                 } else if let cause = issue.cause {
-                                    Text("Why: \(cause)").seleneFont(13).foregroundColor(SeleneTheme.ink60)
+                                    Text("Why: \(cause)").seleneFont(13).foregroundStyle(SeleneTheme.ink60)
                                 }
                             }
                         }
                     }
                 } else if case .macSteam = activeRoute {
                     Text("The Mac version runs natively. GamePort does not change anything.")
-                        .seleneFont(15).foregroundColor(SeleneTheme.ink75)
+                        .seleneFont(15).foregroundStyle(SeleneTheme.ink75)
                 } else if case .macSteamWindows(_, let tool) = activeRoute {
                     Text("Mac Steam installed the Windows version and starts it with \(tool ?? "the Steam Play tool you set up") (for example NotProton). GamePort does not change anything; if the game does not start, Play switches to the Steam Bridge on the same files.")
-                        .seleneFont(15).foregroundColor(SeleneTheme.ink75)
+                        .seleneFont(15).foregroundStyle(SeleneTheme.ink75)
                 } else if case .crossOverBottle(let item) = activeRoute {
                     Text("CrossOver runs this game from your bottle \u{201C}\(item.bottleName)\u{201D} with the settings you chose in CrossOver.")
-                        .seleneFont(15).foregroundColor(SeleneTheme.ink75)
+                        .seleneFont(15).foregroundStyle(SeleneTheme.ink75)
                 } else if case .highball(let item) = activeRoute {
                     Text("Highball runs this game in your environment \u{201C}\(item.environment)\u{201D} with the engine, graphics mode and fixes set up there. Change them in Highball.")
-                        .seleneFont(15).foregroundColor(SeleneTheme.ink75)
+                        .seleneFont(15).foregroundStyle(SeleneTheme.ink75)
                 } else {
                     Text("GamePort has no recipe for this game yet. It starts with safe defaults: \(GameSetup.rendererName(.dxmt)) graphics and MSync.")
-                        .seleneFont(15).foregroundColor(SeleneTheme.ink75)
+                        .seleneFont(15).foregroundStyle(SeleneTheme.ink75)
                 }
             }
             .padding(canvas.u(22))
@@ -907,11 +907,11 @@ struct WindowsOptionsView: View {
                 if recentSessions.isEmpty {
                     Text("Not played with GamePort on this Mac yet.")
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                 } else {
                     Text("On this Mac")
                         .seleneFont(15, .semibold)
-                        .foregroundColor(SeleneTheme.ink75)
+                        .foregroundStyle(SeleneTheme.ink75)
                     ForEach(Array(recentSessions.prefix(4).enumerated()), id: \.offset) { _, session in
                         infoLine(icon: outcomeIcon(session.outcome), title: session.summary(), detail: setupText(session))
                     }
@@ -934,19 +934,19 @@ struct WindowsOptionsView: View {
                 if !recentVerdicts.isEmpty {
                     Text("Other players")
                         .seleneFont(15, .semibold)
-                        .foregroundColor(SeleneTheme.ink75)
+                        .foregroundStyle(SeleneTheme.ink75)
                         .padding(.top, canvas.u(4))
                     ForEach(recentVerdicts.prefix(3)) { verdict in
                         Label(verdict.summary, systemImage: verdict.works > 0 ? "person.2.fill" : "person.2")
                             .seleneFont(15)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundStyle(SeleneTheme.ink75)
                     }
                 }
                 Text(gp.telemetryEnabled
                      ? "Each session is also shared anonymously (the game, its setup, the Mac model and FPS; never your name, account or files), so every player gets better defaults. You can turn this off in Setup."
                      : "Sharing is off: sessions stay on this Mac.")
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(canvas.u(22))
@@ -959,18 +959,18 @@ struct WindowsOptionsView: View {
         HStack(alignment: .top, spacing: canvas.u(12)) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(line.label).seleneFont(15).foregroundColor(SeleneTheme.ink60)
-                    Text(line.value).seleneFont(15, .semibold).foregroundColor(SeleneTheme.ink).textSelection(.enabled)
+                    Text(line.label).seleneFont(15).foregroundStyle(SeleneTheme.ink60)
+                    Text(line.value).seleneFont(15, .semibold).foregroundStyle(SeleneTheme.ink).textSelection(.enabled)
                 }
                 Text(line.why)
                     .seleneFont(13)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Text(originLabel(line.origin))
                 .seleneFont(12, .semibold)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(originColor(line.origin).opacity(0.28), in: Capsule())
@@ -981,13 +981,13 @@ struct WindowsOptionsView: View {
     private func infoLine(icon: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: canvas.u(10)) {
             Image(systemName: icon)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).seleneFont(15, .medium).foregroundColor(SeleneTheme.ink)
+                Text(title).seleneFont(15, .medium).foregroundStyle(SeleneTheme.ink)
                 Text(detail)
                     .seleneFont(14)
-                    .foregroundColor(SeleneTheme.ink60)
+                    .foregroundStyle(SeleneTheme.ink60)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -168,7 +168,7 @@ struct DetailsPanel: View {
             label(symbol: fact.symbol, text: fact.label)
             Text(fact.value)
                 .seleneFont(15, .semibold)
-                .foregroundColor(SeleneTheme.ink.opacity(0.92))
+                .foregroundStyle(SeleneTheme.ink.opacity(0.92))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
@@ -181,11 +181,11 @@ struct DetailsPanel: View {
         HStack(alignment: .firstTextBaseline, spacing: canvas.u(10)) {
             Image(systemName: symbol)
                 .font(.system(size: canvas.u(14), weight: .regular))
-                .foregroundColor(SeleneTheme.ink.opacity(0.55))
+                .foregroundStyle(SeleneTheme.ink.opacity(0.55))
                 .frame(width: canvas.u(18))
             Text(text)
                 .seleneFont(15)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -223,7 +223,7 @@ struct SeleneActionGrid: View {
         return Button { onPressRow(index) } label: {
             Text(row.title)
                 .seleneFont(14, .medium)
-                .foregroundColor(SeleneTheme.ink90)
+                .foregroundStyle(SeleneTheme.ink90)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, canvas.u(10))

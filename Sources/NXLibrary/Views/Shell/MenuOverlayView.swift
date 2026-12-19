@@ -80,7 +80,7 @@ struct MenuOverlayView: View {
             VStack(spacing: 0) {
                 Text(action.title)
                     .seleneFont(18, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
                     .lineLimit(1)
                     .fixedSize()
                     .frame(height: canvas.u(labelBand), alignment: .bottom)
@@ -100,7 +100,7 @@ struct MenuOverlayView: View {
                         .opacity(isFocused ? 1 : 0)
                         .animation(SeleneTheme.focusIn, value: isFocused)
                     MaterialIconView(action.icon, size: iconSize)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                 }
                 .frame(width: canvas.u(dotSize), height: canvas.u(dotSize))
                 .scaleEffect(isFocused && !reduceMotion ? focusedScale : 1)

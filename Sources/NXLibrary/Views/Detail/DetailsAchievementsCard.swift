@@ -47,12 +47,12 @@ struct DetailsAchievementsCard: View {
                         ZStack(alignment: .leading) {
                             Text(complete ? L10n.text("All achievements")
                                           : L10n.format("%d%% complete", [summary.percentComplete]))
-                                .foregroundColor(SeleneTheme.ink60)
+                                .foregroundStyle(SeleneTheme.ink60)
                                 .monospacedDigit()
                                 .opacity(active ? 0 : 1)
                                 .offset(y: fanned ? -canvas.u(5) : 0)
                             Text(L10n.text("View all"))
-                                .foregroundColor(SeleneTheme.ink)
+                                .foregroundStyle(SeleneTheme.ink)
                                 .opacity(active ? 1 : 0)
                                 .offset(y: active || !moves ? 0 : canvas.u(5))
                         }
@@ -100,10 +100,10 @@ extension DetailsAchievementsCard {
     private var headline: some View {
         Group {
             if complete {
-                Text(AchievementTier.arcane.displayName()).foregroundColor(SeleneTheme.ink)
+                Text(AchievementTier.arcane.displayName()).foregroundStyle(SeleneTheme.ink)
             } else {
-                let unlocked = Text("\(summary.unlocked)").foregroundColor(SeleneTheme.ink)
-                let total = Text("/\(summary.total)").foregroundColor(SeleneTheme.ink60)
+                let unlocked = Text("\(summary.unlocked)").foregroundStyle(SeleneTheme.ink)
+                let total = Text("/\(summary.total)").foregroundStyle(SeleneTheme.ink60)
                 Text("\(unlocked)\(total)")
             }
         }

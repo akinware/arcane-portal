@@ -33,9 +33,9 @@ struct MoreSettingsPanel: View {
             SeleneTheme.scrim65.ignoresSafeArea().contentShape(Rectangle()).onTapGesture { onClose() }
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(L10n.text("MORE SETTINGS")).seleneFont(15, .semibold).foregroundColor(SeleneTheme.ink60)
+                    Text(L10n.text("MORE SETTINGS")).seleneFont(15, .semibold).foregroundStyle(SeleneTheme.ink60)
                         .padding(.leading, canvas.u(8))
-                    Text(game.name).seleneFont(40).foregroundColor(SeleneTheme.ink).lineLimit(1)
+                    Text(game.name).seleneFont(40).foregroundStyle(SeleneTheme.ink).lineLimit(1)
                         .padding(.leading, canvas.u(6))
                         .padding(.bottom, canvas.u(14))
                     list

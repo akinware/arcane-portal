@@ -45,12 +45,12 @@ struct LocalePicker: View {
         ZStack {
             SeleneTheme.scrim65.ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(alignment: .leading, spacing: canvas.u(16)) {
-                Text(L10n.text(mode == .language ? "Choose app language" : "Regional formats")).seleneFont(32, .semibold).foregroundColor(SeleneTheme.ink)
+                Text(L10n.text(mode == .language ? "Choose app language" : "Regional formats")).seleneFont(32, .semibold).foregroundStyle(SeleneTheme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(L10n.text(mode == .language ? "Menus, genres and available game descriptions. The games’ own language stays separate." : "Dates, numbers and sizes only. Game descriptions follow the app language."))
-                    .seleneFont(16).foregroundColor(SeleneTheme.ink60)
+                    .seleneFont(16).foregroundStyle(SeleneTheme.ink60)
                 if mode == .region {
-                    Text(formatPreview).seleneFont(16).foregroundColor(SeleneTheme.ink)
+                    Text(formatPreview).seleneFont(16).foregroundStyle(SeleneTheme.ink)
                 }
                 if mode == .region {
                 TextField(L10n.text("Find a region"), text: $query)
@@ -63,7 +63,7 @@ struct LocalePicker: View {
                     ScrollView {
                         LazyVStack(spacing: canvas.u(5)) {
                             if rows.isEmpty {
-                                Text(L10n.text("No matching regions.")).seleneFont(18).foregroundColor(SeleneTheme.ink60)
+                                Text(L10n.text("No matching regions.")).seleneFont(18).foregroundStyle(SeleneTheme.ink60)
                             }
                             ForEach(rows.indices, id: \.self) { index in
                                 Button { focus = index; choose() } label: {
@@ -73,9 +73,9 @@ struct LocalePicker: View {
                                         if rows[index].id == selectedID {
                                             MaterialIconView(.check, size: 22)
                                         }
-                                        if mode == .region, rows[index].id != "auto" { Text(rows[index].id).seleneFont(15).foregroundColor(SeleneTheme.ink60) }
+                                        if mode == .region, rows[index].id != "auto" { Text(rows[index].id).seleneFont(15).foregroundStyle(SeleneTheme.ink60) }
                                     }
-                                    .foregroundColor(SeleneTheme.ink)
+                                    .foregroundStyle(SeleneTheme.ink)
                                     .padding(canvas.u(14))
                                     .background(index == focus ? SeleneTheme.glass : Color.clear)
                                     .seleneRowFocus(index == focus, radius: canvas.u(12))
@@ -100,7 +100,7 @@ struct LocalePicker: View {
                 HStack {
                     Spacer()
                     Button(L10n.text("Cancel"), action: onClose).buttonStyle(.plain).seleneFont(19, .semibold)
-                        .foregroundColor(SeleneTheme.glyph).padding(canvas.u(8))
+                        .foregroundStyle(SeleneTheme.glyph).padding(canvas.u(8))
                 }
             }
             .padding(canvas.u(32))

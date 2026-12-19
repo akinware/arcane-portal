@@ -117,7 +117,7 @@ struct LaunchScreenView: View {
     private var title: some View {
         Text(game.name)
             .seleneFont(34, .semibold)
-            .foregroundColor(.white)
+            .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .padding(.horizontal, canvas.u(120))
     }
