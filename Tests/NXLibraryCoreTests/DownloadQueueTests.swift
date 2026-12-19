@@ -924,7 +924,9 @@ final class DownloadQueueTests: XCTestCase {
             fm.fileExists(atPath: relaunchSteamDir.appendingPathComponent("steam-resume.part").path),
             "Partial install files must be preserved across app exit for resume"
         )
+        let session1Order = await session1Concurrency.order
         let session1MaxLive = await session1Concurrency.maxLive
+        XCTAssertEqual(session1Order, [.steam], "App exit must not pump subsequent queued downloads")
         XCTAssertEqual(session1MaxLive, 1)
         print("[DevQueueTrace] phase=app-exit storefront=steam pid=\(quitSteamPID ?? -1) exited=true partialPreserved=true")
 

@@ -104,6 +104,7 @@ public final class DownloadQueueCoordinator {
     public private(set) var state: DownloadQueueState
     private var workerRunner: WorkerRunner
     private var activeWorker: ActiveWorker?
+    private var isTerminating = false
 
     public var canStartWorker: (() -> Bool)?
     public var errorMessageFormatter: ((DownloadQueueEntry, Error) -> String)?
@@ -218,7 +219,7 @@ public final class DownloadQueueCoordinator {
 
     /// Starts the next FIFO `.queued` entry strictly when no worker is live or stopping.
     public func pumpQueue() {
-        guard activeWorker == nil, !state.hasActiveDownload else { return }
+        guard !isTerminating, activeWorker == nil, !state.hasActiveDownload else { return }
         if let canStartWorker, !canStartWorker() { return }
         guard let nextID = state.nextRunnableID(), let entry = state.entry(id: nextID) else { return }
 
@@ -263,8 +264,10 @@ public final class DownloadQueueCoordinator {
         return state.entries
     }
 
-    /// Synchronously terminates strictly the owned active worker on app exit.
+    /// Synchronously terminates strictly the owned active worker on app exit
+    /// and prevents any further queued items from being pumped during shutdown.
     public func terminateForAppExit(gracePeriod: TimeInterval = 2.0) {
+        isTerminating = true
         guard let worker = activeWorker else { return }
         if worker.stopIntent == nil {
             activeWorker?.stopIntent = .pause
