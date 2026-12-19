@@ -67,8 +67,10 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var epicAccount: String?
     @Published var gogInstalled = false
     @Published var gogSignedIn = false
+    @Published var gogAccount: String?
     @Published var storefrontGames: [StorefrontGame] = []
     @Published var epicLibrary: [StorefrontGame] = []
+    @Published var gogLibrary: [StorefrontGame] = []
     @Published var matchedOwnedSteamRecipes: [Recipe] = []
     @Published var unifiedGames: [UnifiedHubGame] = []
     @Published var unifiedGamesByID: [UUID: UnifiedHubGame] = [:]
@@ -207,12 +209,20 @@ final class GamePortConsoleModel: ObservableObject {
         externalEnv = ExternalDiscovery.scan()
         let recipeByAppID = Dictionary(recipes.compactMap { r in r.steamAppID.map { ($0, r) } }, uniquingKeysWith: { first, _ in first })
         matchedOwnedSteamRecipes = externalEnv.macSteamOwnedGames.compactMap { recipeByAppID[$0.appID] }
+        if !(epicInstalled && epicSignedIn) {
+            epicAccount = nil
+            epicLibrary = []
+        }
+        if !(gogInstalled && gogSignedIn) {
+            gogAccount = nil
+            gogLibrary = []
+        }
         refreshPlaytime()
         if epicInstalled && epicSignedIn {
             refreshEpicLibrary()
-        } else {
-            epicAccount = nil
-            epicLibrary = []
+        }
+        if gogInstalled && gogSignedIn {
+            refreshGOGLibrary()
         }
     }
 
@@ -225,6 +235,7 @@ final class GamePortConsoleModel: ObservableObject {
             crossOverGames: crossOverGames,
             storefrontGames: storefrontGames,
             epicLibrary: epicLibrary,
+            gogLibrary: gogLibrary,
             steamDepot: gameport.steamDepot
         )
         list = list.map { $0.counting(launcherPlaytime(for: $0), history: playHistory) }
@@ -275,8 +286,23 @@ final class GamePortConsoleModel: ObservableObject {
             let acct = epic.accountDisplayName()
             let games = (try? epic.listGames(includeUninstalled: true)) ?? []
             await MainActor.run {
+                guard self.epicInstalled && self.epicSignedIn else { return }
                 self.epicAccount = acct
                 self.epicLibrary = games
+                self.rebuildUnifiedGames()
+            }
+        }
+    }
+
+    func refreshGOGLibrary() {
+        let gog = gameport.gog
+        Task.detached(priority: .utility) {
+            let acct = gog.accountDisplayName()
+            let games = (try? gog.listGames(includeUninstalled: true)) ?? []
+            await MainActor.run {
+                guard self.gogInstalled && self.gogSignedIn else { return }
+                self.gogAccount = acct
+                self.gogLibrary = games
                 self.rebuildUnifiedGames()
             }
         }
@@ -456,6 +482,29 @@ final class GamePortConsoleModel: ObservableObject {
             }
         ) { kit, progress in
             _ = try await kit.epic.download(appName: game.appID, progress: progress)
+            return "Downloaded \(game.title)"
+        }
+    }
+
+    func downloadGOGGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil) {
+        if let hubGame { clearGameError(for: hubGame) }
+        job(
+            "Downloading \(game.title) (GOG)",
+            onError: { [weak self] error in
+                guard let self, let hubGame else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not download \(game.title) from GOG. Check your connection and GOG sign-in, then try again."
+                )
+                self.setGameError(
+                    for: hubGame,
+                    title: "Download failed",
+                    message: message,
+                    retry: { [weak self] in self?.downloadGOGGame(game, hubGame: hubGame) }
+                )
+            }
+        ) { kit, progress in
+            _ = try await kit.gog.download(gameID: game.appID, progress: progress)
             return "Downloaded \(game.title)"
         }
     }

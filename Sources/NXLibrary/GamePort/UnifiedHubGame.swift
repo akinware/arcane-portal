@@ -116,7 +116,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
         return String(format: "%.1f hrs played", hours)
     }
 
-    /// Builds the deduplicated unified carousel list, ready games first, then owned Steam/Epic titles
+    /// Builds the deduplicated unified carousel list, ready games first, then owned Steam/Epic/GOG titles
     /// ordered by most recently played / playtime.
     static func buildAll(
         profiles: [Profile],
@@ -126,6 +126,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
         crossOverGames: [CrossOverBottleLaunchItem],
         storefrontGames: [StorefrontGame],
         epicLibrary: [StorefrontGame],
+        gogLibrary: [StorefrontGame] = [],
         steamDepot: SteamDepotManager
     ) -> [UnifiedHubGame] {
         let recipeByID = Dictionary(recipes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -239,10 +240,15 @@ struct UnifiedHubGame: Identifiable, Equatable {
             }
         }
 
-        // 3. Installed Epic / GOG / Heroic games + owned Epic games
-        for game in storefrontGames + epicLibrary {
+        // 3. Installed Epic / GOG / Heroic games + owned Epic / GOG games
+        let libraryArtworkByID: [String: URL] = Dictionary(
+            (epicLibrary + gogLibrary).compactMap { g in g.artworkURL.map { (g.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for game in storefrontGames + epicLibrary + gogLibrary {
             guard seenStoreIDs.insert(game.id).inserted else { continue }
-            let safeArtworkURL = game.artworkURL.flatMap { RemoteMediaURL.isPublicHTTPS($0) ? $0 : nil }
+            let artwork = game.artworkURL ?? libraryArtworkByID[game.id]
+            let safeArtworkURL = artwork.flatMap { RemoteMediaURL.isPublicHTTPS($0) ? $0 : nil }
             items.append(UnifiedHubGame(
                 id: stableUUID(for: "hub:store:\(game.id)"),
                 title: game.title,
