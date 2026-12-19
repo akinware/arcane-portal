@@ -23,59 +23,16 @@ public enum ArtworkKind: String, Codable {
     }
 }
 
-public protocol ArtworkHTTPClient {
-    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
-    func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse)
-}
+public typealias ArtworkHTTPClient = HTTPClient
+public typealias URLSessionArtworkClient = URLSessionHTTPClient
 
-public extension ArtworkHTTPClient {
-    func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
-        let (data, http) = try await data(for: request)
-        guard data.count <= maxBytes else {
-            throw URLError(.dataLengthExceedsMaximum)
-        }
-        return (data, http)
-    }
-}
-
-public struct URLSessionArtworkClient: ArtworkHTTPClient, Sendable {
-    public static let defaultMaxBytes = 16 * 1024 * 1024
-    public static let defaultMaxRedirects = 3
-
-    /// Shared default client enforcing `RemoteMediaURL.isPublicHTTPS`, 16 MiB cap, and 3 redirects.
-    public static let shared = URLSessionArtworkClient()
-
+public extension URLSessionArtworkClient {
     /// Shared Steam CDN client restricting initial URLs and redirect hops to Steam CDN domains.
-    public static let steamCDN = URLSessionArtworkClient(validateURL: RemoteMediaURL.isSteamCDN)
-
-    private let session: URLSession
-    private let maxBytes: Int
-    private let maxRedirects: Int
-    private let validateURL: @Sendable (URL) -> Bool
-
-    public init(session: URLSession = .shared,
-                maxBytes: Int = URLSessionArtworkClient.defaultMaxBytes,
-                maxRedirects: Int = URLSessionArtworkClient.defaultMaxRedirects,
-                validateURL: @escaping @Sendable (URL) -> Bool = RemoteMediaURL.isPublicHTTPS) {
-        self.session = session
-        self.maxBytes = maxBytes
-        self.maxRedirects = maxRedirects
-        self.validateURL = validateURL
-    }
-
-    public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        try await BoundedDownload.data(for: request, session: session, limit: maxBytes,
-                                       maxRedirects: maxRedirects, validateURL: validateURL)
-    }
-
-    public func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
-        try await BoundedDownload.data(for: request, session: session, limit: maxBytes,
-                                       maxRedirects: maxRedirects, validateURL: validateURL)
-    }
+    static let steamCDN = URLSessionHTTPClient(validateURL: RemoteMediaURL.isSteamCDN)
 
     /// Fetches raw artwork bytes from `url` through `BoundedDownload`, returning `nil` on invalid URLs,
     /// unsafe redirects, responses over `maxBytes`, non-2xx status codes, cancellation, or transport errors.
-    public func fetchImageData(from url: URL, timeout: TimeInterval = 15) async -> Data? {
+    func fetchImageData(from url: URL, timeout: TimeInterval = 15) async -> Data? {
         guard !Task.isCancelled else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout

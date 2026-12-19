@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
 import ArcanePorting
 

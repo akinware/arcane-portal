@@ -3,14 +3,42 @@ import XCTest
 
 /// Serves a fixed body in several chunks, or a redirect, without the network.
 private final class ChunkedStub: URLProtocol {
+    private static let lock = NSLock()
     nonisolated(unsafe) static var chunks: [Data] = []
     nonisolated(unsafe) static var declaredLength: Int?
     nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) static var redirects: [URL: URL] = [:]
+    nonisolated(unsafe) private static var requested: [String] = []
+
+    static func reset() {
+        lock.lock()
+        chunks = []
+        declaredLength = nil
+        redirect = nil
+        redirects = [:]
+        requested = []
+        lock.unlock()
+    }
+
+    static func snapshotRequested() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requested
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let url = request.url!
-        if let target = Self.redirect, url != target {
+        Self.lock.lock()
+        Self.requested.append(url.absoluteString)
+        let mappedRedirect = Self.redirects[url]
+        let singleRedirect = Self.redirect
+        let declared = Self.declaredLength
+        let payloadChunks = Self.chunks
+        Self.lock.unlock()
+
+        if let target = mappedRedirect ?? ((singleRedirect != nil && url != singleRedirect) ? singleRedirect : nil) {
             // A refused redirect leaves the 302 as the final response; followed, the target would load with 200.
             let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": target.absoluteString])!
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
@@ -19,10 +47,10 @@ private final class ChunkedStub: URLProtocol {
             return
         }
         var headers: [String: String] = [:]
-        if let length = Self.declaredLength { headers["Content-Length"] = String(length) }
+        if let length = declared { headers["Content-Length"] = String(length) }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        for chunk in Self.chunks { client?.urlProtocol(self, didLoad: chunk) }
+        for chunk in payloadChunks { client?.urlProtocol(self, didLoad: chunk) }
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
@@ -36,7 +64,7 @@ final class BoundedDownloadTests: XCTestCase {
         return URLSession(configuration: config)
     }
     override func setUp() {
-        ChunkedStub.chunks = []; ChunkedStub.declaredLength = nil; ChunkedStub.redirect = nil
+        ChunkedStub.reset()
     }
 
     func testCollectsEveryChunkUpToTheLimit() async throws {
@@ -112,7 +140,7 @@ final class BoundedDownloadTests: XCTestCase {
         }
     }
 
-    func testArtworkClientEnforcesRedirectHopLimitAndSizeCaps() async {
+    func testArtworkClientEnforcesRedirectHopLimitAndSizeCaps() async throws {
         let target = URL(string: "https://cdn.example.invalid/final.png")!
         ChunkedStub.redirect = target
         let zeroHopClient = URLSessionArtworkClient(session: session(), maxBytes: 10, maxRedirects: 0)
@@ -123,7 +151,33 @@ final class BoundedDownloadTests: XCTestCase {
             XCTAssertEqual((error as? URLError)?.code, .httpTooManyRedirects)
         }
 
-        ChunkedStub.redirect = nil
+        // Multi-hop redirect chain: 2 hops succeed with maxRedirects: 2, while 3 hops fail without requesting hop 3.
+        let hop1 = URL(string: "https://cdn.example.invalid/hop1.png")!
+        let hop2 = URL(string: "https://cdn.example.invalid/hop2.png")!
+        let hop3 = URL(string: "https://cdn.example.invalid/hop3.png")!
+        let twoHopClient = URLSessionArtworkClient(session: session(), maxBytes: 10, maxRedirects: 2)
+
+        ChunkedStub.reset()
+        ChunkedStub.redirects = [url: hop1, hop1: hop2]
+        ChunkedStub.chunks = [Data([1, 2, 3, 4])]
+        let (twoHopData, twoHopResponse) = try await twoHopClient.data(for: URLRequest(url: url))
+        XCTAssertEqual(twoHopResponse.statusCode, 200)
+        XCTAssertEqual(twoHopResponse.url, hop2)
+        XCTAssertEqual(twoHopData, Data([1, 2, 3, 4]))
+
+        ChunkedStub.reset()
+        ChunkedStub.redirects = [url: hop1, hop1: hop2, hop2: hop3]
+        ChunkedStub.chunks = [Data([1, 2, 3, 4])]
+        do {
+            _ = try await twoHopClient.data(for: URLRequest(url: url))
+            XCTFail("Expected tooManyRedirects when 3-hop chain exceeds maxRedirects: 2")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .httpTooManyRedirects)
+        }
+        XCTAssertFalse(ChunkedStub.snapshotRequested().contains(hop3.absoluteString),
+                       "Redirect target past hop limit must not be requested")
+
+        ChunkedStub.reset()
         ChunkedStub.declaredLength = 20
         ChunkedStub.chunks = [Data(repeating: 1, count: 4)]
         let client = URLSessionArtworkClient(session: session(), maxBytes: 10, maxRedirects: 3)
@@ -142,6 +196,21 @@ final class BoundedDownloadTests: XCTestCase {
         } catch {
             XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
         }
+
+        // Per-call maxBytes overrides the client default cap during streaming.
+        ChunkedStub.declaredLength = nil
+        ChunkedStub.chunks = [Data(repeating: 3, count: 4), Data(repeating: 4, count: 4)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url), maxBytes: 5)
+            XCTFail("Expected dataLengthExceedsMaximum for per-call maxBytes cap")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+
+        ChunkedStub.chunks = [Data(repeating: 5, count: 5)]
+        let (cappedData, cappedResponse) = try await client.data(for: URLRequest(url: url), maxBytes: 5)
+        XCTAssertEqual(cappedResponse.statusCode, 200)
+        XCTAssertEqual(cappedData, Data(repeating: 5, count: 5))
     }
 
     func testBoundedFileDownloadValidatesURLsRedirectsAndByteLimits() async throws {
@@ -261,5 +330,49 @@ final class BoundedDownloadTests: XCTestCase {
         ChunkedStub.redirect = nil
         let nonSteam = await steamClient.fetchImageData(from: url)
         XCTAssertNil(nonSteam, "Steam CDN client must reject non-Steam initial URLs")
+    }
+
+    func testHTTPClientBlockPolicyReturnsRawRedirectAndUsesConfiguredInvalidURLError() async throws {
+        let client = URLSessionHTTPClient(
+            session: session(),
+            maxBytes: 10,
+            redirectPolicy: .block,
+            validateURL: { RemoteMediaURL.isTrusted($0, exactHosts: ["example.invalid"]) },
+            invalidURLError: .badURL,
+            requireExactResponseURL: true
+        )
+
+        do {
+            _ = try await client.data(for: URLRequest(url: URL(string: "https://other.invalid/page")!))
+            XCTFail("Expected configured URLError(.badURL) for disallowed host")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .badURL)
+        }
+
+        let redirectTarget = URL(string: "https://elsewhere.invalid/target")!
+        ChunkedStub.redirect = redirectTarget
+        let (_, response) = try await client.data(for: URLRequest(url: url))
+        XCTAssertEqual(response.statusCode, 302)
+        XCTAssertEqual(response.url, url)
+        XCTAssertFalse(ChunkedStub.snapshotRequested().contains(redirectTarget.absoluteString),
+                       "Blocked redirect target must not be requested")
+
+        ChunkedStub.reset()
+        ChunkedStub.chunks = [Data(repeating: 1, count: 6), Data(repeating: 2, count: 6)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url))
+            XCTFail("Expected dataLengthExceedsMaximum for oversized response under .block policy")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
+
+        ChunkedStub.reset()
+        ChunkedStub.chunks = [Data(repeating: 1, count: 8)]
+        do {
+            _ = try await client.data(for: URLRequest(url: url), maxBytes: 4)
+            XCTFail("Expected dataLengthExceedsMaximum for per-call maxBytes under .block policy")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .dataLengthExceedsMaximum)
+        }
     }
 }
