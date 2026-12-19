@@ -186,11 +186,15 @@ extension EnvironmentValues {
 
 private struct SeleneAnimationModifier<V: Equatable>: ViewModifier {
     @Environment(\.seleneReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     let animation: Animation?
     let value: V
 
     func body(content: Content) -> some View {
-        content.animation(SeleneMotion.resolve(animation, reduceMotion: reduceMotion), value: value)
+        content.animation(
+            SeleneMotion.resolve(animation, reduceMotion: reduceMotion || accessibilityReduceMotion),
+            value: value
+        )
     }
 }
 
