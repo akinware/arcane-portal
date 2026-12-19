@@ -19,9 +19,13 @@ extension GameOptionsView {
     }
 
     func handleOptionsKeyDown(_ event: NSEvent) -> NSEvent? {
-        guard let action = KeyDownActionMapper.action(for: event, includeSecondaryShortcuts: true) { _, mapped in
-            mapped == .secondaryAction ? nil : mapped
-        } else { return event }
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeSecondaryShortcuts: true,
+            override: { _, mapped in
+                mapped == .secondaryAction ? nil : mapped
+            }
+        ) else { return event }
         switch action {
         case .navigateUp: navigate(by: -1)
         case .navigateDown: navigate(by: 1)

@@ -8,6 +8,8 @@ extension AppShellView {
     /// App-level handler for the keyboard equivalents of the controller gestures.
     /// Handles only Tab, Cmd+F, Cmd+, , Home and End (plus active shell overlays/menu); every other event passes through.
     func handleGestureKeyDown(_ event: NSEvent) -> NSEvent? {
+        // The screenshot viewer owns the keyboard (its own monitor handles it); no navigating underneath.
+        if router.isScreenshotViewerOpen { return event }
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         // The Setup check and the welcome take the keyboard: arrows, Return, Space and Esc go to them.
         if viewModel.showSetupCheck || (showsWelcome && !showsSettingsNotice && !showsInstallFailure

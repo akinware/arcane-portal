@@ -93,6 +93,7 @@ struct SteamQRDownloadSheet: View {
     @Environment(\.seleneCanvas) private var canvas
     @ObservedObject var gp = GamePortConsoleModel.shared
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
+    var canHandleInput: () -> Bool = { true }
 
     @State private var focus: SeleneConfirmButton = .confirm
 
@@ -121,7 +122,7 @@ struct SteamQRDownloadSheet: View {
                     .environment(\.seleneMinimumFont, 12)
             }
         }
-        .onLocalKeyDown { event in
+        .onLocalKeyDown(isEnabled: canHandleInput) { event in
             guard let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
                 switch mapped {
                 case .navigateLeft, .navigateRight, .confirm, .cancel: return mapped

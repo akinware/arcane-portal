@@ -375,13 +375,17 @@ struct SettingsView: View {
             enterRows()
             return nil
         }
-        guard let action = KeyDownActionMapper.action(for: event, includeSecondaryShortcuts: true) { _, mapped in
-            guard mapped != .contextAction else { return nil }
-            if typing {
-                return (mapped == .navigateUp || mapped == .cancel) ? mapped : nil
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeSecondaryShortcuts: true,
+            override: { _, mapped in
+                guard mapped != .contextAction else { return nil }
+                if typing {
+                    return (mapped == .navigateUp || mapped == .cancel) ? mapped : nil
+                }
+                return mapped
             }
-            return mapped
-        } else { return event }
+        ) else { return event }
         handleGamepad(action)
         return nil
     }

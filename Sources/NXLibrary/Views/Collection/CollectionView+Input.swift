@@ -111,14 +111,15 @@ extension CollectionView {
             for: event,
             includeKeypadEnter: false,
             includeSecondaryShortcuts: true,
-            includeTabShortcuts: true
-        ) { _, mapped in
-            // Esc falls through to the shell, which opens the Menu.
-            switch mapped {
-            case .navigateUp, .navigateDown, .cancel: return nil
-            default: return mapped
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                // Esc falls through to the shell, which opens the Menu.
+                switch mapped {
+                case .navigateUp, .navigateDown, .cancel: return nil
+                default: return mapped
+                }
             }
-        } else { return event }
+        ) else { return event }
         handle(action)
         return nil
     }

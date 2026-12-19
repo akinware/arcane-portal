@@ -512,14 +512,15 @@ extension SpotlightView {
             for: event,
             includeKeypadEnter: false,
             includeSecondaryShortcuts: true,
-            includeTabShortcuts: true
-        ) { _, mapped in
-            // On the row Esc falls through to the shell, which opens the Menu.
-            if mapped == .cancel, viewModel.spotlight.focus == .row, !viewModel.spotlight.isLifted, cardMenu == nil {
-                return nil
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                // On the row Esc falls through to the shell, which opens the Menu.
+                if mapped == .cancel, viewModel.spotlight.focus == .row, !viewModel.spotlight.isLifted, cardMenu == nil {
+                    return nil
+                }
+                return mapped
             }
-            return mapped
-        } else { return event }
+        ) else { return event }
         handle(action)
         return nil
     }

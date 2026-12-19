@@ -260,7 +260,7 @@ extension AppShellView {
         .frame(minWidth: 1100, minHeight: 700)
         .onAppear(perform: startRuntime)
         .onLocalKeyDown(
-            isEnabled: { !router.isScreenshotViewerOpen && !nativeDialogOwnsInput },
+            isEnabled: { !nativeDialogOwnsInput },
             textFieldPolicy: .allowCustomHandler,
             allowModifierKeys: true,
             perform: handleGestureKeyDown

@@ -18,11 +18,26 @@ enum LocalEventGuard {
         textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing,
         allowSheetWindow: Bool = false
     ) -> Bool {
-        guard !NativeMenuCommands.shared.isTracking,
-              let window = event.window,
+        canHandle(
+            window: event.window,
+            textFieldPolicy: textFieldPolicy,
+            allowSheetWindow: allowSheetWindow
+        )
+    }
+
+    @MainActor
+    static func canHandle(
+        window: NSWindow?,
+        isMenuTracking: Bool = NativeMenuCommands.shared.isTracking,
+        hasModalWindow: Bool = NSApp.modalWindow != nil,
+        textFieldPolicy: LocalKeyDownTextFieldPolicy = .ignoreWhileEditing,
+        allowSheetWindow: Bool = false
+    ) -> Bool {
+        guard !isMenuTracking,
+              let window,
               allowSheetWindow || !window.isSheet,
               window.attachedSheet == nil,
-              NSApp.modalWindow == nil else {
+              !hasModalWindow else {
             return false
         }
         if textFieldPolicy == .ignoreWhileEditing, window.firstResponder is NSText {

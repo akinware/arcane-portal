@@ -115,14 +115,15 @@ extension ChangeArtworkView {
         guard let action = KeyDownActionMapper.action(
             for: event,
             includeSecondaryShortcuts: true,
-            includeTabShortcuts: true
-        ) { _, mapped in
-            switch mapped {
-            case .contextAction: return nil
-            case .secondaryAction: return browsing != nil ? .secondaryAction : nil
-            default: return mapped
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                switch mapped {
+                case .contextAction: return nil
+                case .secondaryAction: return browsing != nil ? .secondaryAction : nil
+                default: return mapped
+                }
             }
-        } else { return event }
+        ) else { return event }
         switch action {
         case .navigateUp: move(.up)
         case .navigateDown: move(.down)
