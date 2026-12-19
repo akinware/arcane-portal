@@ -7,6 +7,7 @@ import SwiftUI
 /// The unified download manager overlay over Spotlight. It observes `DownloadQueueManager` directly
 /// so only this layer redraws as downloads report progress, not the whole app shell.
 struct SpotlightSteamDownloadOverlay: View {
+    let viewModel: AppViewModel
     @ObservedObject var queue = GamePortConsoleModel.shared.downloadQueue
 
     static func isShowing(_ gp: GamePortConsoleModel) -> Bool {
@@ -15,7 +16,8 @@ struct SpotlightSteamDownloadOverlay: View {
 
     var body: some View {
         if queue.isPresented && queue.presentedOrigin == .spotlight {
-            SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction)
+            SteamQRDownloadSheet(gamepad: .nxSteamDownloadGamepadAction,
+                                 canHandleInput: { viewModel.allowsScreenInput })
                 .transition(.opacity)
         }
     }
@@ -28,6 +30,7 @@ struct SteamQRDownloadSheet: View {
     @Environment(\.seleneCanvas) private var canvas
     @ObservedObject var queue = GamePortConsoleModel.shared.downloadQueue
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
+    var canHandleInput: () -> Bool = { true }
 
     private struct FooterAction: Identifiable {
         let id: String
@@ -664,7 +667,11 @@ struct SteamQRDownloadSheet: View {
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            guard canHandleInput(),
+                  !NativeMenuCommands.shared.isTracking,
+                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
+                  NSApp.modalWindow == nil,
+                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
             switch event.keyCode {
             case 126: handleGamepad(.navigateUp)
             case 125: handleGamepad(.navigateDown)

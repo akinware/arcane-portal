@@ -208,8 +208,23 @@ final class AppViewModel: ObservableObject {
     @Published var launchOverlay: LaunchOverlayState? = nil {
         didSet {
             SoundEffectService.shared.isQuieted =
-                launchOverlay != nil && (settingsStore?.settings.quietLaunch ?? true)
+                launchOverlay != nil && launchOverlay?.dismissRequested != true
+                && (settingsStore?.settings.quietLaunch ?? true)
         }
+    }
+    /// False while a shell-level cover or modal dialog owns input (launch cover, Setup, Welcome, update,
+    /// Close/Remove/Install failure dialogs, settings notices, or legacy alerts). Checked by screen and
+    /// overlay local event monitors so background views never react underneath.
+    var allowsScreenInput: Bool {
+        launchOverlay == nil
+            && alertMessage == nil
+            && settingsNotice == nil
+            && gameToClose == nil
+            && gameToRemove == nil
+            && gameWithInstallFailure == nil
+            && !isUpdateOfferOpen
+            && !isWelcomeOpen
+            && !showSetupCheck
     }
     var launchProbeTask: Task<Void, Never>?
 
