@@ -255,6 +255,8 @@ struct SpotlightView: View {
                     .allowsHitTesting(false)
             },
             stage: { stage(model, state: state) })
+        .accessibilityHidden(viewer != nil || achievementsScreen != nil)
+        .allowsHitTesting(viewer == nil && achievementsScreen == nil)
         .overlay(viewerOverlay)
         .animation(.easeOut(duration: 0.2), value: viewer != nil)
         .overlay(achievementsOverlay(model))

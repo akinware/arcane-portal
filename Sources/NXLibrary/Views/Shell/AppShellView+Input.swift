@@ -31,6 +31,11 @@ extension AppShellView {
                 let systemModifier = !mods.intersection([.command, .control, .option]).isEmpty
                 return systemModifier ? event : nil
             }
+            // Keep Tab / Shift-Tab contained inside any active custom modal overlay.
+            if event.keyCode == 48, mods.isEmpty || mods == [.shift],
+               SeleneModalFocusRegistry.shared.handleTab(reverse: mods.contains(.shift)) {
+                return nil
+            }
             // The screenshot viewer owns the keyboard (its own monitor handles it); no navigating underneath.
             if router.isScreenshotViewerOpen { return event }
             // The Setup check and the welcome take the keyboard: arrows, Return, Space and Esc go to them.

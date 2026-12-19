@@ -893,6 +893,7 @@ struct StorageMoveConfirmOverlay: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { gp.cancelPendingStorageMove() }
+                .accessibilityHidden(true)
 
             SeleneConfirmDialog(
                 title: title,

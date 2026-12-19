@@ -109,6 +109,10 @@ struct WindowsGamesConsoleView: View {
         return filteredRecipes.first
     }
 
+    private var hasModalOverlay: Bool {
+        showAddSteam || authPrompt != nil || (gp.steamDownloadPresented && gp.steamDownload?.origin == .console)
+    }
+
     var body: some View {
         ZStack {
             SeleneTheme.scrim.opacity(0.82).ignoresSafeArea()
@@ -161,6 +165,8 @@ struct WindowsGamesConsoleView: View {
                 }
             }
         }
+        .accessibilityHidden(hasModalOverlay)
+        .allowsHitTesting(!hasModalOverlay)
         .onAppear {
             gp.refresh()
             if !applyFocus(), selectedRecipeID == nil { selectedRecipeID = selectedRecipe?.id }

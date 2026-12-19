@@ -18,7 +18,8 @@ extension AppShellView {
                 .blur(radius: contentBlur)
                 // Keep artwork/tiles drawn and warm, as during Spotlight's entrance, while the full page covers them.
                 .opacity(fullScreenCover ? 0.001 : 1)
-                .allowsHitTesting(!fullScreenCover && !router.route.isOverlay && !viewModel.isGameOptionsOpen)
+                .allowsHitTesting(!fullScreenCover && !router.route.isOverlay && !viewModel.isGameOptionsOpen && !hasActiveModalOverlay)
+                .accessibilityHidden(fullScreenCover || router.route.isOverlay || viewModel.isGameOptionsOpen || hasActiveModalOverlay)
             if router.route == .addGame {
                 AddGameView(viewModel: viewModel,
                             router: router,
@@ -26,14 +27,16 @@ extension AppShellView {
                             showsHints: settings.settings.showButtonHints,
                             reviewSelectionID: setupSourceEntryID)
                     .opacity(opacityBelowCover(0.8))
-                    .allowsHitTesting(!currentBackdropCover.covers(0.8))
+                    .allowsHitTesting(!currentBackdropCover.covers(0.8) && !hasActiveModalOverlay)
+                    .accessibilityHidden(currentBackdropCover.covers(0.8) || hasActiveModalOverlay)
                     .transition(overlayTransition)
                     .zIndex(0.8)
             }
             if router.route == .windowsGames {
                 WindowsGamesConsoleView(viewModel: viewModel, router: router, showsHints: settings.settings.showButtonHints)
                     .opacity(opacityBelowCover(0.8))
-                    .allowsHitTesting(!currentBackdropCover.covers(0.8))
+                    .allowsHitTesting(!currentBackdropCover.covers(0.8) && !hasActiveModalOverlay)
+                    .accessibilityHidden(currentBackdropCover.covers(0.8) || hasActiveModalOverlay)
                     .transition(overlayTransition)
                     .zIndex(0.8)
             }
@@ -41,7 +44,8 @@ extension AppShellView {
                 ConsoleView(viewModel: viewModel, router: router,
                             showsHints: settings.settings.showButtonHints)
                     .opacity(opacityBelowCover(0.8))
-                    .allowsHitTesting(!currentBackdropCover.covers(0.8))
+                    .allowsHitTesting(!currentBackdropCover.covers(0.8) && !hasActiveModalOverlay)
+                    .accessibilityHidden(currentBackdropCover.covers(0.8) || hasActiveModalOverlay)
                     .transition(overlayTransition)
                     .zIndex(0.8)
             }
@@ -49,7 +53,8 @@ extension AppShellView {
                 FindGameView(router: router, viewModel: viewModel, playSessions: playSessions,
                              artwork: artwork)
                     .opacity(opacityBelowCover(0.5))
-                    .allowsHitTesting(!currentBackdropCover.covers(0.5))
+                    .allowsHitTesting(!currentBackdropCover.covers(0.5) && !hasActiveModalOverlay)
+                    .accessibilityHidden(currentBackdropCover.covers(0.5) || hasActiveModalOverlay)
                     .transition(.opacity)
                     .zIndex(0.5)
             }
@@ -71,6 +76,8 @@ extension AppShellView {
                         SetupCheckView(viewModel: viewModel, isFirstRun: !viewModel.setupCompleted)
                     }
                 }
+                    .allowsHitTesting(!hasActiveModalOverlay)
+                    .accessibilityHidden(hasActiveModalOverlay)
                     .transition(.opacity)
                     .zIndex(ShellBackdropCover.setup.priority)
                     .transformPreference(SeleneBackdropRequestKey.self) { $0?.priority = ShellBackdropCover.setup.priority }
@@ -84,7 +91,8 @@ extension AppShellView {
                                   },
                                   onExit: closeWelcome)
                     .opacity(opacityBelowCover(ShellBackdropCover.welcome.priority))
-                    .allowsHitTesting(!currentBackdropCover.covers(ShellBackdropCover.welcome.priority))
+                    .allowsHitTesting(!currentBackdropCover.covers(ShellBackdropCover.welcome.priority) && !hasActiveModalOverlay)
+                    .accessibilityHidden(currentBackdropCover.covers(ShellBackdropCover.welcome.priority) || hasActiveModalOverlay)
                     .transition(.opacity)
                     // Below Setup: a Setup check that opens after the welcome owns the input, so it is drawn on top.
                     .zIndex(ShellBackdropCover.welcome.priority)
@@ -131,7 +139,8 @@ extension AppShellView {
                     }
                 }
                 .opacity(opacityBelowCover(ShellBackdropCover.themePicker.priority))
-                .allowsHitTesting(!currentBackdropCover.covers(ShellBackdropCover.themePicker.priority))
+                .allowsHitTesting(!currentBackdropCover.covers(ShellBackdropCover.themePicker.priority) && !hasActiveModalOverlay)
+                .accessibilityHidden(currentBackdropCover.covers(ShellBackdropCover.themePicker.priority) || hasActiveModalOverlay)
                 .zIndex(ShellBackdropCover.themePicker.priority)
             }
             if let game = viewModel.gameForSettingsSheet {
@@ -151,7 +160,8 @@ extension AppShellView {
                     opensMods: viewModel.gameOptionsOpensMods
                 )
                 .opacity(opacityBelowCover(2))
-                .allowsHitTesting(!currentBackdropCover.covers(2))
+                .allowsHitTesting(!currentBackdropCover.covers(2) && !hasActiveModalOverlay)
+                .accessibilityHidden(currentBackdropCover.covers(2) || hasActiveModalOverlay)
                 .transition(overlayTransition)
                 .zIndex(2)
             }
@@ -167,7 +177,8 @@ extension AppShellView {
                     }
                 )
                 .opacity(opacityBelowCover(2))
-                .allowsHitTesting(!currentBackdropCover.covers(2))
+                .allowsHitTesting(!currentBackdropCover.covers(2) && !hasActiveModalOverlay)
+                .accessibilityHidden(currentBackdropCover.covers(2) || hasActiveModalOverlay)
                 .id(game.id)
                 .transition(overlayTransition)
                 .zIndex(2)
@@ -184,7 +195,8 @@ extension AppShellView {
                     }
                 )
                 .opacity(opacityBelowCover(2))
-                .allowsHitTesting(!currentBackdropCover.covers(2))
+                .allowsHitTesting(!currentBackdropCover.covers(2) && !hasActiveModalOverlay)
+                .accessibilityHidden(currentBackdropCover.covers(2) || hasActiveModalOverlay)
                 .id(game.id)
                 .transition(overlayTransition)
                 .zIndex(2)
@@ -194,7 +206,8 @@ extension AppShellView {
                     viewModel.hubArtworkGame = nil
                 }
                 .opacity(opacityBelowCover(2))
-                .allowsHitTesting(!currentBackdropCover.covers(2))
+                .allowsHitTesting(!currentBackdropCover.covers(2) && !hasActiveModalOverlay)
+                .accessibilityHidden(currentBackdropCover.covers(2) || hasActiveModalOverlay)
                 .id(game.id)
                 .transition(overlayTransition)
                 .zIndex(2)

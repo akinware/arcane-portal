@@ -14,7 +14,9 @@ struct GamePortStoreAuthDialog: View {
 
     @State private var authCode = ""
     @State private var focus: SeleneConfirmButton = .confirm
+    private enum TabTarget: Equatable { case authCode, cancel, confirm }
     @FocusState private var fieldFocused: Bool
+    @State private var tabTarget: TabTarget = .authCode
 
     private var trimmedCode: String {
         authCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,6 +26,7 @@ struct GamePortStoreAuthDialog: View {
         ZStack {
             SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
                 .onTapGesture(perform: cancel)
+                .accessibilityHidden(true)
             SeleneConfirmDialog(
                 title: kind == .epic ? "Sign In to Epic Games" : "Sign In to GOG",
                 message: kind == .epic
@@ -32,6 +35,7 @@ struct GamePortStoreAuthDialog: View {
                 confirmTitle: "Connect",
                 cancelTitle: "Cancel",
                 confirmEnabled: !trimmedCode.isEmpty,
+                managesModalContainer: false,
                 focus: $focus,
                 onCancel: cancel,
                 onConfirm: connect
@@ -55,8 +59,15 @@ struct GamePortStoreAuthDialog: View {
                         .strokeBorder(fieldFocused ? SeleneTheme.focus.opacity(0.6) : SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
                 )
                 .padding(.top, canvas.u(24))
-                .onAppear { fieldFocused = true }
+                .onAppear {
+                    fieldFocused = true
+                    tabTarget = .authCode
+                }
             }
+        }
+        .seleneModalContainer(onTabCycle: cycleFocus)
+        .onChange(of: fieldFocused) { _, focused in
+            if focused { tabTarget = .authCode }
         }
         .onExitCommand(perform: cancel)
         .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
@@ -79,6 +90,27 @@ struct GamePortStoreAuthDialog: View {
             default:
                 break
             }
+        }
+    }
+
+    private func cycleFocus(_ reverse: Bool) {
+        var order: [TabTarget] = [.authCode, .cancel]
+        if !trimmedCode.isEmpty { order.append(.confirm) }
+        let currentIndex = order.firstIndex(of: tabTarget) ?? (reverse ? 0 : order.count - 1)
+        let nextIndex = (currentIndex + (reverse ? order.count - 1 : 1)) % order.count
+        let next = order[nextIndex]
+        tabTarget = next
+        switch next {
+        case .authCode:
+            fieldFocused = true
+        case .cancel:
+            fieldFocused = false
+            focus = .cancel
+            SoundEffectService.shared.play(.focus)
+        case .confirm:
+            fieldFocused = false
+            focus = .confirm
+            SoundEffectService.shared.play(.focus)
         }
     }
 
@@ -116,11 +148,13 @@ struct WindowsAddSteamOverlay: View {
         ZStack {
             SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
                 .onTapGesture(perform: close)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: canvas.u(18)) {
                 Text(L10n.text("Add Any Steam Windows Game"))
                     .seleneFont(26, .semibold)
                     .foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
 
                 HStack(spacing: canvas.u(12)) {
                     TextField(L10n.text("Search Steam Store or paste App ID / URL…"), text: $searchText)
@@ -203,6 +237,7 @@ struct WindowsAddSteamOverlay: View {
             .shadow(color: .black.opacity(0.55), radius: canvas.u(30))
             .environment(\.seleneMinimumFont, 12)
         }
+        .seleneModalContainer(onTabCycle: cycleFocus)
         .onAppear {
             focusedIndex = 0
             fieldFocused = true
@@ -218,6 +253,32 @@ struct WindowsAddSteamOverlay: View {
         .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
+        }
+    }
+
+    private func cycleFocus(_ reverse: Bool) {
+        if results.isEmpty {
+            fieldFocused = true
+            return
+        }
+        if fieldFocused {
+            fieldFocused = false
+            focusedIndex = reverse ? results.count - 1 : 0
+            SoundEffectService.shared.play(.focus)
+        } else if reverse {
+            if focusedIndex > 0 {
+                focusedIndex -= 1
+                SoundEffectService.shared.play(.focus)
+            } else {
+                fieldFocused = true
+            }
+        } else {
+            if focusedIndex + 1 < results.count {
+                focusedIndex += 1
+                SoundEffectService.shared.play(.focus)
+            } else {
+                fieldFocused = true
+            }
         }
     }
 

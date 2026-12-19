@@ -19,6 +19,7 @@ struct SeleneConfirmDialog<Detail: View>: View {
     let confirmTitle: String
     var cancelTitle: String? = "Cancel"
     var confirmEnabled = true
+    var managesModalContainer = true
     @Binding var focus: SeleneConfirmButton
     let onCancel: () -> Void
     let onConfirm: () -> Void
@@ -52,6 +53,19 @@ struct SeleneConfirmDialog<Detail: View>: View {
             .padding(.top, canvas.u(34))
         }
         .modifier(SeleneDialogCard())
+        .seleneModalContainer(enabled: managesModalContainer, onTabCycle: cycleFocus)
+    }
+
+    private func cycleFocus(_ reverse: Bool) {
+        guard cancelTitle != nil else {
+            focus = .confirm
+            return
+        }
+        let next: SeleneConfirmButton = focus == .cancel ? .confirm : .cancel
+        if next != focus {
+            focus = next
+            SoundEffectService.shared.play(.focus)
+        }
     }
 }
 
@@ -224,6 +238,7 @@ struct SeleneChoiceDialog: View {
                 .seleneFont(34, .semibold)
                 .foregroundColor(SeleneTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(message)
                 .seleneFont(19)
                 .foregroundColor(SeleneTheme.ink75)
@@ -239,5 +254,16 @@ struct SeleneChoiceDialog: View {
             .padding(.top, canvas.u(34))
         }
         .modifier(SeleneDialogCard())
+        .seleneModalContainer(onTabCycle: cycleFocus)
+    }
+
+    private func cycleFocus(_ reverse: Bool) {
+        guard choices.count > 1 else { return }
+        let step = reverse ? choices.count - 1 : 1
+        let next = (focus + step) % choices.count
+        if next != focus {
+            focus = next
+            SoundEffectService.shared.play(.focus)
+        }
     }
 }

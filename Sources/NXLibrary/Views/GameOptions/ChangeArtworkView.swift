@@ -167,6 +167,8 @@ struct ChangeArtworkView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .accessibilityHidden(viewModel.isEditingSteamGridDBKey || askAppIcon)
+        .allowsHitTesting(!viewModel.isEditingSteamGridDBKey && !askAppIcon)
         .onAppear(perform: installKeyMonitor)
         .onDisappear(perform: removeKeyMonitor)
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
