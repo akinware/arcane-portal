@@ -102790,6 +102790,852 @@
           }
         }
       }
+    },
+    "Engines & tools": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engines & Werkzeuge"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engines & tools"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motores y herramientas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteurs et outils"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motori e strumenti"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motores e ferramentas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎与工具"
+          }
+        }
+      }
+    },
+    "Storefronts & bridge": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores & Bridge"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storefronts & bridge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiendas y puente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boutiques et pont"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negozi e bridge"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lojas e ponte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "商店与桥接"
+          }
+        }
+      }
+    },
+    "Windows storage": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows-Speicher"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows storage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Almacenamiento de Windows"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stockage Windows"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviazione Windows"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Armazenamento do Windows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 存储"
+          }
+        }
+      }
+    },
+    "Folders & scans": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner & Scans"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders & scans"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpetas y búsquedas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossiers et analyses"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartelle e scansioni"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastas e buscas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹与扫描"
+          }
+        }
+      }
+    },
+    "Guided setup, Windows engines, Apple D3DMetal, x87sidecar, AArchX and sharing.": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geführte Einrichtung, Windows-Engines, Apple D3DMetal, x87sidecar, AArchX und Freigabe."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guided setup, Windows engines, Apple D3DMetal, x87sidecar, AArchX and sharing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración guiada, motores de Windows, Apple D3DMetal, x87sidecar, AArchX y compartición."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration guidée, moteurs Windows, Apple D3DMetal, x87sidecar, AArchX et partage."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurazione guidata, motori Windows, Apple D3DMetal, x87sidecar, AArchX e condivisione."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuração guiada, motores do Windows, Apple D3DMetal, x87sidecar, AArchX e compartilhamento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引导设置、Windows 引擎、Apple D3DMetal、x87sidecar、AArchX 与分享。"
+          }
+        }
+      }
+    },
+    "Epic Games, GOG, Steam Bridge, in-app Steam downloads and external launchers.": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games, GOG, Steam Bridge, Steam-Downloads in der App und externe Launcher."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games, GOG, Steam Bridge, in-app Steam downloads and external launchers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games, GOG, Steam Bridge, descargas de Steam en la app y lanzadores externos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games, GOG, Steam Bridge, téléchargements Steam intégrés et lanceurs externes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games, GOG, Steam Bridge, download Steam nell'app e launcher esterni."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games, GOG, Steam Bridge, downloads do Steam no app e inicializadores externos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic Games、GOG、Steam Bridge、应用内 Steam 下载和外部启动器。"
+          }
+        }
+      }
+    },
+    "GamePort data folder, external APFS SSD moves and internal SSD switching.": {
+      "comment": "SettingsSection.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort-Datenordner, Verschieben auf externe APFS-SSD und Wechsel zur internen SSD."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort data folder, external APFS SSD moves and internal SSD switching."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpeta de datos de GamePort, traslado a SSD APFS externo y cambio a SSD interno."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier de données GamePort, déplacement vers un SSD APFS externe et retour au SSD interne."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartella dati GamePort, spostamento su SSD APFS esterno e ritorno all'SSD interno."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta de dados do GamePort, movimentação para SSD APFS externo e troca para o SSD interno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort 数据文件夹、外置 APFS 固态硬盘迁移和内置固态硬盘切换。"
+          }
+        }
+      }
+    },
+    "Windows engines": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows-Engines"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows engines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motores de Windows"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteurs Windows"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motori Windows"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motores do Windows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 引擎"
+          }
+        }
+      }
+    },
+    "Install, reinstall, or choose the default SHA-256 verified Windows engine.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard-Windows-Engine mit SHA-256-Prüfung installieren, neu installieren oder auswählen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install, reinstall, or choose the default SHA-256 verified Windows engine."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instala, reinstala o elige el motor de Windows predeterminado verificado con SHA-256."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installer, réinstaller ou choisir le moteur Windows par défaut vérifié par SHA-256."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installa, reinstalla o scegli il motore Windows predefinito verificato con SHA-256."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instale, reinstale ou escolha o motor padrão do Windows verificado por SHA-256."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装、重新安装或选择经 SHA-256 验证的默认 Windows 引擎。"
+          }
+        }
+      }
+    },
+    "Rosetta x87 JIT — accelerates 32-bit and DirectX 9 games under Rosetta.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosetta-x87-JIT — beschleunigt 32-Bit- und DirectX-9-Spiele unter Rosetta."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosetta x87 JIT — accelerates 32-bit and DirectX 9 games under Rosetta."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JIT x87 para Rosetta — acelera los juegos de 32 bits y DirectX 9 bajo Rosetta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JIT x87 pour Rosetta — accélère les jeux 32 bits et DirectX 9 sous Rosetta."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JIT x87 per Rosetta — accelera i giochi a 32 bit e DirectX 9 con Rosetta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JIT x87 para Rosetta — acelera jogos de 32 bits e DirectX 9 sob o Rosetta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosetta x87 JIT — 在 Rosetta 下加速 32 位和 DirectX 9 游戏。"
+          }
+        }
+      }
+    },
+    "Experimental macOS 26+ No-Rosetta runner.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimenteller Runner ohne Rosetta für macOS 26+."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental macOS 26+ No-Rosetta runner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejecutor experimental sin Rosetta para macOS 26+."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exécuteur expérimental sans Rosetta pour macOS 26+."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runner sperimentale senza Rosetta per macOS 26+."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Executor experimental sem Rosetta para macOS 26+."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验性 macOS 26+ 免 Rosetta 运行器。"
+          }
+        }
+      }
+    },
+    "Anonymous compatibility telemetry: sends chip, RAM tier, renderer, and FPS verdicts — never Steam ID, username, or paths.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anonyme Kompatibilitätstelemetrie: sendet Chip, RAM-Stufe, Renderer und FPS-Werte — niemals Steam-ID, Benutzernamen oder Pfade."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anonymous compatibility telemetry: sends chip, RAM tier, renderer, and FPS verdicts — never Steam ID, username, or paths."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetría anónima de compatibilidad: envía chip, nivel de RAM, renderizador y resultados de FPS — nunca ID de Steam, usuario ni rutas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télémétrie anonyme de compatibilité : envoie la puce, la RAM, le moteur de rendu et les résultats FPS — jamais l'ID Steam, le nom d'utilisateur ni les chemins."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetria anonima di compatibilità: invia chip, fascia RAM, renderer e verdetti FPS — mai ID Steam, nome utente o percorsi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetria anônima de compatibilidade: envia chip, faixa de RAM, renderizador e vereditos de FPS — nunca ID Steam, nome de usuário ou caminhos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匿名兼容性遥测：仅发送芯片、内存档位、渲染器和帧率结果，绝不包含 Steam ID、用户名或路径。"
+          }
+        }
+      }
+    },
+    "Native arm64 Epic Games (legendary) downloader and launcher — zero Epic Launcher in RAM.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nativer arm64-Downloader und -Launcher für Epic Games (legendary) — ohne Epic Launcher im Arbeitsspeicher."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Native arm64 Epic Games (legendary) downloader and launcher — zero Epic Launcher in RAM."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargador y lanzador arm64 nativo para Epic Games (legendary) — sin Epic Launcher en RAM."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargeur et lanceur arm64 natif pour Epic Games (legendary) — sans Epic Launcher en RAM."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloader e launcher arm64 nativo per Epic Games (legendary) — senza Epic Launcher in RAM."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloader e inicializador arm64 nativo para Epic Games (legendary) — sem Epic Launcher na RAM."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 arm64 Epic Games（legendary）下载与启动器，无需在内存中运行 Epic 启动器。"
+          }
+        }
+      }
+    },
+    "Native arm64 DRM-free GOG (gogdl) downloader — launches directly with zero GOG Galaxy.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nativer arm64-Downloader für DRM-freies GOG (gogdl) — startet direkt ohne GOG Galaxy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Native arm64 DRM-free GOG (gogdl) downloader — launches directly with zero GOG Galaxy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargador arm64 nativo para GOG sin DRM (gogdl) — se inicia directamente sin GOG Galaxy."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargeur arm64 natif pour GOG sans DRM (gogdl) — lancement direct sans GOG Galaxy."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloader arm64 nativo per giochi GOG senza DRM (gogdl) — avvio diretto senza GOG Galaxy."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloader arm64 nativo para GOG sem DRM (gogdl) — inicia diretamente sem GOG Galaxy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 arm64 无 DRM GOG（gogdl）下载器，无需 GOG Galaxy 即可直接启动。"
+          }
+        }
+      }
+    },
+    "GamePort Steam Bridge connecting Windows games to Mac Steam without Windows Steam.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge verbindet Windows-Spiele mit Mac Steam ohne Windows Steam."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge connecting Windows games to Mac Steam without Windows Steam."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge conecta los juegos de Windows con Steam para Mac sin Steam para Windows."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge relie les jeux Windows à Steam pour Mac sans Steam pour Windows."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge collega i giochi Windows a Steam per Mac senza Steam per Windows."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge conecta jogos do Windows ao Steam para Mac sem o Steam para Windows."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GamePort Steam Bridge 将 Windows 游戏连接到 Mac Steam，无需 Windows 版 Steam。"
+          }
+        }
+      }
+    },
+    "Downloads Windows Steam games inside Arcane Portal with Steam Mobile App QR sign-in.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt Windows-Steam-Spiele direkt in Arcane Portal mit QR-Anmeldung über die Steam Mobile App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads Windows Steam games inside Arcane Portal with Steam Mobile App QR sign-in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descarga juegos de Steam para Windows en Arcane Portal con inicio de sesión por QR desde la app móvil de Steam."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télécharge les jeux Steam Windows dans Arcane Portal avec connexion par code QR de l'app Steam Mobile."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica i giochi Steam per Windows in Arcane Portal con accesso QR dall'app Steam Mobile."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixa jogos do Steam para Windows dentro do Arcane Portal com login por QR no app Steam Mobile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Arcane Portal 内通过 Steam 手机应用扫码登录下载 Windows 版 Steam 游戏。"
+          }
+        }
+      }
+    },
+    "Move GamePort games, engines and Windows data to an external APFS SSD or another drive.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschiebt GamePort-Spiele, Engines und Windows-Daten auf eine externe APFS-SSD oder ein anderes Laufwerk."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move GamePort games, engines and Windows data to an external APFS SSD or another drive."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve juegos, motores y datos de Windows de GamePort a un SSD APFS externo o a otra unidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplace les jeux, moteurs et données Windows de GamePort vers un SSD APFS externe ou un autre disque."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta giochi, motori e dati Windows di GamePort su un SSD APFS esterno o un'altra unità."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move jogos, motores e dados do Windows do GamePort para um SSD APFS externo ou outra unidade."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 GamePort 游戏、引擎和 Windows 数据移动到外置 APFS 固态硬盘或其他驱动器。"
+          }
+        }
+      }
+    },
+    "Switches to another GamePort data folder on an internal or external APFS drive without moving anything.": {
+      "comment": "SettingsCatalog.swift",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wechselt zu einem anderen GamePort-Datenordner auf einem internen oder externen APFS-Laufwerk, ohne etwas zu verschieben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switches to another GamePort data folder on an internal or external APFS drive without moving anything."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia a otra carpeta de datos de GamePort en una unidad APFS interna o externa sin mover nada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bascule vers un autre dossier de données GamePort sur un disque APFS interne ou externe sans rien déplacer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passa a un'altra cartella dati GamePort su un'unità APFS interna o esterna senza spostare nulla."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterna para outra pasta de dados do GamePort em uma unidade APFS interna ou externa sem mover nada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到内置或外置 APFS 驱动器上的另一个 GamePort 数据文件夹，不移动任何文件。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
