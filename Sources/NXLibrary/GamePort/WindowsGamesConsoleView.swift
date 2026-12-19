@@ -130,6 +130,14 @@ struct WindowsGamesConsoleView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                if gp.downloadQueue.hasVisibleActivity && !gp.downloadQueue.isPresented {
+                    HStack {
+                        SteamDownloadMiniStatus(origin: .console)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 24).padding(.vertical, 8)
+                    .background(Color.black.opacity(0.35))
+                }
                 if let busy = gp.busy {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
@@ -180,7 +188,7 @@ struct WindowsGamesConsoleView: View {
             handleGamepad(action)
         }
         .onExitCommand {
-            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
+            guard !showAddSteam, authPrompt == nil, !(gp.downloadQueue.isPresented && gp.downloadQueue.presentedOrigin == .console) else { return }
             handleBack()
         }
         .overlay {
@@ -209,7 +217,7 @@ struct WindowsGamesConsoleView: View {
             }
         }
         .overlay {
-            if gp.steamDownloadPresented, gp.steamDownload?.origin == .console {
+            if gp.downloadQueue.isPresented, gp.downloadQueue.presentedOrigin == .console {
                 SteamQRDownloadSheet(gamepad: .nxWindowsGamesGamepadAction,
                                      canHandleInput: { viewModel.allowsScreenInput })
                     .transition(.opacity)
@@ -371,7 +379,7 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        guard !showAddSteam, authPrompt == nil, !gp.steamDownloadPresented else { return }
+        guard !showAddSteam, authPrompt == nil, !gp.downloadQueue.isPresented else { return }
         switch action {
         case .tabPrevious:
             shiftTab(by: -1)
@@ -457,8 +465,8 @@ struct WindowsGamesConsoleView: View {
                             gp.launchStorefrontGame(g)
                         })
                     } else if g.store == .epic {
-                        runStageAction(StageAction(id: "cat-epicgog-dl", label: "Download", isMutating: true, isEnabled: gp.busy == nil) {
-                            gp.downloadEpicGame(g)
+                        runStageAction(StageAction(id: "cat-epicgog-dl", label: "Download", isMutating: false, isEnabled: true) {
+                            gp.downloadEpicGame(g, origin: .console)
                         })
                     } else {
                         enterStage()
@@ -534,7 +542,7 @@ struct WindowsGamesConsoleView: View {
                   !NativeMenuCommands.shared.isTracking,
                   !showAddSteam,
                   authPrompt == nil,
-                  !gp.steamDownloadPresented,
+                  !gp.downloadQueue.isPresented,
                   let window = event.window,
                   !window.isSheet,
                   window.attachedSheet == nil,
@@ -674,8 +682,9 @@ struct WindowsGamesConsoleView: View {
                         gp.launchViaBridge(profile: profile, recipe: recipe, executable: exe)
                     })
                 } else {
-                    let isDownloadingThis = gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true
-                    actions.append(StageAction(id: "bridge-download", label: isDownloadingThis ? "Show Download" : "Download Game", isMutating: !isDownloadingThis, isEnabled: isDownloadingThis || gp.busy == nil) {
+                    let pendingSteam = gp.downloadQueue.pendingEntry(storefront: .steam, appID: String(appID))
+                    let isDownloadingThis = pendingSteam != nil
+                    actions.append(StageAction(id: "bridge-download", label: isDownloadingThis ? "Show Download" : "Download Game", isMutating: false, isEnabled: true) {
                         gp.startSteamDownload(appID: appID, title: recipe.title, origin: .console)
                     })
                 }
@@ -783,8 +792,9 @@ struct WindowsGamesConsoleView: View {
                     gp.launchStorefrontGame(game)
                 })
             } else if game.store == .epic {
-                actions.append(StageAction(id: "storefront-card-\(idx)", label: "Download \(game.title)", isMutating: true, isEnabled: gp.busy == nil) {
-                    gp.downloadEpicGame(game)
+                let pendingEpic = gp.downloadQueue.pendingEntry(storefront: .epic, appID: game.appID)
+                actions.append(StageAction(id: "storefront-card-\(idx)", label: pendingEpic != nil ? "Show Download" : "Download \(game.title)", isMutating: false, isEnabled: true) {
+                    gp.downloadEpicGame(game, origin: .console)
                 })
             }
         }
@@ -828,6 +838,16 @@ struct WindowsGamesConsoleView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(gp.busy != nil)
+            }
+
+            if !gp.downloadQueue.entries.isEmpty {
+                Button {
+                    SoundEffectService.shared.play(.click)
+                    gp.downloadQueue.present(from: .console)
+                } label: {
+                    Label(L10n.format("Downloads (%lld)", [Int64(gp.downloadQueue.entries.count)]), systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.bordered)
             }
 
             Button { showAddSteam = true } label: {
@@ -1426,7 +1446,8 @@ struct WindowsGamesConsoleView: View {
                         .overlay(stageFocusOverlay("bridge-play"))
                         .id("stage-bridge-play")
                     } else {
-                        Button(gp.steamDownload?.appID == appID && gp.steamDownload?.isActive == true ? "Show Download" : "Download Game") {
+                        let isQueuedOrActive = gp.downloadQueue.pendingEntry(storefront: .steam, appID: String(appID)) != nil
+                        Button(isQueuedOrActive ? "Show Download" : "Download Game") {
                             gp.startSteamDownload(appID: appID, title: recipe.title, origin: .console)
                         }
                         .buttonStyle(.bordered).controlSize(.small)
@@ -1559,7 +1580,7 @@ struct WindowsGamesConsoleView: View {
                                     Button("Download") {
                                         let id = gogDownloadID
                                         gogDownloadID = ""
-                                        gp.downloadGOGGame(gameID: id)
+                                        gp.downloadGOGGame(gameID: id, origin: .console)
                                     }.buttonStyle(.borderedProminent).disabled(gogDownloadID.trimmingCharacters(in: .whitespaces).isEmpty)
                                     Button("Sign Out") { gp.gameport.gog.signOut(); gp.refresh() }
                                         .buttonStyle(.bordered)
@@ -1595,15 +1616,17 @@ struct WindowsGamesConsoleView: View {
                                                 Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
                                             }
                                             .buttonStyle(.borderedProminent).controlSize(.small)
+                                            .disabled(gp.busy != nil)
                                         } else if game.store == .epic {
+                                            let isQueuedOrActive = gp.downloadQueue.pendingEntry(storefront: .epic, appID: game.appID) != nil
                                             Button {
-                                                gp.downloadEpicGame(game)
+                                                gp.downloadEpicGame(game, origin: .console)
                                             } label: {
-                                                Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                                                Label(isQueuedOrActive ? "Show Download" : "Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
                                             }
                                             .buttonStyle(.bordered).controlSize(.small)
                                         }
-                                    }.disabled(gp.busy != nil)
+                                    }
                                 }
                                 .padding(12)
                                 .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))

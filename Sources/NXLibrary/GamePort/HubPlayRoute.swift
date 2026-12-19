@@ -415,7 +415,7 @@ extension GamePortConsoleModel {
         case .storefront(let store):
             launchStorefrontGame(store, hubGame: game)
         case .epicDownload(let store):
-            downloadEpicGame(store, hubGame: game)
+            downloadEpicGame(store, hubGame: game, origin: .spotlight)
         case .storesSetup:
             break // Spotlight opens the Windows games screen for this one.
         case .obelisk(let app), .siliconium(let app):
