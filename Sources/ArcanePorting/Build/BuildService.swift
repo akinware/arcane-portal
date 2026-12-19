@@ -154,7 +154,7 @@ public final class BuildService {
                 try? pipe.fileHandleForReading.close()
                 try? pipe.fileHandleForWriting.close()
             }
-            logHandle?.closeFile()
+            try? logHandle?.close()
             logHandle = nil
             releaseAssertion()
             stateLock.lock()
@@ -218,7 +218,7 @@ public final class BuildService {
         guard !data.isEmpty else { return }
         ioQueue.async { [weak self] in
             guard let self else { return }
-            self.logHandle?.write(data)
+            try? self.logHandle?.write(contentsOf: data)
             if isError {
                 self.stderrBuffer.append(data)
                 self.drain(&self.stderrBuffer, asError: true)
@@ -260,7 +260,7 @@ public final class BuildService {
             guard let self else { return }
             self.drain(&self.stdoutBuffer, asError: false, atEOF: true)
             self.drain(&self.stderrBuffer, asError: true, atEOF: true)
-            self.logHandle?.closeFile()
+            try? self.logHandle?.close()
             self.logHandle = nil
             self.releaseAssertion()
 

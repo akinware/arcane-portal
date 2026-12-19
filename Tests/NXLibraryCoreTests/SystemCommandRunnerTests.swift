@@ -23,4 +23,15 @@ final class SystemCommandRunnerTests: XCTestCase {
         XCTAssertFalse(ran, "Work queued on the run loop ran while the command was awaited")
         RunLoop.current.run(until: Date())
     }
+
+    func testRunReadsEmptyAndPopulatedPipes() throws {
+        let runner = SystemCommandRunner()
+        let empty = try runner.run(URL(fileURLWithPath: "/usr/bin/true"), [], environment: nil, currentDirectory: nil)
+        XCTAssertEqual(empty, CommandResult(status: 0, stdout: "", stderr: ""))
+
+        let output = try runner.run(URL(fileURLWithPath: "/bin/sh"),
+                                    ["-c", "printf 'hello out'; printf 'hello err' >&2"],
+                                    environment: nil, currentDirectory: nil)
+        XCTAssertEqual(output, CommandResult(status: 0, stdout: "hello out", stderr: "hello err"))
+    }
 }
