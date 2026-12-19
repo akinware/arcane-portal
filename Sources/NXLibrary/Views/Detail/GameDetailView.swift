@@ -50,6 +50,9 @@ struct GameDetailView: View {
     /// The Mods band: the game's mods (read when the page appears and when Game options or the app comes back),
     /// GameBanana's, and their panels. Shared with Spotlight's page.
     @StateObject var modsHost = ModsBandHost()
+    /// Fallback backdrop icon loaded asynchronously off `@MainActor`.
+    @State var fallbackIcon: NSImage?
+    @State var fallbackIconKey: String?
 
     struct ViewerContext: Equatable {
         var titleID: String
@@ -134,6 +137,14 @@ struct GameDetailView: View {
         return metadata != nil || store.storeMetadataErrors[game.id] != nil
     }
 
+    private var fallbackIconTaskKey: String {
+        "\(game.id)|\(game.url.path)|\(picks.revision)"
+    }
+
+    private var resolvedFallbackIcon: NSImage? {
+        GameIconProvider.cachedIcon(for: game) ?? (fallbackIconKey == fallbackIconTaskKey ? fallbackIcon : nil)
+    }
+
     // MARK: - Body
 
     var body: some View {
@@ -141,7 +152,7 @@ struct GameDetailView: View {
         cache.model = model
         return ZStack(alignment: .topLeading) {
             DetailsBackground(image: art.image, imageKey: art.key,
-                              fallback: GameIconProvider.icon(for: game),
+                              fallback: resolvedFallbackIcon,
                               shade: settings.settings.backgroundShade)
             SeleneBottomScrim()
             stage(model)
@@ -199,6 +210,13 @@ struct GameDetailView: View {
         }
         .task(id: art.logoTaskKey(game, metadata: metadata)) {
             await art.loadLogo(game: game, metadata: metadata, artwork: artwork, personalizations: viewModel.personalizations)
+        }
+        .task(id: fallbackIconTaskKey) {
+            let taskKey = fallbackIconTaskKey
+            let loaded = await GameIconProvider.loadIcon(for: game)
+            guard !Task.isCancelled else { return }
+            fallbackIcon = loaded
+            fallbackIconKey = taskKey
         }
     }
 

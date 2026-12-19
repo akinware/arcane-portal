@@ -65,7 +65,21 @@ struct ThemePreview: View {
             .animation(.easeOut(duration: 0.25), value: wallpaperURL)
         }
         .task(id: games.map(\.id)) {
-            art = games.prefix(6).map { GameIconProvider.squareArt(for: $0) ?? GameIconProvider.icon(for: $0) }
+            let previewGames = Array(games.prefix(6))
+            var loaded: [NSImage] = []
+            loaded.reserveCapacity(previewGames.count)
+            for game in previewGames {
+                let image: NSImage
+                if let square = await GameIconProvider.loadSquareArt(for: game) {
+                    image = square
+                } else {
+                    image = await GameIconProvider.loadIcon(for: game)
+                }
+                guard !Task.isCancelled else { return }
+                loaded.append(image)
+            }
+            guard !Task.isCancelled else { return }
+            art = loaded
         }
         .accessibilityHidden(true)
     }

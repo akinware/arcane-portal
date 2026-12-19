@@ -14,6 +14,8 @@ struct AddGameStepThreeView: View {
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
     @State private var didCopyDiagnostics = false
+    @State private var fallbackTileImage: NSImage?
+    @State private var fallbackTileKey: String?
 
     let onActions: ([AddGameAction]) -> Void
 
@@ -76,9 +78,29 @@ struct AddGameStepThreeView: View {
                     if let artwork {
                         SpotlightTileArtwork(game: game, side: side, artwork: artwork, ownIconFirst: true)
                     } else {
-                        Image(nsImage: GameIconProvider.squareArt(for: game) ?? GameIconProvider.icon(for: game))
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
+                        let tileKey = "\(game.id)|\(game.url.path)"
+                        let resolved = GameIconProvider.cachedSquareArt(for: game)
+                            ?? GameIconProvider.cachedIcon(for: game)
+                            ?? (fallbackTileKey == tileKey ? fallbackTileImage : nil)
+                        ZStack {
+                            SeleneTheme.glassSolid
+                            if let resolved {
+                                Image(nsImage: resolved)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            }
+                        }
+                        .task(id: tileKey) {
+                            let image: NSImage
+                            if let square = await GameIconProvider.loadSquareArt(for: game) {
+                                image = square
+                            } else {
+                                image = await GameIconProvider.loadIcon(for: game)
+                            }
+                            guard !Task.isCancelled else { return }
+                            fallbackTileImage = image
+                            fallbackTileKey = tileKey
+                        }
                     }
                 }
                 .portingLook(viewModel.portingTileLook(game), cornerRadius: canvas.u(18))

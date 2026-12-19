@@ -58,13 +58,20 @@ struct SwitchBoxArtCover: View {
             }
             LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
             VStack(spacing: height * 0.05) {
-                Image(nsImage: icon ?? GameIconProvider.icon(for: game))
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: width * 0.66, height: width * 0.66)
-                    .clipShape(RoundedRectangle(cornerRadius: width * 0.08, style: .continuous))
-                    .shadow(color: .black.opacity(0.45), radius: width * 0.04, y: width * 0.015)
+                if let composedIcon = icon ?? GameIconProvider.cachedSquareArt(for: game) ?? GameIconProvider.cachedIcon(for: game) {
+                    Image(nsImage: composedIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: width * 0.66, height: width * 0.66)
+                        .clipShape(RoundedRectangle(cornerRadius: width * 0.08, style: .continuous))
+                        .shadow(color: .black.opacity(0.45), radius: width * 0.04, y: width * 0.015)
+                } else {
+                    RoundedRectangle(cornerRadius: width * 0.08, style: .continuous)
+                        .fill(SeleneTheme.glassSolid)
+                        .frame(width: width * 0.66, height: width * 0.66)
+                        .shadow(color: .black.opacity(0.45), radius: width * 0.04, y: width * 0.015)
+                }
                 Text(officialName ?? game.name)
                     .font(.system(size: width * 0.085, weight: .semibold))
                     .foregroundStyle(.white)
@@ -108,15 +115,30 @@ struct SwitchBoxArtCover: View {
 
     /// The banner and Title DB icon for the composed cover (both cached on disk).
     private func loadComposedArt() async {
-        if let own = GameIconProvider.squareArt(for: game) {
+        if let own = await GameIconProvider.loadSquareArt(for: game) {
+            guard !Task.isCancelled else { return }
             icon = own
-        } else if let titleId = game.titleId,
-                  let url = await artwork.automaticIcon(titleID: titleId, name: game.name) {
-            icon = await GameArtLoader.decode(at: url, maxPixelSize: 512)
+        } else {
+            guard !Task.isCancelled else { return }
+            if let titleId = game.titleId,
+               let url = await artwork.automaticIcon(titleID: titleId, name: game.name),
+               !Task.isCancelled,
+               let decoded = await GameArtLoader.decode(at: url, maxPixelSize: 512) {
+                guard !Task.isCancelled else { return }
+                icon = decoded
+            } else {
+                guard !Task.isCancelled else { return }
+                let fallback = await GameIconProvider.loadIcon(for: game)
+                guard !Task.isCancelled else { return }
+                icon = fallback
+            }
         }
         guard !Task.isCancelled, game.titleId != nil else { return }
         if let url = await artwork.fetch(titleID: titleID, remoteURL: nil, kind: .hero) {
-            banner = await GameArtLoader.decode(at: url, maxPixelSize: 640)
+            guard !Task.isCancelled else { return }
+            let decodedBanner = await GameArtLoader.decode(at: url, maxPixelSize: 640)
+            guard !Task.isCancelled else { return }
+            banner = decodedBanner
         }
     }
 }
