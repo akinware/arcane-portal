@@ -57,9 +57,9 @@ struct SettingsGamePortSection: View {
 
     @ViewBuilder
     private var storageSection: some View {
-        SettingsSubheading("Storage & External APFS SSD")
+        SettingsSubheading("Storage & External Drives")
         SeleneValueRow(
-            "GamePort data folder",
+            "Windows games folder",
             id: "gp-storage-move",
             subtitle: storageSubtitle,
             value: gp.storageInfo.root.path,
@@ -125,15 +125,16 @@ struct SettingsGamePortSection: View {
 
     @ViewBuilder
     private var enginesSection: some View {
-        SettingsSubheading("Windows Engines (SHA-256 Verified)")
+        SettingsSubheading("Windows Engines")
         ForEach(gp.engineCatalog) { entry in
             engineRow(for: entry)
         }
 
         SeleneButtonRow(
-            "Import engine manifest…",
+            "Import custom engine…",
             id: "gp-import-engine",
-            subtitle: L10n.text("Install a custom CrossOver, WineHQ, or ARM64/FEX JSON manifest."),
+            subtitle: L10n.text("Add a custom Windows engine package from a manifest file."),
+            info: L10n.text("Supports verified GamePort JSON engine manifests."),
             buttonTitle: "Import"
         ) {
             importEngineManifest()
@@ -198,7 +199,7 @@ struct SettingsGamePortSection: View {
 
     @ViewBuilder
     private var performanceToolsSection: some View {
-        SettingsSubheading("Apple D3DMetal & Performance Tools")
+        SettingsSubheading("Graphics & Performance")
         SeleneToggleRow(
             "Apple D3DMetal Licence (DirectX 12)",
             subtitle: "Required to use Apple's Game Porting Toolkit D3DMetal renderer for DirectX 12 games.",
@@ -210,11 +211,12 @@ struct SettingsGamePortSection: View {
         )
 
         SeleneButtonRow(
-            "x87sidecar (Rosetta x87 JIT · 182 KB, MIT)",
+            "x87 acceleration",
             id: "gp-x87",
             subtitle: gp.x87Installed
-                ? L10n.format("Installed (%@) — accelerates 32-bit/DX9 games under Rosetta.", [gp.x87Version ?? L10n.text("ready")])
-                : L10n.text("Not installed."),
+                ? L10n.text("Installed — speeds up 32-bit and DirectX 9 games under Rosetta.")
+                : L10n.text("Optional accelerator for older 32-bit and DirectX 9 Windows games."),
+            info: L10n.format("Powered by x87sidecar (%@ · 182 KB, MIT license).", [gp.x87Version ?? L10n.text("not installed")]),
             buttonTitle: gp.x87Installed ? "Remove" : "Install"
         ) {
             if gp.x87Installed {
@@ -225,11 +227,12 @@ struct SettingsGamePortSection: View {
         }.disabled(gp.busy != nil)
 
         SeleneButtonRow(
-            "AArchX (No-Rosetta Runner · 7.7 MB, LGPL-2.1)",
+            "Experimental translator",
             id: "gp-aarchx",
             subtitle: gp.aarchxInstalled
-                ? L10n.format("Installed (%@) — experimental macOS 26+ runner.", [gp.aarchxVersion ?? L10n.text("ready")])
-                : L10n.text("Not installed."),
+                ? L10n.text("Installed — experimental translator that runs Windows games without Rosetta.")
+                : L10n.text("Optional experimental translator for running Windows games without Rosetta on macOS 26+."),
+            info: L10n.format("Powered by AArchX (%@ · 7.7 MB, LGPL-2.1 license).", [gp.aarchxVersion ?? L10n.text("not installed")]),
             buttonTitle: gp.aarchxInstalled ? "Remove" : "Install"
         ) {
             if gp.aarchxInstalled {
@@ -264,11 +267,11 @@ struct SettingsGamePortSection: View {
         }
 
         SeleneValueRow(
-            "CrossOver (0 MB System Engine)",
+            "CrossOver",
             id: "gp-crossover",
             subtitle: gp.crossOverInstallation != nil
-                ? L10n.format("Detected CrossOver %@ · %lld 1-click bottle game(s).", [gp.crossOverInstallation?.version ?? "", Int64(gp.crossOverGames.count)])
-                : L10n.text("Optional: if installed in /Applications, GamePort uses CrossOver directly with 0 MB engine download."),
+                ? L10n.format("Detected CrossOver %@ · %lld bottle game(s).", [gp.crossOverInstallation?.version ?? "", Int64(gp.crossOverGames.count)])
+                : L10n.text("Optional: if installed in Applications, GamePort can run games with your existing CrossOver installation."),
             value: gp.crossOverInstallation != nil
                 ? L10n.format("Connected (%lld)", [Int64(gp.crossOverGames.count)])
                 : L10n.text("Not installed"),
@@ -280,22 +283,21 @@ struct SettingsGamePortSection: View {
 
     @ViewBuilder
     private var storefrontsSection: some View {
-        SettingsSubheading("Epic Games, GOG & Heroic (Zero Store Launcher)")
+        SettingsSubheading("Connected Storefronts")
         SeleneValueRow(
-            L10n.format("Epic Games (legendary %@)", [EpicStorefront.version]),
+            "Epic Games",
             id: "gp-epic",
             subtitle: gp.epicSignedIn
                 ? (gp.epicAccount.map { L10n.format("Connected as %@ · %lld Windows titles available.", [$0, Int64(gp.epicLibrary.count)]) }
                    ?? L10n.format("Connected · %lld Windows titles available.", [Int64(gp.epicLibrary.count)]))
-                : L10n.text("Native arm64 downloader & launcher — runs straight on CrossOver.app or PowerKit with zero Epic Launcher in RAM."),
-            verbatimTitle: true,
+                : L10n.text("Download and launch your Epic Games library directly without running the Epic Launcher."),
+            info: L10n.format("Uses legendary %@ (GPL-3.0 license).", [EpicStorefront.version]),
             value: gp.epicInstalled ? (gp.epicSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
             actionTitle: gp.epicInstalled ? (gp.epicSignedIn ? "Sign Out" : "Sign In") : "Install"
         ) {
             if !gp.epicInstalled {
                 installEpicLegendary()
             } else if !gp.epicSignedIn {
-                NSWorkspace.shared.open(EpicStorefront.loginURL)
                 gp.authPrompt = .epic
             } else {
                 signOutEpic()
@@ -303,17 +305,20 @@ struct SettingsGamePortSection: View {
         }
 
         SeleneValueRow(
-            L10n.format("GOG (gogdl %@ · DRM-Free)", [GOGStorefront.version]),
+            "GOG",
             id: "gp-gog",
-            subtitle: L10n.text("Native arm64 DRM-free GOG downloader — launches directly with zero GOG Galaxy."),
-            verbatimTitle: true,
+            subtitle: gp.gogSignedIn
+                ? (gp.gogLibrary.isEmpty
+                    ? L10n.text("Connected · DRM-free Windows downloads ready.")
+                    : L10n.format("Connected · %lld Windows titles available.", [Int64(gp.gogLibrary.count)]))
+                : L10n.text("Download and launch DRM-free GOG games directly without running GOG Galaxy."),
+            info: L10n.format("Uses gogdl %@ (GPL-3.0 license).", [GOGStorefront.version]),
             value: gp.gogInstalled ? (gp.gogSignedIn ? L10n.text("Connected") : L10n.text("Installed")) : L10n.text("Not Installed"),
             actionTitle: gp.gogInstalled ? (gp.gogSignedIn ? "Sign Out" : "Sign In") : "Install"
         ) {
             if !gp.gogInstalled {
                 installGOGTool()
             } else if !gp.gogSignedIn {
-                NSWorkspace.shared.open(GOGStorefront.loginURL)
                 gp.authPrompt = .gog
             } else {
                 gp.gameport.gog.signOut()
@@ -324,14 +329,15 @@ struct SettingsGamePortSection: View {
 
     @ViewBuilder
     private var bridgeAndDownloadsSection: some View {
-        SettingsSubheading("GamePort Steam Bridge (Zero Windows Steam)")
+        SettingsSubheading("Steam Integration")
         SeleneValueRow(
-            "Clean-Room Mac Steam Bridge",
+            "Mac Steam Integration",
             id: "gp-bridge",
-            subtitle: gp.bridgeStatus.readinessSummary,
+            subtitle: GamePortDisplay.steamBridgeSummary(for: gp.bridgeStatus),
+            info: L10n.text("Connects Windows games directly to your native Mac Steam client without running Windows Steam."),
             value: gp.bridgeStatus.isReadyToLaunch
                 ? L10n.text("Ready")
-                : (gp.bridgeStatus.overlayInstalled ? L10n.text("Needs Mac Steam") : L10n.text("Not Built")),
+                : (gp.bridgeStatus.overlayInstalled ? L10n.text("Needs Mac Steam") : L10n.text("Not Set Up")),
             actionTitle: gp.bridgeStatus.overlayInstalled && !gp.installedEngines.isEmpty ? "Self-Test" : "Refresh"
         ) {
             if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
@@ -352,10 +358,10 @@ struct SettingsGamePortSection: View {
         }
 
         SeleneValueRow(
-            L10n.format("In-App Steam Downloads (DepotDownloader %@)", [DepotDownloaderTool.version]),
+            "In-App Steam Downloads",
             id: "gp-steam-downloads",
             subtitle: L10n.text("Downloads Windows Steam games inside Arcane Portal. Sign in once with the Steam Mobile App QR code — no password, no Windows Steam."),
-            verbatimTitle: true,
+            info: L10n.format("Uses DepotDownloader %@ (GPL-2.0 license).", [DepotDownloaderTool.version]),
             value: steamDownloadAccountSummary,
             actionTitle: gp.gameport.steamQRDownloader.tool.rememberedAccounts().isEmpty ? "Refresh" : "Sign Out"
         ) {
@@ -511,7 +517,7 @@ struct SettingsGamePortSection: View {
             }
         }
 
-        actions.append(.init(id: "gp-import-engine", title: "Import engine manifest…", rowID: "gp-import-engine", isEnabled: idle) {
+        actions.append(.init(id: "gp-import-engine", title: "Import custom engine…", rowID: "gp-import-engine", isEnabled: idle) {
             importEngineManifest()
         })
 
@@ -527,7 +533,7 @@ struct SettingsGamePortSection: View {
             setD3DMetalLicense(accepted: !gp.gptkAccepted)
         })
 
-        actions.append(.init(id: "gp-x87", title: "x87sidecar", rowID: "gp-x87", isEnabled: idle) {
+        actions.append(.init(id: "gp-x87", title: "x87 acceleration", rowID: "gp-x87", isEnabled: idle) {
             if gp.x87Installed {
                 removeX87Sidecar()
             } else {
@@ -535,7 +541,7 @@ struct SettingsGamePortSection: View {
             }
         })
 
-        actions.append(.init(id: "gp-aarchx", title: "AArchX", rowID: "gp-aarchx", isEnabled: idle) {
+        actions.append(.init(id: "gp-aarchx", title: "Experimental translator", rowID: "gp-aarchx", isEnabled: idle) {
             if gp.aarchxInstalled {
                 removeAArchX()
             } else {
@@ -553,7 +559,7 @@ struct SettingsGamePortSection: View {
             else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
         })
 
-        actions.append(.init(id: "gp-crossover", title: "CrossOver (0 MB System Engine)", rowID: "gp-crossover") {
+        actions.append(.init(id: "gp-crossover", title: "CrossOver", rowID: "gp-crossover") {
             gp.refresh()
         })
 
@@ -561,7 +567,6 @@ struct SettingsGamePortSection: View {
             if !gp.epicInstalled {
                 installEpicLegendary()
             } else if !gp.epicSignedIn {
-                NSWorkspace.shared.open(EpicStorefront.loginURL)
                 gp.authPrompt = .epic
             } else {
                 signOutEpic()
@@ -572,7 +577,6 @@ struct SettingsGamePortSection: View {
             if !gp.gogInstalled {
                 installGOGTool()
             } else if !gp.gogSignedIn {
-                NSWorkspace.shared.open(GOGStorefront.loginURL)
                 gp.authPrompt = .gog
             } else {
                 gp.gameport.gog.signOut()
@@ -580,7 +584,7 @@ struct SettingsGamePortSection: View {
             }
         })
 
-        actions.append(.init(id: "gp-bridge", title: "Clean-Room Mac Steam Bridge", rowID: "gp-bridge", isEnabled: idle) {
+        actions.append(.init(id: "gp-bridge", title: "Mac Steam Integration", rowID: "gp-bridge", isEnabled: idle) {
             if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
                 probeSteamBridge(engine: engine)
             } else {
@@ -676,9 +680,9 @@ struct SettingsGamePortSection: View {
             try gp.gameport.x87sidecar.remove()
         } catch {
             reportSettingsError(
-                title: "Could not remove x87sidecar",
+                title: L10n.text("Could not remove x87 acceleration"),
                 error: error,
-                fallback: "GamePort could not remove x87sidecar. Close any running Windows games and try again.",
+                fallback: L10n.text("GamePort could not remove x87 acceleration. Close any running Windows games and try again."),
                 retry: { removeX87Sidecar() }
             )
         }
@@ -690,9 +694,9 @@ struct SettingsGamePortSection: View {
             try gp.gameport.aarchx.remove()
         } catch {
             reportSettingsError(
-                title: "Could not remove AArchX",
+                title: L10n.text("Could not remove experimental translator"),
                 error: error,
-                fallback: "GamePort could not remove AArchX. Close any running Windows games and try again.",
+                fallback: L10n.text("GamePort could not remove the experimental translator. Close any running Windows games and try again."),
                 retry: { removeAArchX() }
             )
         }
@@ -762,87 +766,87 @@ struct SettingsGamePortSection: View {
 
     private func installX87Sidecar() {
         gp.job(
-            "Installing x87sidecar",
+            L10n.text("Installing x87 acceleration"),
             onError: { error in
                 reportSettingsError(
-                    title: "Could not install x87sidecar",
+                    title: L10n.text("Could not install x87 acceleration"),
                     error: error,
-                    fallback: "GamePort could not download or install x87sidecar. Check your internet connection and try again.",
+                    fallback: L10n.text("GamePort could not download or install x87 acceleration. Check your internet connection and try again."),
                     retry: { installX87Sidecar() }
                 )
             }
         ) { k, p in
             _ = try await k.x87sidecar.install(progress: p)
-            return "x87sidecar installed"
+            return L10n.text("x87 acceleration installed")
         }
     }
 
     private func installAArchX() {
         gp.job(
-            "Installing AArchX",
+            L10n.text("Installing experimental translator"),
             onError: { error in
                 reportSettingsError(
-                    title: "Could not install AArchX",
+                    title: L10n.text("Could not install experimental translator"),
                     error: error,
-                    fallback: "GamePort could not download or install AArchX. Check your internet connection and try again.",
+                    fallback: L10n.text("GamePort could not download or install the experimental translator. Check your internet connection and try again."),
                     retry: { installAArchX() }
                 )
             }
         ) { k, p in
             _ = try await k.aarchx.install(progress: p)
-            return "AArchX installed"
+            return L10n.text("Experimental translator installed")
         }
     }
 
     private func installEpicLegendary() {
         gp.job(
-            "Installing Epic legendary",
+            L10n.text("Installing Epic Games support"),
             onError: { error in
                 reportSettingsError(
-                    title: "Could not install Epic Games tool",
+                    title: L10n.text("Could not install Epic Games support"),
                     error: error,
-                    fallback: "GamePort could not download or install Epic legendary. Check your internet connection and try again.",
+                    fallback: L10n.text("GamePort could not download or install Epic Games support. Check your internet connection and try again."),
                     retry: { installEpicLegendary() }
                 )
             }
         ) { k, p in
             _ = try await k.epic.install(progress: p)
-            return "Epic legendary installed"
+            return L10n.text("Epic Games support installed")
         }
     }
 
     private func installGOGTool() {
         gp.job(
-            "Installing GOG gogdl",
+            L10n.text("Installing GOG support"),
             onError: { error in
                 reportSettingsError(
-                    title: "Could not install GOG tool",
+                    title: L10n.text("Could not install GOG support"),
                     error: error,
-                    fallback: "GamePort could not download or install GOG gogdl. Check your internet connection and try again.",
+                    fallback: L10n.text("GamePort could not download or install GOG support. Check your internet connection and try again."),
                     retry: { installGOGTool() }
                 )
             }
         ) { k, p in
             _ = try await k.gog.install(progress: p)
-            return "GOG gogdl installed"
+            return L10n.text("GOG support installed")
         }
     }
 
     private func probeSteamBridge(engine: InstalledEngine) {
         gp.job(
-            "Probing Steam Bridge",
+            L10n.text("Testing Mac Steam integration"),
             onError: { error in
                 reportSettingsError(
-                    title: "Steam Bridge self-test failed",
+                    title: L10n.text("Mac Steam self-test failed"),
                     error: error,
-                    fallback: "The Steam Bridge self-test did not pass. Make sure Mac Steam is installed and try again.",
+                    fallback: L10n.text("The Mac Steam self-test did not pass. Make sure Steam for Mac is installed and try again."),
                     retry: { probeSteamBridge(engine: engine) }
                 )
             }
         ) { k, _ in
             let useMock = k.steamBridge.status().steamClientDylib == nil
             let res = try k.steamBridge.probe(engine: engine, mockMode: useMock)
-            if res.success { return "Bridge OK on \(res.engineID)" }
+            if res.success { return L10n.text("Mac Steam integration is ready") }
             throw GamePortError.process("Bridge probe", res.exitCode)
         }
     }

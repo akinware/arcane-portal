@@ -69,6 +69,9 @@ final class GamePortConsoleModel: ObservableObject {
     @Published var gogSignedIn = false
     @Published var storefrontGames: [StorefrontGame] = []
     @Published var epicLibrary: [StorefrontGame] = []
+    @Published var gogLibrary: [StorefrontGame] = []
+    @Published var gogLibraryLoading = false
+    @Published var gogLibraryError: String?
     @Published var matchedOwnedSteamRecipes: [Recipe] = []
     @Published var unifiedGames: [UnifiedHubGame] = []
     @Published var unifiedGamesByID: [UUID: UnifiedHubGame] = [:]
@@ -214,6 +217,13 @@ final class GamePortConsoleModel: ObservableObject {
             epicAccount = nil
             epicLibrary = []
         }
+        if gogInstalled && gogSignedIn {
+            refreshGOGLibrary()
+        } else {
+            gogLibrary = []
+            gogLibraryLoading = false
+            gogLibraryError = nil
+        }
     }
 
     func rebuildUnifiedGames() {
@@ -280,6 +290,112 @@ final class GamePortConsoleModel: ObservableObject {
                 self.rebuildUnifiedGames()
             }
         }
+    }
+
+    func refreshGOGLibrary() {
+        let gog = gameport.gog
+        guard gog.isInstalled, gog.isSignedIn else {
+            gogLibrary = []
+            gogLibraryLoading = false
+            gogLibraryError = nil
+            return
+        }
+        gogLibraryLoading = true
+        gogLibraryError = nil
+        Task.detached(priority: .utility) {
+            let installed = gog.listInstalled()
+            let installedByID = Dictionary(installed.map { ($0.appID, $0) }, uniquingKeysWith: { first, _ in first })
+            let result = await Self.fetchOwnedGOGGames(gog: gog, installedByID: installedByID)
+            await MainActor.run {
+                self.gogLibraryLoading = false
+                switch result {
+                case .success(let games):
+                    self.gogLibrary = games
+                    self.gogLibraryError = nil
+                case .failure(let message):
+                    self.gogLibrary = installed
+                    self.gogLibraryError = message
+                }
+            }
+        }
+    }
+
+    private enum GOGLibraryFetchResult: Sendable {
+        case success([StorefrontGame])
+        case failure(String)
+    }
+
+    private static func fetchOwnedGOGGames(
+        gog: GOGStorefront,
+        installedByID: [String: StorefrontGame]
+    ) async -> GOGLibraryFetchResult {
+        guard let tokenData = try? Data(contentsOf: gog.authConfigURL),
+              let token = GOGAuthTokenReader.accessToken(from: tokenData) else {
+            return .failure(L10n.text("Sign in to GOG again to load your library."))
+        }
+
+        let session = URLSession(configuration: .ephemeral)
+        var allEntries: [GOGCatalogEntry] = []
+        var page = 1
+        var totalPages = 1
+        let maxPages = 25
+
+        while page <= totalPages && page <= maxPages {
+            guard let url = URL(string: "https://embed.gog.com/account/getFilteredProducts?mediaType=1&sortBy=title&page=\(page)") else {
+                break
+            }
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.timeoutInterval = 15
+
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse {
+                    if http.statusCode == 401 || http.statusCode == 403 {
+                        return .failure(L10n.text("Your GOG session expired. Sign in to GOG again to refresh your library."))
+                    }
+                    guard (200..<300).contains(http.statusCode) else {
+                        return .failure(L10n.text("Could not load your GOG library right now. Try refreshing again."))
+                    }
+                }
+                guard let parsed = GOGLibraryParser.parseFilteredProducts(data) else {
+                    return .failure(L10n.text("Could not read your GOG library response. Try refreshing again."))
+                }
+                allEntries.append(contentsOf: parsed.entries.filter(\.supportsWindows))
+                totalPages = parsed.totalPages
+                page += 1
+            } catch {
+                return .failure(GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: L10n.text("Could not load your GOG library right now. Check your internet connection and try again.")
+                ))
+            }
+        }
+
+        var games: [StorefrontGame] = []
+        var seenIDs = Set<String>()
+        for entry in allEntries where seenIDs.insert(entry.id).inserted {
+            let inst = installedByID[entry.id]
+            games.append(StorefrontGame(
+                store: .gog,
+                appID: entry.id,
+                title: entry.title,
+                installPath: inst?.installPath,
+                executableRelativePath: inst?.executableRelativePath,
+                version: inst?.version,
+                artworkURL: entry.artworkURL,
+                sizeBytes: inst?.sizeBytes
+            ))
+        }
+        for (id, inst) in installedByID where seenIDs.insert(id).inserted {
+            games.append(inst)
+        }
+        games.sort {
+            if $0.isInstalled != $1.isInstalled { return $0.isInstalled }
+            return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+        return .success(games)
     }
 
     func refreshCommunityVerdicts() {
@@ -456,6 +572,13 @@ final class GamePortConsoleModel: ObservableObject {
             }
         ) { kit, progress in
             _ = try await kit.epic.download(appName: game.appID, progress: progress)
+            return "Downloaded \(game.title)"
+        }
+    }
+
+    func downloadGOGGame(_ game: StorefrontGame) {
+        job("Downloading \(game.title) (GOG)") { kit, progress in
+            _ = try await kit.gog.download(gameID: game.appID, progress: progress)
             return "Downloaded \(game.title)"
         }
     }
