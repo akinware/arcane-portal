@@ -12,6 +12,7 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Changed
 
+- **Non-blocking GamePort library and playtime refreshes.** `GamePortConsoleModel` now computes storage, engine, bottle, launcher, artwork, depot, and playtime scans in coalesced background snapshots (`CoalescedSnapshotRefresh`) instead of synchronously on `@MainActor`, keeping startup animations, drive mounts, Settings edits, and post-game playtime updates responsive while discarding stale snapshots.
 - **Faster library and playtime lookups.** `PlaySessionStore` now indexes per-game session aggregates so browsing Spotlight, Collection, Search, Game Details, and the Windows hub no longer linearly scans recent sessions on every refresh.
 
 ### Fixed
