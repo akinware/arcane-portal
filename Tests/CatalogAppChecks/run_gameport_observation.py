@@ -369,7 +369,7 @@ final class ObservableConsoleModel {
     }
 
     func refreshAsync() async {
-        await refreshCoordinator.requestAsync()
+        _ = await refreshCoordinator.requestAsync()
     }
 
     func applyRefreshSnapshot(_ snapshot: StubSnapshot) {

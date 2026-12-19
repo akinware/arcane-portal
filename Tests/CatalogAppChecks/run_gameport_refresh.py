@@ -397,7 +397,7 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
 
         // Release DriveB FIRST, then stale DriveA AFTERWARDS (out-of-order stale completion).
         await switchGate.release("/Volumes/DriveB/GamePort")
-        await waiter.value
+        _ = await waiter.value
         await switchGate.release("/Volumes/DriveA/GamePort")
         while coalescer.completedScans < 2 {
             try? await Task.sleep(nanoseconds: 5_000_000)
@@ -439,65 +439,72 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
                 "late completion after dismissal cancel() was discarded without applying")
 
         // 6. Job + refreshAsync() root-switch supersession must not run stale then() on B
+        @MainActor final class JobSwitchState {
+            var root = "/Volumes/DriveA"
+            var contextGen: UInt64 = 0
+            var catalog: [String: String] = [:]
+            var staleThenFired = 0
+        }
+        let jobState = JobSwitchState()
         let jobGate = KeyedGate()
-        var jobRoot = "/Volumes/DriveA"
-        var jobContextGen: UInt64 = 0
-        var jobCatalog: [String: String] = [:]
         let jobDisk: [String: [String: String]] = [
             "/Volumes/DriveA": ["a": "A"],
             "/Volumes/DriveB": ["b": "B"],
         ]
         let jobCoalescer = CoalescedSnapshotRefresh<[String: String], [String: String]>(
-            initialRootKey: jobRoot,
-            makeInput: { (jobRoot, jobDisk[jobRoot] ?? [:]) },
+            initialRootKey: jobState.root,
+            makeInput: { (jobState.root, jobDisk[jobState.root] ?? [:]) },
             work: { pass in
                 await jobGate.enter("\(pass.rootKey)#\(pass.generation)")
                 return pass.input
             },
             apply: { snapshot in
-                jobCatalog = snapshot.output
+                jobState.catalog = snapshot.output
             }
         )
-        var staleThenFired = 0
-        let capturedRoot = jobRoot
-        let capturedGen = jobContextGen
+        let capturedRoot = jobState.root
+        let capturedGen = jobState.contextGen
         let jobWaiter = Task { @MainActor () -> SnapshotRefreshOutcome in
             let outcome = await jobCoalescer.requestAsync()
-            if outcome == .published && jobRoot == capturedRoot && jobContextGen == capturedGen {
-                staleThenFired += 1
+            if outcome == .published && jobState.root == capturedRoot && jobState.contextGen == capturedGen {
+                jobState.staleThenFired += 1
             }
             return outcome
         }
         await jobGate.waitForEnter("/Volumes/DriveA#1")
         // Switch to DriveB while DriveB's scan is also blocked
-        jobContextGen &+= 1
-        jobRoot = "/Volumes/DriveB"
-        jobCoalescer.invalidate(rootKey: jobRoot)
+        jobState.contextGen &+= 1
+        jobState.root = "/Volumes/DriveB"
+        jobCoalescer.invalidate(rootKey: jobState.root)
         jobCoalescer.request()
         await jobGate.waitForEnter("/Volumes/DriveB#3")
         let switchedOutcome = await jobWaiter.value
         require(switchedOutcome == .superseded, "root switch during job refresh resumed waiter with .superseded")
-        require(staleThenFired == 0, "root switch during job refresh did not fire stale then() on B")
+        require(jobState.staleThenFired == 0, "root switch during job refresh did not fire stale then() on B")
         await jobGate.release("/Volumes/DriveB#3")
         await jobGate.release("/Volumes/DriveA#1")
         while jobCoalescer.completedScans < 2 {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
-        require(jobCatalog == ["b": "B"] && staleThenFired == 0, "after DriveB published and stale DriveA finished, stale then() never ran")
+        require(jobState.catalog == ["b": "B"] && jobState.staleThenFired == 0,
+                "after DriveB published and stale DriveA finished, stale then() never ran")
 
         // 7. OrderedEventResolver: older mount returning B after newer unmount returning A stays on A (both orders + invalidate/cancel)
+        @MainActor final class ResolverState {
+            var activeRoot = "/Volumes/A"
+            var deliveredRoots: [String] = []
+        }
+        let resState = ResolverState()
         let resGate = KeyedGate()
         let resolver = OrderedEventResolver<String>(priority: .userInitiated)
-        var activeStorageRoot = "/Volumes/A"
-        var deliveredRoots: [String] = []
         resolver.resolve(
             work: {
                 await resGate.enter("mount-B")
                 return "/Volumes/B"
             },
             deliver: { wanted in
-                deliveredRoots.append(wanted)
-                activeStorageRoot = wanted
+                resState.deliveredRoots.append(wanted)
+                resState.activeRoot = wanted
             }
         )
         await resGate.waitForEnter("mount-B")
@@ -507,8 +514,8 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
                 return "/Volumes/A"
             },
             deliver: { wanted in
-                deliveredRoots.append(wanted)
-                activeStorageRoot = wanted
+                resState.deliveredRoots.append(wanted)
+                resState.activeRoot = wanted
             }
         )
         await resGate.waitForEnter("unmount-A")
@@ -520,7 +527,7 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
         while resolver.completedResolutions < 2 {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
-        require(activeStorageRoot == "/Volumes/A" && deliveredRoots == ["/Volumes/A"] && resolver.discardedResolutions == 1,
+        require(resState.activeRoot == "/Volumes/A" && resState.deliveredRoots == ["/Volumes/A"] && resolver.discardedResolutions == 1,
                 "OrderedEventResolver discarded late mount B after newer unmount A kept same root")
 
         // Explicit invalidate() and cancel() discard pending resolutions
@@ -530,8 +537,8 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
                 return "/Volumes/B"
             },
             deliver: { wanted in
-                deliveredRoots.append(wanted)
-                activeStorageRoot = wanted
+                resState.deliveredRoots.append(wanted)
+                resState.activeRoot = wanted
             }
         )
         await resGate.waitForEnter("explicit-B")
@@ -540,7 +547,7 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
         while resolver.completedResolutions < 3 {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
-        require(activeStorageRoot == "/Volumes/A" && resolver.discardedResolutions == 2,
+        require(resState.activeRoot == "/Volumes/A" && resolver.discardedResolutions == 2,
                 "OrderedEventResolver.invalidate() discarded pending resolution on explicit folder change")
 
         exit(failures == 0 ? 0 : 1)
