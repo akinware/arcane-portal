@@ -4,10 +4,10 @@
 Compile the actual receiver, input prelude and render/reveal methods. Only their
 surrounding view state and Metal submission/presentation boundary are substituted.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN

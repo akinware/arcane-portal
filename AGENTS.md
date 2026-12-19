@@ -74,6 +74,9 @@ Name a branch after its topic (for example `storage-move` or `0.3.0`). Never nam
 The user performs interactive app and game checks. Never use computer-use tools or other UI automation. Agents run automated tests and build/install the app, then report any manual checks that remain.
 
 ```bash
+ruff check scripts/ Tests/
+for script in scripts/*.sh; do bash -n "$script"; done
+shellcheck scripts/*.sh
 python3 scripts/check_publication.py
 python3 scripts/check_localizations.py
 python3 -m unittest discover -s Tests/PublicationChecks
@@ -91,6 +94,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swiftc \
 bash scripts/build_app.sh
 codesign --verify --deep --strict "$HOME/Applications/Arcane Portal Dev.app"
 ```
+
+Run `pre-commit run --all-files` (or install hooks with `pre-commit install`) to run the same Python, shell, and file-hygiene checks locally before committing.
 
 Development builds install as **Arcane Portal Dev** (`~/Applications/Arcane Portal Dev.app`), the maintainer's test copy. Never build over, replace or test in a released copy (`~/Applications/Arcane Portal.app`), which is installed from GitHub and updates itself, or in the upstream Arcane app.
 
