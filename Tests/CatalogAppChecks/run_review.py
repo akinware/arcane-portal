@@ -101,6 +101,24 @@ struct SpotlightPageModel { var links = [1]; var more: [Int] = [] }
     func stop() {}
     func clearGame() { game = nil }
 }
+struct UnifiedHubGame: Equatable {
+    let id: UUID
+    let title: String
+    var playable: Bool = true
+}
+enum PlayedGame: Equatable {
+    case nxnative(PortedGame)
+    case steam(CatalogGame)
+    case windows(UnifiedHubGame)
+}
+@MainActor final class GamePortConsoleModel {
+    struct LaunchState { var isLaunching = false }
+    struct PlayRoute { let isPlayable: Bool }
+    static let shared = GamePortConsoleModel()
+    var busy: String? = nil
+    var launchState = LaunchState()
+    func playRoute(for game: UnifiedHubGame) -> PlayRoute { PlayRoute(isPlayable: game.playable) }
+}
 @MainActor final class ViewModel {
     var spotlight = SpotlightState(focus: .actions)
     var showSetupCheck = false
@@ -113,7 +131,15 @@ struct SpotlightPageModel { var links = [1]; var more: [Int] = [] }
     var isBuilding = false
     var catalogBuildRecoveries: [Int] = []
     var currentFocusedCatalogGame: CatalogGame?
+    var currentFocusedWindowsGame: UnifiedHubGame?
     var currentFocusedGame: PortedGame? { currentFocusedCatalogGame?.nxnativeGame }
+    var currentFocusedPlayedGame: PlayedGame? {
+        if let catalog = currentFocusedCatalogGame {
+            if let native = catalog.nxnativeGame { return .nxnative(native) }
+            if catalog.integration == .steam { return .steam(catalog) }
+        }
+        return currentFocusedWindowsGame.map(PlayedGame.windows)
+    }
     func requestLaunchOverlayDismiss() { launchDismissRequests += 1 }
 }
 @MainActor final class SoundEffectService {
@@ -345,7 +371,22 @@ final class NativeMenus { var isTracking = false }
         menu.viewModel.currentFocusedCatalogGame = .init(steam: .init(appID: 42, name: "Fixture"))
         require(menu.availability().details, "Steam Details must remain available in Spotlight")
         menu.router.route = .collection
-        require(!menu.availability().details, "Steam must not acquire a separate Details screen in Collection")
+        require(menu.availability().details, "Steam Details must hand off to Spotlight from Collection")
+        menu.viewModel.currentFocusedCatalogGame = nil
+        menu.viewModel.currentFocusedWindowsGame = UnifiedHubGame(id: UUID(), title: "Windows Fixture", playable: true)
+        menu.router.route = .library
+        let winSpotlight = menu.availability()
+        require(winSpotlight.play && winSpotlight.details && winSpotlight.options,
+                "Windows games must enable Play, Details, and Game Options on Spotlight")
+        menu.router.route = .collection
+        let winCollection = menu.availability()
+        require(winCollection.play && winCollection.details && winCollection.options,
+                "Windows games must enable Play, Details, and Game Options on Collection")
+        menu.viewModel.currentFocusedWindowsGame = UnifiedHubGame(id: UUID(), title: "Unplayable Windows Fixture", playable: false)
+        let unplayableWin = menu.availability()
+        require(!unplayableWin.play && unplayableWin.details && unplayableWin.options,
+                "Unplayable Windows games must disable Play while keeping Details and Game Options enabled")
+        menu.viewModel.currentFocusedWindowsGame = nil
 
         let input = MenuHost()
         input.connectController()

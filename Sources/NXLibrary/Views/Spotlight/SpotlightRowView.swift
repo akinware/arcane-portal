@@ -251,16 +251,18 @@ struct SpotlightRowView: View {
         }
     }
 
+    static func emptyGuidance(for filter: LibraryFilter) -> (title: String, hint: String) {
+        switch filter {
+        case .installed: return (L10n.text("Nothing installed"), L10n.text("Build a game and it shows up here."))
+        case .recentlyPlayed: return (L10n.text("Nothing played lately"), L10n.text("Games you play show up here."))
+        case .favorites: return (L10n.text("No favorites yet"), L10n.text("Choose the heart on a game to add it to your favorites."))
+        case .notPlayed: return (L10n.text("You've started everything"), L10n.text("Every game in your library has been played at least once."))
+        case .all: return (L10n.text("No games yet"), L10n.text("Add a game to start your collection."))
+        }
+    }
+
     private func emptyMessage(_ filter: LibraryFilter) -> some View {
-        let (title, hint): (String, String) = {
-            switch filter {
-            case .installed: return (L10n.text("Nothing installed"), L10n.text("Build a game and it shows up here."))
-            case .recentlyPlayed: return (L10n.text("Nothing played lately"), L10n.text("Games you play show up here."))
-            case .favorites: return (L10n.text("No favorites yet"), L10n.text("Choose the heart on a game to add it to your favorites."))
-            case .notPlayed: return (L10n.text("You've started everything"), L10n.text("Every game in your library has been played at least once."))
-            case .all: return (L10n.text("No games yet"), L10n.text("Add a game to start your collection."))
-            }
-        }()
+        let (title, hint) = Self.emptyGuidance(for: filter)
         return VStack(alignment: .leading, spacing: canvas.u(6)) {
             Text(title).seleneFont(22, .medium).foregroundColor(SeleneTheme.ink90)
             Text(hint).seleneFont(16).foregroundColor(SeleneTheme.ink60)
