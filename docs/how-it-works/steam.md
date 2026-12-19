@@ -253,8 +253,10 @@ d'installazione negli stati non disponibili.
   Solo HTTPS, niente redirect, al massimo sei trasferimenti insieme (gli altri aspettano in coda e si annullano se
   la loro vista sparisce), 20 s per richiesta, ripiego sui dati validi già in cache.
 - Sfondo automatico (`SteamBackdropChoice`): immagini in formato schermo (Xbox, GOG, TheGamesDB, poi la fan art
-  LaunchBox), poi il primo screenshot, per ultimo il banner della libreria Steam ritagliato. La scelta del giocatore
-  vince sempre; svuotare la cache artwork ricalcola la scelta automatica.
+  LaunchBox), poi il primo screenshot, per ultimo il banner della libreria Steam ritagliato. I candidati vengono
+  sondati in parallelo (al massimo tre alla volta) mantenendo l'ordine di priorità, annullando le sonde residue appena
+  vince il candidato più alto e salvando direttamente in `ArtworkStore` i byte già scaricati senza un secondo download.
+  La scelta del giocatore vince sempre; svuotare la cache artwork ricalcola la scelta automatica.
 - Le immagini si decodificano fuori dal thread principale (`GameArtLoader.decode`) alle misure dei giochi Switch
   (sfondo 2560 px, logo 1600, copertina 900, icona 512): un `NSImage(contentsOf:)` si decodificava al primo disegno e
   costava a quel frame 40–60 ms.
