@@ -4,13 +4,14 @@
 Run after Core is ready and built with testing enabled. This script only compiles
 its helper against .build/debug/NXLibraryCore.o; it never builds or opens the app.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN as LIBRARY
+
 SLOTS = ['account', 'device', *[f'user{i}' for i in range(2, 9)], 'users']
 CRASH = 86
 
@@ -145,7 +146,7 @@ def main():
         env = dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(LIBRARY))
 
         def run(mode, fixture, argument='-', expected=0):
-            result = subprocess.run([str(binary), mode, str(fixture), argument],
+            result = subprocess.run([str(binary), mode, str(fixture), argument], check=False,
                                     env=env, capture_output=True, text=True, timeout=30)
             if result.returncode != expected:
                 raise RuntimeError(f'{mode} {argument}: exit {result.returncode}, expected {expected}\n'

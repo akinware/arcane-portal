@@ -1,9 +1,9 @@
 import importlib.util
 import json
 import plistlib
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts/check_localizations.py'
 

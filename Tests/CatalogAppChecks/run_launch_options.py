@@ -6,10 +6,10 @@ against `NXLibraryCore` and `ArcanePorting`, and verifies legacy decode, migrati
 presentation/URL hand-off, Steam reconciliation, Windows sidecar persistence, and relaunch.
 Run after `swift test --build-system swiftbuild`, like `run_startup_recovery.py`.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN

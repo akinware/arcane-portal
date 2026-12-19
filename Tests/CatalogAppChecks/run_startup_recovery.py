@@ -4,13 +4,14 @@
 Only profile selection/preparation and shell construction are substituted. The
 catalog, conflict candidates, archives and recovery operations are real Core I/O.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
+
 source = (ROOT / 'Sources/NXLibrary/Views/Launch/DevelopmentStartupView.swift').read_text()
 start = source.index('@MainActor\nfinal class DevelopmentStartup:')
 end = source.index('\nprivate enum DevelopmentStartupFailure:', start)
