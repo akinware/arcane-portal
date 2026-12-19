@@ -10,6 +10,10 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 - **Release checksums (`SHA256SUMS.txt`).** `scripts/release.sh` now writes and verifies `work/release/SHA256SUMS.txt` for both `ArcanePortal-<version>.dmg` and `NXLibrary-<version>.zip`, prints both SHA-256 digests during dry runs and uploads `SHA256SUMS.txt` alongside the archives when publishing.
 
+### Changed
+
+- **Faster library and playtime lookups.** `PlaySessionStore` now indexes per-game session aggregates so browsing Spotlight, Collection, Search, Game Details, and the Windows hub no longer linearly scans recent sessions on every refresh.
+
 ## 0.3.13 — 2026-12-18
 
 ### Added
