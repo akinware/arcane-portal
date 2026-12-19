@@ -9,7 +9,6 @@ import unicodedata
 import zipfile
 import zlib
 
-
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_EXPANSION = 2 * 1024 * 1024 * 1024
 MAX_ENTRIES = 30_000

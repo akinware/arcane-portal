@@ -4,10 +4,10 @@
 Only the surrounding app and notification transport are substituted. Preferences
 use a unique synthetic domain; no player profile or game data is read.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 source = ''.join(p.read_text() for p in sorted((ROOT / 'Sources/NXLibrary/ViewModels').glob('AppViewModel*.swift')))

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Evaluate actual common header bodies without a window or app stores."""
+import os
+import subprocess
+import tempfile
 from pathlib import Path
-import subprocess,tempfile,os
+
 ROOT=Path(__file__).resolve().parents[2]
 from products import BIN
+
 files=[ROOT/'Sources/NXLibrary/Views/Components/GameLogoArea.swift', ROOT/'Sources/NXLibrary/Views/Components/GamePrimaryActions.swift']
 actual='\n'.join(p.read_text() for p in files)
 host='''import SwiftUI

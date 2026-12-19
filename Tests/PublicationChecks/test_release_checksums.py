@@ -1,10 +1,9 @@
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEASE_SCRIPT = REPO_ROOT / "scripts/release.sh"
@@ -16,6 +15,7 @@ class ReleaseChecksumsTests(unittest.TestCase):
             ["bash", "-n", str(RELEASE_SCRIPT)],
             capture_output=True,
             text=True,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -58,6 +58,7 @@ class ReleaseChecksumsTests(unittest.TestCase):
                 ],
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertEqual(gen.returncode, 0, gen.stderr)
             self.assertIn("ArcanePortal-0.3.13.dmg: OK", gen.stdout)
@@ -80,6 +81,7 @@ class ReleaseChecksumsTests(unittest.TestCase):
                 cwd=out,
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("ArcanePortal-0.3.13.dmg: FAILED", bad.stdout)
