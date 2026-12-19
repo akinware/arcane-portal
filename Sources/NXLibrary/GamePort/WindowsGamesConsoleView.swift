@@ -10,7 +10,7 @@ import SwiftUI
 struct WindowsGamesConsoleView: View {
     let viewModel: AppViewModel
     @ObservedObject var router: AppRouter
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let showsHints: Bool
 
     enum FilterTab: String, CaseIterable, Identifiable {
@@ -172,6 +172,7 @@ struct WindowsGamesConsoleView: View {
             installKeyMonitor()
         }
         .onDisappear {
+            cancelSteamSearch()
             resetBannerAnnouncements()
             removeKeyMonitor()
         }
@@ -1880,10 +1881,18 @@ struct WindowsGamesConsoleView: View {
 
     // MARK: - Steam Store Search
 
-    private func openAddSteamOverlay(prefill: String) {
-        let trimmed = prefill.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func cancelSteamSearch() {
         steamSearchTask?.cancel()
         steamSearchTask = nil
+        steamSearchGeneration += 1
+        if steamSearchPhase.isLoading {
+            steamSearchPhase = steamResults.isEmpty ? .idle : .loaded
+        }
+    }
+
+    private func openAddSteamOverlay(prefill: String) {
+        let trimmed = prefill.trimmingCharacters(in: .whitespacesAndNewlines)
+        cancelSteamSearch()
         steamAddError = nil
         if !trimmed.isEmpty {
             steamSearch = trimmed
@@ -1898,9 +1907,7 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func clearSteamSearch() {
-        steamSearchTask?.cancel()
-        steamSearchTask = nil
-        steamSearchGeneration += 1
+        cancelSteamSearch()
         steamSearch = ""
         steamResults = []
         steamAddError = nil
@@ -1908,8 +1915,7 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func closeAddSteamOverlay() {
-        steamSearchTask?.cancel()
-        steamSearchTask = nil
+        cancelSteamSearch()
         steamAddError = nil
         showAddSteam = false
     }

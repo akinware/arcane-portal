@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// Online backgrounds: opening a source, its input, categories, search and using a chosen image.

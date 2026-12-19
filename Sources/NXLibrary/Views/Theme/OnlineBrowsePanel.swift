@@ -13,6 +13,7 @@ final class OnlineBrowser: ObservableObject {
     @Published private(set) var failed = false
     @Published private(set) var errorMessage: String?
     private var task: Task<Void, Never>?
+    private var generation = 0
     private let loadPage: PageLoader
 
     init(loadPage: @escaping PageLoader = { source, category, query, page in
@@ -49,28 +50,22 @@ final class OnlineBrowser: ObservableObject {
     /// Clears any failed state and re-requests the current page for the active category and query.
     func retry() {
         guard state != nil else { return }
-        task?.cancel()
-        task = nil
-        loading = false
-        failed = false
-        errorMessage = nil
-        loadIfWanted()
+        reset()
+        loadIfWanted(force: true)
     }
 
     /// Changes the state; a new category or search drops the page on its way.
     @discardableResult
     func update(_ change: (inout OnlineBrowseState) -> Bool) -> Bool {
         guard var next = state else { return false }
-        let before = (next.categoryIndex, next.query)
+        let before = (next.categoryIndex, next.query, next.nextPage, next.items.isEmpty)
         let changed = change(&next)
-        let restarted = (next.categoryIndex, next.query) != before
+        let restarted = (next.categoryIndex, next.query) != (before.0, before.1)
+            || next.nextPage < before.2
+            || (next.items.isEmpty && !before.3)
             || (next.items.isEmpty && next.nextPage == 1 && (failed || errorMessage != nil))
         if restarted {
-            task?.cancel()
-            task = nil
-            loading = false
-            failed = false
-            errorMessage = nil
+            reset()
         }
         state = next
         loadIfWanted()
@@ -80,32 +75,40 @@ final class OnlineBrowser: ObservableObject {
     private func reset() {
         task?.cancel()
         task = nil
+        generation += 1
         loading = false
         failed = false
         errorMessage = nil
     }
 
-    private func loadIfWanted() {
-        guard let state, state.wantsMore, !loading, !failed else { return }
+    private func loadIfWanted(force: Bool = false) {
+        guard let state, !loading, !failed else { return }
+        guard force ? (state.hasMore && !(state.category.isSearch && state.query.isEmpty)) : state.wantsMore else { return }
         let key = (state.source, state.category, state.query, state.nextPage)
+        generation += 1
+        let activeGeneration = generation
         let loader = loadPage
         loading = true
         errorMessage = nil
         task = Task { [weak self] in
             do {
                 let page = try await loader(key.0, key.1, key.2, key.3)
-                guard let self, !Task.isCancelled, var current = self.state, current.source == key.0,
+                guard let self, !Task.isCancelled, self.generation == activeGeneration,
+                      var current = self.state, current.source == key.0,
                       current.category == key.1, current.query == key.2, current.nextPage == key.3 else { return }
                 self.loading = false
+                self.task = nil
                 current.append(page)
                 self.state = current
                 self.loadIfWanted()
             } catch is CancellationError {
                 return
             } catch {
-                guard let self, !Task.isCancelled, let current = self.state, current.source == key.0,
+                guard let self, !Task.isCancelled, self.generation == activeGeneration,
+                      let current = self.state, current.source == key.0,
                       current.category == key.1, current.query == key.2, current.nextPage == key.3 else { return }
                 self.loading = false
+                self.task = nil
                 self.failed = true
                 self.errorMessage = AsyncBrowsePhase.userFacingMessage(
                     for: error,

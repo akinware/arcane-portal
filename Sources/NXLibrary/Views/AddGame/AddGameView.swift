@@ -35,7 +35,7 @@ struct AddGameView: View {
     @State var windowsDraft: WindowsGameDraft?
     /// The job adding it, while GamePort runs it and after it failed.
     @State var windowsJob: String?
-    @ObservedObject var hub = GamePortConsoleModel.shared
+    var hub = GamePortConsoleModel.shared
     @State var focusedID: String?
     @State private var keyMonitor: Any?
     @State private var dropTargeted = false

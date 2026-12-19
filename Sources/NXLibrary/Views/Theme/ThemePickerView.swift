@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
 import ArcanePorting
 
@@ -87,6 +86,10 @@ struct ThemePickerView: View {
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: removal)
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: placing)
         .onAppear(perform: open)
+        .onDisappear {
+            browser.close()
+            transfer.cancel()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxThemePickerGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handle(action)

@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// The background step: its tabs, the background and source tiles, their previews, credits and labels.
