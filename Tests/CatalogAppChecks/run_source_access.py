@@ -4,9 +4,9 @@
 No AppKit windows or player data: replace the picker and the scanner I/O boundary,
 then count requests made by the actual PortingModel and AppViewModel code, as in run_review.py.
 """
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 source = ''.join(p.read_text() for p in sorted((ROOT / 'Sources/NXLibrary/ViewModels').glob('AppViewModel*.swift')))

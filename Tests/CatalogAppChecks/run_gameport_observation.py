@@ -5,10 +5,10 @@ Verifies static invariants across GamePortConsoleModel, HubPlayRoute, StorageMov
 observing view files, then compiles and runs a Swift Observation (`withObservationTracking`)
 regression and benchmark harness without windows, network, or player data.
 """
-from pathlib import Path
 import re
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -550,7 +550,7 @@ def main():
             ],
             check=True,
         )
-        result = subprocess.run([str(executable)])
+        result = subprocess.run([str(executable)], check=False)
         raise SystemExit(result.returncode)
 
 

@@ -117,6 +117,17 @@ struct SpotlightRowView: View {
         }
         .onChange(of: entrance) { _, phase in
             entranceEnd?.cancel()
+            entranceEnd = nil
+            if phase == .landed {
+                titleTask?.cancel()
+                titleTask = nil
+                if !titleVisible {
+                    var show = Transaction()
+                    show.disablesAnimations = true
+                    withTransaction(show) { titleVisible = true }
+                }
+                return
+            }
             guard phase == .playing else { return }
             scheduleTitle(delay: SpotlightEntrance.titleDelay)
             let layout = currentLayout()

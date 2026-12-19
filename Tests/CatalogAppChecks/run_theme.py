@@ -4,10 +4,10 @@
 No windows, player data, screenshots or UI automation. Metal checks are skipped
 when the host has no device; Core and actual input checks still run.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
@@ -39,6 +39,7 @@ def declaration(path, signature):
 
 # Controller/keyboard order must match the actual rows, not a second manual list.
 import re
+
 look_source = (ROOT / 'Sources/NXLibrary/Views/Settings/SettingsLookSection.swift').read_text()
 look_body = look_source[look_source.index('    var body:'):look_source.index('    private func publishActions')]
 visible_rows = re.findall(r'Selene(?:Cycle|Toggle)Row\("([^"]+)"', look_body)
