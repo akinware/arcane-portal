@@ -16,6 +16,7 @@ extension SpotlightView {
         if achievementsScreen != nil { return handleAchievements(action) }
         if viewModel.spotlight.isLifted { return handleLifted(action) }
         if cardMenu != nil { return handleCardMenu(action) }
+        if viewModel.spotlight.filterMenu != nil { return handleFilterMenu(action) }
         if modsHost.isPanelOpen { return modsHost.handlePanel(action) }
         if storeHost.isPanelOpen { return storeHost.panel.handlePanel(action) }
         if viewModel.spotlight.focus == .store {
@@ -99,7 +100,8 @@ extension SpotlightView {
         case .menuHold:
             router.openSettings(.startUp)
         case .rightStickPress:
-            break
+            mutate { $0.filterMenu = LibraryFilterMenuState() }
+            SoundEffectService.shared.play(.click)
         }
         if moved { SoundEffectService.shared.play(.focus) }
     }
@@ -268,9 +270,13 @@ extension SpotlightView {
             var order: [String]?
             mutate { order = $0.drop() }
             if let order {
+                let allGameIDs = viewModel.catalogGames.map(\.id) + hub.unifiedGames.map(\.id)
                 settings.settings.spotlightOrder = SpotlightRow.saving(
-                    visibleOrder: order, gameIDs: viewModel.catalogGames.map(\.id),
+                    visibleOrder: order, gameIDs: allGameIDs,
                     previousOrder: settings.settings.spotlightOrder)
+                if sort != .recentlyPlayed {
+                    setSort(.recentlyPlayed)
+                }
             }
             SoundEffectService.shared.play(.click)
         case .cancel:
@@ -294,6 +300,40 @@ extension SpotlightView {
             cardMenu = nil
             SoundEffectService.shared.play(.focus)
         default: break
+        }
+    }
+
+    // MARK: - Filter & Sort menu
+
+    private func handleFilterMenu(_ action: GamepadAction) {
+        guard var menu = viewModel.spotlight.filterMenu else { return }
+        switch action {
+        case .navigateUp:
+            if menu.moveVertical(by: -1) {
+                mutate { $0.filterMenu = menu }
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateDown:
+            if menu.moveVertical(by: 1) {
+                mutate { $0.filterMenu = menu }
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateLeft, .navigateRight:
+            let delta = action == .navigateLeft ? -1 : 1
+            switch menu.focusedRow {
+            case .platform: setPlatform(platform.shifted(by: delta))
+            case .sort: setSort(sort.shifted(by: delta))
+            }
+        case .confirm:
+            switch menu.focusedRow {
+            case .platform: setPlatform(platform.cycled())
+            case .sort: setSort(sort.cycled())
+            }
+        case .cancel, .rightStickPress:
+            mutate { $0.filterMenu = nil }
+            SoundEffectService.shared.play(.focus)
+        default:
+            break
         }
     }
 
@@ -440,11 +480,12 @@ extension SpotlightView {
         selectGame(id)
     }
 
-    /// Selects a game in the row, switching to All games when the current
+    /// Selects a game in the row, switching to All games / All platforms when the current
     /// filter hides it.
     func selectGame(_ id: UUID) {
         if !items.contains(.game(id)) {
             viewModel.librarySelection.query.filter = .all
+            if platform != .all { setPlatform(.all) }
         }
         mutate { $0.select(.game(id)) }
         reconcile() // In case the pick is hidden from the row after all.
@@ -552,8 +593,10 @@ extension SpotlightView {
         case 53:
             // On the row Esc falls through to the shell, which opens the Menu.
             guard viewModel.spotlight.focus != .row || viewModel.spotlight.isLifted
+                    || viewModel.spotlight.filterMenu != nil
                     || cardMenu != nil else { return event }
             action = .cancel
+        case 3: action = .rightStickPress   // F (Filter & Sort)
         case 7: action = .secondaryAction   // X
         case 16: action = .contextAction    // Y
         case 12: action = .tabPrevious      // Q
@@ -574,6 +617,7 @@ extension SpotlightView {
     /// the focus moves to the nearest section without moving the page.
     func scrollPage(with event: NSEvent) -> NSEvent? {
         guard selectedGame != nil || selectedHubGame != nil, viewer == nil, cardMenu == nil,
+              viewModel.spotlight.filterMenu == nil,
               !viewModel.spotlight.isLifted else { return event }
         let dy = event.scrollingDeltaY
         guard abs(dy) >= abs(event.scrollingDeltaX) else { return event }
@@ -695,7 +739,8 @@ extension SpotlightView {
     /// The wheel or trackpad in the store moves section by section: one notch, or a swipe's worth of travel, is
     /// one section; the first scroll down from the card enters the store with the page's glide.
     func scrollStore(with event: NSEvent) -> NSEvent? {
-        guard viewer == nil, cardMenu == nil, !viewModel.spotlight.isLifted else { return event }
+        guard viewer == nil, cardMenu == nil, viewModel.spotlight.filterMenu == nil,
+              !viewModel.spotlight.isLifted else { return event }
         let dy = event.scrollingDeltaY
         guard abs(dy) >= abs(event.scrollingDeltaX) else { return event }
         if event.phase == .began { storeWheel = 0 }

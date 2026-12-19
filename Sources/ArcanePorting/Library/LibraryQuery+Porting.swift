@@ -2,7 +2,9 @@ import Foundation
 import NXLibraryCore
 
 /// The library's filter and selection for the Switch games the home lists today (`AppViewModel.libraryGames`).
-extension PortedGame: LibraryQueryRecord {}
+extension PortedGame: LibraryQueryRecord {
+    package var libraryPlatform: LibraryPlatformFilter { .switch }
+}
 
 extension LibraryQuery {
     public func apply(to games: [PortedGame], history: PlayHistory) -> [PortedGame] { applyRecords(games, history: history) }

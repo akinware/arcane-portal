@@ -19,6 +19,7 @@ struct SpotlightRowView: View {
     /// The tile lifted for moving: raised 12u, its ring stays.
     var liftedKey: String? = nil
     let isEmptyFilter: LibraryFilter?
+    var platform: LibraryPlatformFilter = .all
     let artwork: ArtworkStore
     /// The porting look of a game's tile (`PortingTileLook`).
     var tileLook: (PortedGame) -> PortingTileLook = { _ in .normal }
@@ -264,6 +265,16 @@ struct SpotlightRowView: View {
 
     private func emptyMessage(_ filter: LibraryFilter) -> some View {
         let (title, hint): (String, String) = {
+            if platform != .all {
+                let title: String
+                if filter == .all {
+                    title = L10n.format("No %@ games", [L10n.text(platform.rawValue)])
+                } else {
+                    let combined = "\(L10n.text(platform.rawValue)) · \(L10n.text(filter.rawValue))"
+                    title = L10n.format("No games in %@", [combined])
+                }
+                return (title, L10n.text("Switch the platform filter or tab to see your other games."))
+            }
             switch filter {
             case .installed: return (L10n.text("Nothing installed"), L10n.text("Build a game and it shows up here."))
             case .recentlyPlayed: return (L10n.text("Nothing played lately"), L10n.text("Games you play show up here."))

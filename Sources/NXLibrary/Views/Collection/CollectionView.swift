@@ -30,6 +30,7 @@ struct CollectionView: View {
     /// A pick redraws a Windows game's backdrop.
     @ObservedObject var steamPicks = SteamPersonalizations.shared.artwork
     @State var keyMonitor: Any?
+    @State var filterMenu: LibraryFilterMenuState?
 
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
                 playSessions: PlaySessionStore, artwork: ArtworkStore) {
@@ -43,8 +44,10 @@ struct CollectionView: View {
 
     // MARK: - Model
 
-    /// The filter is shared with Spotlight.
+    /// The filter, platform filter and sort order are shared with Spotlight.
     var filter: LibraryFilter { viewModel.librarySelection.query.filter }
+    var platform: LibraryPlatformFilter { viewModel.librarySelection.query.platform }
+    var sort: LibrarySortOrder { viewModel.librarySelection.query.sort }
 
     var games: [CatalogGame] {
         viewModel.librarySelection.query.applyCatalog(to: viewModel.visibleCatalogGames, history: playSessions)
@@ -52,14 +55,52 @@ struct CollectionView: View {
 
     /// The Windows games this tab shows, besides Steam games the library already has.
     var hubGames: [UnifiedHubGame] {
+        guard platform == .all || platform == .windows else { return [] }
         let existing = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
         return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existing,
                                    uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
-    /// Every cover's ID, in row order: the library's games, then the Windows games.
+    /// Merges catalog and Windows games into a single unified order according to `LibraryQuery`.
+    func orderedEntries(games: [CatalogGame], hubGames: [UnifiedHubGame]) -> [CollectionCoverRow.Entry] {
+        let catalogByID = Dictionary(games.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let hubByID = Dictionary(hubGames.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let sortEntries: [LibrarySortEntry] = games.map { game in
+            LibrarySortEntry(
+                id: game.id,
+                name: game.name,
+                platform: game.integration == .steam ? .macSteam : .switch,
+                lastPlayed: playSessions.lastPlayed(for: game.id),
+                playtimeSeconds: playSessions.totalDuration(for: game.id)
+            )
+        } + hubGames.map { game in
+            let sessionLast = playSessions.lastPlayed(for: game.id)
+            let lastPlayed: Date?
+            switch (game.lastPlayed, sessionLast) {
+            case let (a?, b?): lastPlayed = max(a, b)
+            case let (a?, nil): lastPlayed = a
+            case let (nil, b?): lastPlayed = b
+            case (nil, nil): lastPlayed = nil
+            }
+            let playtime = max(TimeInterval(game.playtimeMinutes * 60), playSessions.totalDuration(for: game.id))
+            return LibrarySortEntry(
+                id: game.id,
+                name: game.title,
+                platform: .windows,
+                lastPlayed: lastPlayed,
+                playtimeSeconds: playtime
+            )
+        }
+        return viewModel.librarySelection.query.orderUnified(sortEntries).compactMap { entry in
+            if let game = catalogByID[entry.id] { return .catalog(game) }
+            if let hubGame = hubByID[entry.id] { return .hub(hubGame) }
+            return nil
+        }
+    }
+
+    /// Every cover's ID, in unified row order.
     func rowIDs(games: [CatalogGame], hubGames: [UnifiedHubGame]) -> [UUID] {
-        games.map(\.id) + hubGames.map(\.id)
+        orderedEntries(games: games, hubGames: hubGames).map(\.id)
     }
 
     var rowIDs: [UUID] { rowIDs(games: games, hubGames: hubGames) }
@@ -86,9 +127,10 @@ struct CollectionView: View {
     var body: some View {
         let games = self.games
         let hubGames = self.hubGames
+        let entries = orderedEntries(games: games, hubGames: hubGames)
         let game = selectedGame(in: games)
         SeleneHomeChrome(
-            leftHints: HintItem.homeGlobals(other: "Spotlight",
+            leftHints: filterMenu != nil ? [] : HintItem.homeGlobals(other: "Spotlight",
                                             onOther: { if settings.settings.viewButtonSwitches { router.showLibrary() } },
                                             onMenu: { router.isMenuPresented = true }),
             rightHints: contextHints(game),
@@ -98,17 +140,22 @@ struct CollectionView: View {
                                     shade: settings.settings.backgroundShade,
                                     showsArt: !settings.settings.keepWallpaperOnGames)
             },
-            stage: { stage(games: games, hubGames: hubGames, game: game) })
+            stage: { stage(entries: entries, game: game) })
         .onAppear(perform: appear)
         // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
         .onAppear { viewModel.homeSeen = true }
-        .onDisappear(perform: removeKeyMonitor)
+        .onDisappear {
+            removeKeyMonitor()
+            filterMenu = nil
+        }
         .onChange(of: viewModel.catalogGames) {
             store.preloadCachedStoreMetadata()
             reconcile()
         }
         .onChange(of: viewModel.catalogSourceConfigurations) { reconcile() }
         .onChange(of: filter) { reconcile() }
+        .onChange(of: platform) { reconcile() }
+        .onChange(of: sort) { reconcile() }
         .onChange(of: hub.unifiedGames.count) { reconcile() }
         .onChange(of: hub.hubHidden) { reconcile() }
         .onChange(of: viewModel.librarySelection.selectedGameID) { selectionChanged() }
@@ -118,8 +165,11 @@ struct CollectionView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
             guard let id = note.object as? UUID else { return }
-            // Find a game lands on Collection; a tab without the game gives way to All games.
-            if !rowIDs.contains(id) { setFilter(.all) }
+            // Find a game lands on Collection; a tab or platform filter without the game gives way to All.
+            if !rowIDs.contains(id) {
+                setFilter(.all)
+                setPlatform(.all)
+            }
             select(id)
         }
         .onChange(of: playSessions.sessions.count) { reconcile() }
@@ -132,10 +182,13 @@ struct CollectionView: View {
         }
     }
 
-    private func stage(games: [CatalogGame], hubGames: [UnifiedHubGame], game: PortedGame?) -> some View {
+    private func stage(entries: [CollectionCoverRow.Entry], game: PortedGame?) -> some View {
         ZStack(alignment: .topLeading) {
-            SpotlightTopBar(filter: filter, showClock: settings.settings.showClock,
-                            onSelect: { setFilter($0) })
+            SpotlightTopBar(filter: filter, platform: platform, sort: sort,
+                            showClock: settings.settings.showClock,
+                            onSelect: { setFilter($0) },
+                            onPlatform: { setPlatform($0) },
+                            onSort: { setSort($0) })
 
             if let game {
                 CollectionInfoView(game: game, logo: art.logo(for: game),
@@ -160,13 +213,12 @@ struct CollectionView: View {
                     .offset(x: canvas.u(80), y: canvas.u(110))
             }
 
-            if games.isEmpty && hubGames.isEmpty {
+            if entries.isEmpty {
                 emptyState
                     .frame(width: canvas.stageSize.width, height: canvas.u(980), alignment: .center)
             } else {
                 CollectionCoverRow(
-                    games: games,
-                    hubGames: hubGames,
+                    entries: entries,
                     selectedID: viewModel.librarySelection.selectedGameID,
                     artwork: artwork,
                     boxArt: viewModel.boxArt,
@@ -178,10 +230,30 @@ struct CollectionView: View {
                     onActivate: { id in select(id); activate(id) })
                     .offset(y: canvas.u(576))
             }
+
+            if let menu = filterMenu {
+                LibraryFilterSortOverlay(
+                    platform: platform,
+                    sort: sort,
+                    focusedRow: menu.focusedRow,
+                    onFocus: { filterMenu?.focusedRow = $0 },
+                    onPlatform: { setPlatform($0) },
+                    onSort: { setSort($0) },
+                    onClose: { filterMenu = nil; SoundEffectService.shared.play(.focus) }
+                )
+                .transition(.opacity)
+                .zIndex(5)
+            }
         }
     }
 
     // MARK: - Empty state
+
+    private var emptyFilterLabel: String {
+        if platform == .all { return L10n.text(filter.rawValue) }
+        if filter == .all { return L10n.text(platform.rawValue) }
+        return "\(L10n.text(platform.rawValue)) · \(L10n.text(filter.rawValue))"
+    }
 
     /// No games at all: the Add game prompt. A filter with no games: its name.
     @ViewBuilder
@@ -189,7 +261,7 @@ struct CollectionView: View {
         if viewModel.isScanningLibrary {
             EmptyView()
         } else if hasAnyGame {
-            Text(L10n.format("No games in %@", [L10n.text(filter.rawValue)]))
+            Text(L10n.format("No games in %@", [emptyFilterLabel]))
                 .seleneFont(34)
                 .foregroundColor(SeleneTheme.ink)
                 .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
@@ -216,20 +288,23 @@ struct CollectionView: View {
     // MARK: - Hints
 
     private func contextHints(_ game: PortedGame?) -> [HintItem] {
+        if filterMenu != nil {
+            return [HintItem(nil, L10n.text("◂ ▸  Change")), HintItem(.b, L10n.text("Back"))]
+        }
+        let filterHint = HintItem(.rs, L10n.text("Filter & Sort"))
         if let hubGame = selectedHubGame {
             let play = hub.playRoute(for: hubGame)
             return [HintItem(.a, play.isPlayable ? L10n.text("Play") : play.title),
-                    HintItem(.y, L10n.text("Game options")), HintItem(.rs, L10n.text("Filter"))]
+                    HintItem(.y, L10n.text("Game options")), filterHint]
         }
         if let steam = selectedCatalogGame, steam.integration == .steam {
             return SteamPlayCoordinator.shared.hint(for: steam)
-                + [HintItem(.y, L10n.text("Game options")), HintItem(.rs, L10n.text("Filter"))]
+                + [HintItem(.y, L10n.text("Game options")), filterHint]
         }
         guard let game else {
             if viewModel.isScanningLibrary { return [] }
-            return hasAnyGame ? [HintItem(.rs, L10n.text("Filter"))] : [HintItem(.a, L10n.text("Add game"))]
+            return hasAnyGame ? [filterHint] : [HintItem(.a, L10n.text("Add game"))]
         }
-        let filterHint = HintItem(.rs, L10n.text("Filter"))
         if game.isPlayableLocally {
             return [HintItem(.a, L10n.text("Play")), HintItem(.x, L10n.text("Details")), HintItem(.y, L10n.text("Game options")), filterHint]
         }
@@ -242,10 +317,12 @@ struct CollectionView: View {
         installKeyMonitor()
         router.isSearchPresented = false
         store.preloadCachedStoreMetadata()
-        // The starting tab is applied once per session, on the first visit to either screen.
+        // The starting tab, platform filter and sort order are applied once per session, on the first visit to either screen.
         if !viewModel.spotlight.startingTabApplied {
             viewModel.spotlight.startingTabApplied = true
             viewModel.librarySelection.query.filter = LibraryFilter(startingTab: settings.settings.startingTab)
+            viewModel.librarySelection.query.platform = settings.settings.libraryPlatformFilter
+            viewModel.librarySelection.query.sort = settings.settings.librarySortOrder
         }
         reconcile()
         selectionChanged()
@@ -261,6 +338,26 @@ struct CollectionView: View {
     func setFilter(_ next: LibraryFilter) {
         guard next != filter else { return }
         viewModel.librarySelection.query.filter = next
+        reconcile()
+        SoundEffectService.shared.play(.tabSwitch)
+    }
+
+    func setPlatform(_ next: LibraryPlatformFilter) {
+        guard next != platform else { return }
+        viewModel.librarySelection.query.platform = next
+        if settings.settings.libraryPlatformFilter != next {
+            settings.settings.libraryPlatformFilter = next
+        }
+        reconcile()
+        SoundEffectService.shared.play(.tabSwitch)
+    }
+
+    func setSort(_ next: LibrarySortOrder) {
+        guard next != sort else { return }
+        viewModel.librarySelection.query.sort = next
+        if settings.settings.librarySortOrder != next {
+            settings.settings.librarySortOrder = next
+        }
         reconcile()
         SoundEffectService.shared.play(.tabSwitch)
     }
