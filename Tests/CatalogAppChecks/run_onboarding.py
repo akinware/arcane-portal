@@ -70,6 +70,7 @@ final class Host {
     var showSetupCheck = false
     var isBuilding = false
     var isCancellingBuild = false
+    var importedPorted: [Bool] = []
     var app: Host { self }
     let gameAppsFolder = URL(fileURLWithPath: "/synthetic/apps")
     init() {
@@ -81,6 +82,12 @@ final class Host {
     func openPorting() { firstRunSetup.openPorting() }
     func openPortingFromFound() { firstRunSetup.openPorting() }
     func finish() { firstRunSetup.finish() }
+    func finishFromFound(importPorted: Bool) {
+        guard showSetupCheck, !firstRunSetup.isCompleted else { return }
+        importedPorted.append(importPorted)
+        firstRunSetup.finish()
+        showSetupCheck = false
+    }
     func acceptBuild() {
         // ACCEPTED_BUILD
     }
@@ -97,9 +104,11 @@ final class Settings { var settings = AppSettings() }
 final class Shell {
     let viewModel: Host
     let sources: Sources
+    let router = AppRouter()
     let settings = Settings()
     var showsWelcome = false
     init(model: Host, sources: Sources) { viewModel = model; self.sources = sources }
+    // FINISH_FROM_FOUND
     func complete(_ done: Bool) {
         // FINISH
     }
@@ -123,14 +132,18 @@ final class FoundHost {
     var focus = FirstRunSetup.Focus.steamToggle
     let reader = FindingsReader()
     let steamRoot = URL(fileURLWithPath: "/synthetic/Steam")
-    var opened: [(ported: Bool, cancelled: Bool)] = []
-    var openedWindows: [(ported: Bool, cancelled: Bool)] = []
+    var opened: [(ported: Bool, cancellations: Int)] = []
+    var openedWindows: [(ported: Bool, cancellations: Int)] = []
+    var onOpenWindowsGamesHook: ((Bool) -> Void)?
     var steamCount: Int? { findings?.steamGameCount }
     var steamOn: Bool { viewModel.firstRunSetup.steamChoice ?? true }
     var portedCount: Int { findings?.portedAppCount ?? 0 }
     var isReading: Bool { findings == nil }
-    func onOpenLibrary(_ ported: Bool) { opened.append((ported, reader.cancellations > 0)) }
-    func onOpenWindowsGames(_ ported: Bool) { openedWindows.append((ported, reader.cancellations > 0)) }
+    func onOpenLibrary(_ ported: Bool) { opened.append((ported, reader.cancellations)) }
+    func onOpenWindowsGames(_ ported: Bool) {
+        openedWindows.append((ported, reader.cancellations))
+        onOpenWindowsGamesHook?(ported)
+    }
     // ACTIVATE_FOUND
     var hasSteam: Bool { findings?.steamGameCount != nil || findings?.steamReadFailed == true }
     init(_ viewModel: Host) { self.viewModel = viewModel }
@@ -194,23 +207,86 @@ let waiting = FoundHost(waitingModel)
 waiting.activate(.openLibrary)
 require(waiting.opened.count == 1 && waiting.opened.first?.ported == false,
         "A pending read does not block Open library or invent ported results")
-require(waiting.opened.first?.cancelled == true, "Cancel the pending request before leaving the found page")
+require(waiting.opened.first?.cancellations == 1, "Cancel the pending request before leaving the found page")
 require(waitingModel.firstRunSetup.steamChoice == nil, "No unread source is opted in")
 waiting.receive(FirstRunFindings(steamGameCount: 2, portedAppCount: 3))
 waiting.activate(.openLibrary)
-require(waiting.opened.last?.ported == true, "A completed read still imports found apps")
-waiting.activate(.windowsCard)
-require(waiting.openedWindows.count == 1 && waiting.openedWindows.last?.ported == true && waiting.openedWindows.last?.cancelled == true,
-        "Windows games card cancels pending reads and preserves ported app import")
+require(waiting.opened.last?.ported == true && waiting.opened.last?.cancellations == 2,
+        "A completed read still imports found apps and cancels any reader")
 NSApp.modalWindow = 1
 waiting.activate(.openLibrary)
-waiting.activate(.windowsCard)
-require(waiting.opened.count == 2 && waiting.openedWindows.count == 1, "A native modal still owns input")
+require(waiting.opened.count == 2 && waiting.reader.cancellations == 2, "A native modal still owns input")
 NSApp.modalWindow = nil
 waitingModel.showSetupCheck = false
 waiting.activate(.openLibrary)
-waiting.activate(.windowsCard)
-require(waiting.opened.count == 2 && waiting.openedWindows.count == 1, "A departed setup does not finish again")
+require(waiting.opened.count == 2 && waiting.reader.cancellations == 2, "A departed setup does not finish again")
+
+// Isolated Windows games card checks: pending-read cancellation, completed read, modal/departed guards.
+AppData.preferences.removePersistentDomain(forName: AppData.domain)
+let waitingWindowsModel = Host()
+waitingWindowsModel.showSetupCheck = true
+let waitingWindows = FoundHost(waitingWindowsModel)
+waitingWindows.activate(.windowsCard)
+require(waitingWindows.openedWindows.count == 1 && waitingWindows.openedWindows.first?.ported == false,
+        "A pending read does not block Windows games or invent ported results")
+require(waitingWindows.openedWindows.first?.cancellations == 1,
+        "Windows games card cancels a pending read before leaving the found page")
+require(waitingWindowsModel.firstRunSetup.steamChoice == nil,
+        "Windows games card does not opt in an unread Steam source")
+waitingWindows.receive(FirstRunFindings(steamGameCount: 2, portedAppCount: 3))
+waitingWindows.activate(.windowsCard)
+require(waitingWindows.openedWindows.count == 2 && waitingWindows.openedWindows.last?.ported == true
+        && waitingWindows.openedWindows.last?.cancellations == 2,
+        "Windows games card cancels again and preserves ported app import after findings arrive")
+NSApp.modalWindow = 1
+waitingWindows.activate(.windowsCard)
+require(waitingWindows.openedWindows.count == 2 && waitingWindows.reader.cancellations == 2,
+        "A native modal blocks Windows games card activation and cancellation")
+NSApp.modalWindow = nil
+waitingWindowsModel.showSetupCheck = false
+waitingWindows.activate(.windowsCard)
+require(waitingWindows.openedWindows.count == 2 && waitingWindows.reader.cancellations == 2,
+        "A departed setup does not trigger Windows games card again")
+
+// Interrupted setup on found resumed and completed via the Windows games card, then backed out to library.
+for value in [true, false] {
+    AppData.preferences.removePersistentDomain(forName: AppData.domain)
+    let before = Host()
+    before.showSetupCheck = true
+    before.choose(value)
+    let resumed = Host()
+    resumed.showSetupCheck = true
+    require(resumed.firstRunSetup.page == .found && !resumed.firstRunSetup.isCompleted,
+            "Interrupted setup on found resumes on found: \\(value)")
+    require(resumed.firstRunSetup.steamChoice == value,
+            "Steam choice survives interruption before Windows games activation: \\(value)")
+    let custom = URL(fileURLWithPath: "/synthetic/Custom Steam")
+    let sources = Sources(enabled: !value, root: custom)
+    let shell = Shell(model: resumed, sources: sources)
+    let foundHost = FoundHost(resumed)
+    foundHost.onOpenWindowsGamesHook = { importPorted in
+        shell.finishFromFound(importPorted: importPorted, openWindowsGames: true)
+        shell.complete(resumed.firstRunSetup.isCompleted)
+    }
+    foundHost.receive(FirstRunFindings(steamGameCount: 1, portedAppCount: 2))
+    foundHost.activate(.windowsCard)
+    require(foundHost.reader.cancellations == 1, "Activating Windows games card after resume cancels the reader")
+    require(resumed.firstRunSetup.isCompleted && !resumed.showSetupCheck,
+            "Windows games card finishes resumed first-run setup: \\(value)")
+    require(resumed.importedPorted == [true], "Windows games card preserves ported app import on finish: \\(value)")
+    require(sources.configuration.isEnabled == value,
+            "Windows games card applies preserved Steam choice on finish: \\(value)")
+    require(shell.router.route == .windowsGames && shell.router.underlyingRoute == .library,
+            "Windows games card routes to Windows Games over Library: \\(value)")
+    shell.router.back()
+    require(shell.router.route == .library,
+            "Cancelling out of Windows Games returns to Library: \\(value)")
+    require(AppData.preferences.object(forKey: "NXLibrary_SetupSteamChoice") == nil,
+            "Finishing via Windows games card clears saved Steam choice: \\(value)")
+    let relaunched = Host()
+    require(relaunched.firstRunSetup.isCompleted && relaunched.firstRunSetup.steamChoice == nil,
+            "Relaunch after Windows games setup completion stays finished without stale Steam choice: \\(value)")
+}
 NotificationService.shared.requests = 0
 let steamOnly = Host()
 require(NotificationService.shared.requests == 0, "Startup and Steam-only use never request notifications")
@@ -221,6 +297,7 @@ if failures > 0 { exit(1) }
 print("Onboarding persistence and notification timing: PASS")
 '''
 host = host.replace('// ACTIVATE_FOUND', declaration('    func activate(', (ROOT / 'Sources/NXLibrary/Views/Setup/FoundGamesSetupView+Input.swift').read_text()))
+host = host.replace('// FINISH_FROM_FOUND', declaration('    func finishFromFound(', shell))
 host = host.replace('// KEYS', declaration('    enum StorageKeys'))
 host = host.replace('// SETUP', declaration('    @Published private(set) var firstRunSetup ='))
 host = host.replace('// FINDINGS_CHANGED', findings_changed)

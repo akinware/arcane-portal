@@ -215,4 +215,34 @@ final class FirstRunSetupTests: XCTestCase {
         setup.chooseSteam(true)
         XCTAssertNil(setup.steamChoice)
     }
+
+    func testInterruptedSetupOnFoundPreservesSteamChoiceUntilFinished() {
+        for choice in [true, false] {
+            var first = FirstRunSetup()
+            first.chooseSteam(choice)
+            let resumed = FirstRunSetup(completed: false, savedPage: first.pageToRemember,
+                                        savedSteamChoice: first.steamChoiceToRemember)
+            XCTAssertEqual(resumed.page, .found)
+            XCTAssertFalse(resumed.isCompleted)
+            XCTAssertEqual(resumed.steamChoice, choice)
+            XCTAssertEqual(resumed.steamChoiceToRemember, choice)
+            var finished = resumed
+            finished.finish()
+            XCTAssertTrue(finished.isCompleted)
+            XCTAssertEqual(finished.steamChoice, choice)
+            XCTAssertNil(finished.pageToRemember)
+            XCTAssertNil(finished.steamChoiceToRemember)
+        }
+    }
+
+    func testOpenWindowsGamesFromLibraryReturnsToLibraryOnBack() {
+        let router = AppRouter()
+        router.navigate(to: .library)
+        router.openWindowsGames()
+        XCTAssertEqual(router.route, .windowsGames)
+        XCTAssertEqual(router.underlyingRoute, .library)
+        router.back()
+        XCTAssertEqual(router.route, .library)
+        XCTAssertTrue(router.isReturningFromBack)
+    }
 }
