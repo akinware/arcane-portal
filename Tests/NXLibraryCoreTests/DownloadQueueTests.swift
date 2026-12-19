@@ -197,50 +197,63 @@ final class DownloadQueueTests: XCTestCase {
 
         // Wait for first worker to start.
         await gate.waitUntilLaunchCount(1)
-        XCTAssertEqual(await gate.liveWorkers, 1)
-        XCTAssertEqual(await gate.startedIDs, [firstID])
+        let initialLiveWorkers = await gate.liveWorkers
+        let initialStartedIDs = await gate.startedIDs
+        XCTAssertEqual(initialLiveWorkers, 1)
+        XCTAssertEqual(initialStartedIDs, [firstID])
 
         // Pause first: must enter `.stopping`, keep active slot, and NOT pump second yet.
         coordinator.pause(id: firstID)
         XCTAssertEqual(coordinator.state.entry(id: firstID)?.status, .stopping)
         XCTAssertTrue(coordinator.state.hasActiveDownload)
         XCTAssertTrue(coordinator.isStoppingActiveWorker)
-        XCTAssertEqual(await gate.stopSignalCount(for: firstID), 1)
+        let firstStopCount = await gate.stopSignalCount(for: firstID)
+        XCTAssertEqual(firstStopCount, 1)
         await Task.yield()
         await Task.yield()
-        XCTAssertEqual(await gate.startedIDs, [firstID], "Second worker must not start before first confirms exit")
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let startedWhilePausingFirst = await gate.startedIDs
+        let maxLiveWhilePausingFirst = await gate.maxLiveWorkers
+        XCTAssertEqual(startedWhilePausingFirst, [firstID], "Second worker must not start before first confirms exit")
+        XCTAssertEqual(maxLiveWhilePausingFirst, 1)
 
         // Release first worker exit: only now does first become `.paused` and second start.
         await gate.releaseLaunch(1, result: .failure(CancellationError()))
         await gate.waitUntilLaunchCount(2)
         XCTAssertEqual(coordinator.state.entry(id: firstID)?.status, .paused)
-        XCTAssertEqual(await gate.startedIDs, [firstID, secondID])
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let startedAfterFirstPaused = await gate.startedIDs
+        let maxLiveAfterFirstPaused = await gate.maxLiveWorkers
+        XCTAssertEqual(startedAfterFirstPaused, [firstID, secondID])
+        XCTAssertEqual(maxLiveAfterFirstPaused, 1)
 
         // Cancel second: must enter `.stopping`, stay in queue, and NOT pump third yet.
         coordinator.cancel(id: secondID)
         XCTAssertEqual(coordinator.state.entry(id: secondID)?.status, .stopping)
         XCTAssertTrue(coordinator.state.hasActiveDownload)
-        XCTAssertEqual(await gate.stopSignalCount(for: secondID), 1)
+        let secondStopCount = await gate.stopSignalCount(for: secondID)
+        XCTAssertEqual(secondStopCount, 1)
         await Task.yield()
         await Task.yield()
-        XCTAssertEqual(await gate.startedIDs, [firstID, secondID], "Third worker must not start before cancelled worker confirms exit")
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let startedWhileCancellingSecond = await gate.startedIDs
+        let maxLiveWhileCancellingSecond = await gate.maxLiveWorkers
+        XCTAssertEqual(startedWhileCancellingSecond, [firstID, secondID], "Third worker must not start before cancelled worker confirms exit")
+        XCTAssertEqual(maxLiveWhileCancellingSecond, 1)
 
         // Release second worker exit: second is removed and third starts.
         await gate.releaseLaunch(2, result: .failure(CancellationError()))
         await gate.waitUntilLaunchCount(3)
         XCTAssertNil(coordinator.state.entry(id: secondID))
-        XCTAssertEqual(await gate.startedIDs, [firstID, secondID, thirdID])
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let startedAfterSecondCancelled = await gate.startedIDs
+        let maxLiveAfterSecondCancelled = await gate.maxLiveWorkers
+        XCTAssertEqual(startedAfterSecondCancelled, [firstID, secondID, thirdID])
+        XCTAssertEqual(maxLiveAfterSecondCancelled, 1)
 
         // Complete third worker cleanly.
         await gate.releaseLaunch(3, result: .success(DownloadWorkerOutcome()))
         await coordinator.waitForActiveWorkerExit()
         XCTAssertEqual(coordinator.state.entry(id: thirdID)?.status, .completed)
         XCTAssertFalse(coordinator.state.hasActiveDownload)
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let finalMaxLiveWorkers = await gate.maxLiveWorkers
+        XCTAssertEqual(finalMaxLiveWorkers, 1)
     }
 
     @MainActor
@@ -267,14 +280,17 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .stopping)
         await Task.yield()
         await Task.yield()
-        XCTAssertEqual(await gate.launchCount, 1, "Same-entry resume must wait for stopping worker exit before relaunching")
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let launchCountWhileStopping = await gate.launchCount
+        let maxLiveWhileStopping = await gate.maxLiveWorkers
+        XCTAssertEqual(launchCountWhileStopping, 1, "Same-entry resume must wait for stopping worker exit before relaunching")
+        XCTAssertEqual(maxLiveWhileStopping, 1)
 
         // Once launch #1 confirms exit, launch #2 starts automatically for the same entry.
         await gate.releaseLaunch(1, result: .failure(CancellationError()))
         await gate.waitUntilLaunchCount(2)
         XCTAssertEqual(coordinator.activeEntryID, entryID)
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let maxLiveAfterResume = await gate.maxLiveWorkers
+        XCTAssertEqual(maxLiveAfterResume, 1)
 
         // Now pause, wait for full exit to `.paused`, and resume normally.
         coordinator.pause(id: entryID)
@@ -289,7 +305,8 @@ final class DownloadQueueTests: XCTestCase {
 
         XCTAssertEqual(coordinator.state.entry(id: entryID)?.status, .completed)
         XCTAssertEqual(coordinator.state.entry(id: entryID)?.executablePath, "/tmp/hades.exe")
-        XCTAssertEqual(await gate.maxLiveWorkers, 1)
+        let finalMaxLive = await gate.maxLiveWorkers
+        XCTAssertEqual(finalMaxLive, 1)
     }
 
     @MainActor
@@ -359,7 +376,7 @@ final class DownloadQueueTests: XCTestCase {
         let script = """
         #!/bin/sh
         echo "READY"
-        sleep 30
+        exec /bin/sleep 30
         """
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
@@ -574,8 +591,10 @@ final class DownloadQueueTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: epicDest.appendingPathComponent("Sugar/RocketLeague.exe").path))
         XCTAssertTrue(fm.fileExists(atPath: gogDest.appendingPathComponent("witcher3.exe").path))
 
-        XCTAssertEqual(await concurrency.order, [.steam, .epic, .gog])
-        XCTAssertEqual(await concurrency.maxLive, 1)
+        let executionOrder = await concurrency.order
+        let maxConcurrentWorkers = await concurrency.maxLive
+        XCTAssertEqual(executionOrder, [.steam, .epic, .gog])
+        XCTAssertEqual(maxConcurrentWorkers, 1)
     }
 }
 
@@ -587,14 +606,14 @@ private actor DeterministicWorkerGate {
     private(set) var launchCount = 0
     private(set) var startedIDs: [UUID] = []
 
-    private var stopSignals: [UUID: Int] = [:]
+    private let stopCounter = StopSignalCounter()
     private var launchWaiters: [(target: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var releaseContinuations: [Int: CheckedContinuation<Result<DownloadWorkerOutcome, Error>, Never>] = [:]
     private var pendingReleases: [Int: Result<DownloadWorkerOutcome, Error>] = [:]
     private var emitters: [Int: @MainActor (DownloadWorkerEvent) -> Void] = [:]
 
     func stopSignalCount(for id: UUID) -> Int {
-        stopSignals[id] ?? 0
+        stopCounter.count(for: id)
     }
 
     func waitUntilLaunchCount(_ target: Int) async {
@@ -631,10 +650,10 @@ private actor DeterministicWorkerGate {
         startedIDs.append(entry.id)
         emitters[myLaunch] = emit
 
-        handle.registerStop { [weak self] in
-            Task {
-                await self?.recordStopSignal(for: entry.id)
-            }
+        let counter = stopCounter
+        let entryID = entry.id
+        handle.registerStop {
+            counter.increment(for: entryID)
         }
 
         let ready = launchWaiters.filter { myLaunch >= $0.target }
@@ -653,9 +672,22 @@ private actor DeterministicWorkerGate {
         liveWorkers -= 1
         return try result.get()
     }
+}
 
-    private func recordStopSignal(for id: UUID) {
-        stopSignals[id, default: 0] += 1
+private final class StopSignalCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [UUID: Int] = [:]
+
+    func increment(for id: UUID) {
+        lock.lock()
+        counts[id, default: 0] += 1
+        lock.unlock()
+    }
+
+    func count(for id: UUID) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return counts[id] ?? 0
     }
 }
 
