@@ -30,7 +30,7 @@ struct SpotlightView: View {
     /// Steam Play phases drive the A hint.
     @ObservedObject var steamPlayer = SteamPlayCoordinator.shared
     /// Unified Steam / CrossOver / PowerKit / Epic / GOG / Battle.net games on the main carousel.
-    @ObservedObject var hub = GamePortConsoleModel.shared
+    var hub = GamePortConsoleModel.shared
     @ObservedObject var runningGames: RunningGameMonitor
     @ObservedObject var artwork: ArtworkStore
 

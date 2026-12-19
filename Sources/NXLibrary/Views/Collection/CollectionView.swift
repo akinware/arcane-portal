@@ -28,7 +28,7 @@ struct CollectionView: View {
     /// Steam Play phases drive the A hint.
     @ObservedObject var steamPlayer = SteamPlayCoordinator.shared
     /// GamePort's Windows games, after the library's own (as on Spotlight).
-    @ObservedObject var hub = GamePortConsoleModel.shared
+    var hub = GamePortConsoleModel.shared
     /// A pick redraws a Windows game's backdrop.
     @ObservedObject var steamPicks = SteamPersonalizations.shared.artwork
     @State var keyMonitor: Any?

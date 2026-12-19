@@ -462,44 +462,23 @@ extension GamePortConsoleModel {
 
     // MARK: - Favorites
 
-    private static let hubFavoritesKey = "GamePort.hubFavorites"
-
-    var hubFavorites: Set<UUID> {
-        let stored = AppData.preferences.stringArray(forKey: Self.hubFavoritesKey) ?? []
-        return Set(stored.compactMap(UUID.init(uuidString:)))
-    }
-
     func isFavorite(_ game: UnifiedHubGame) -> Bool { hubFavorites.contains(game.id) }
 
     func toggleFavorite(_ game: UnifiedHubGame) {
-        objectWillChange.send()
         var set = hubFavorites
         if !set.insert(game.id).inserted { set.remove(game.id) }
+        hubFavorites = set
         AppData.preferences.set(set.map(\.uuidString).sorted(), forKey: Self.hubFavoritesKey)
         hubProjectionRevision &+= 1
     }
 
     // MARK: - Hidden
 
-    private static let hubHiddenKey = "GamePort.hubHidden"
-
-    /// Windows games the player hid from Game options: out of Spotlight and search, back from Settings.
-    var hubHidden: Set<UUID> {
-        let stored = AppData.preferences.stringArray(forKey: Self.hubHiddenKey) ?? []
-        return Set(stored.compactMap(UUID.init(uuidString:)))
-    }
-
     func isHidden(_ game: UnifiedHubGame) -> Bool { hubHidden.contains(game.id) }
-
-    private static let hubRunnerKey = "GamePort.hubRunner"
 
     /// Who runs a Windows game that Mac Steam (NotProton) or CrossOver can run with their own settings, as the
     /// player chose in Options (Use GamePort's settings). No choice: Play picks as usual.
     enum HubRunner: String { case gamePort, own }
-
-    private var hubRunners: [String: String] {
-        (AppData.preferences.dictionary(forKey: Self.hubRunnerKey) as? [String: String]) ?? [:]
-    }
 
     func runner(for game: UnifiedHubGame) -> HubRunner? {
         hubRunners[game.id.uuidString].flatMap(HubRunner.init(rawValue:))
@@ -508,9 +487,11 @@ extension GamePortConsoleModel {
     func usesGamePort(_ game: UnifiedHubGame) -> Bool { runner(for: game) == .gamePort }
 
     func setRunner(_ runner: HubRunner, _ game: UnifiedHubGame) {
-        objectWillChange.send()
         var all = hubRunners
-        all[game.id.uuidString] = runner.rawValue
+        if all[game.id.uuidString] != runner.rawValue {
+            all[game.id.uuidString] = runner.rawValue
+            hubRunners = all
+        }
         AppData.preferences.set(all, forKey: Self.hubRunnerKey)
     }
 
@@ -530,11 +511,13 @@ extension GamePortConsoleModel {
     func hasOwnRunner(_ game: UnifiedHubGame) -> Bool { ownRunnerRoute(for: game) != nil }
 
     func setHidden(_ hidden: Bool, _ game: UnifiedHubGame) {
-        objectWillChange.send()
         var set = hubHidden
         if hidden { set.insert(game.id) } else { set.remove(game.id) }
+        if set != hubHidden {
+            hubHidden = set
+            hubProjectionRevision &+= 1
+        }
         AppData.preferences.set(set.map(\.uuidString).sorted(), forKey: Self.hubHiddenKey)
-        hubProjectionRevision &+= 1
     }
 
     /// The hidden Windows games still found on this Mac, by name.
