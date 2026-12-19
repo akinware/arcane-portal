@@ -196,6 +196,33 @@ final class LibraryQueryOrderingTests: XCTestCase {
         XCTAssertEqual(state.selectedGameID, c)
     }
 
+    func testSelectionAndNavigationWhenFilterEmptiesCollection() {
+        let a = UUID(), b = UUID()
+        var state = LibrarySelectionState(selectedGameID: b)
+
+        // Emptying the collection clears selection cleanly.
+        state.reconcileIDs([], preferred: b)
+        XCTAssertNil(state.selectedGameID)
+
+        // Left/right movement and jumps on an empty collection keep selection nil without crashing.
+        XCTAssertNil(state.moveIDs([], by: -1))
+        XCTAssertNil(state.selectedGameID)
+        XCTAssertNil(state.moveIDs([], by: 1))
+        XCTAssertNil(state.selectedGameID)
+        XCTAssertNil(state.jumpIDs([], toEnd: false))
+        XCTAssertNil(state.selectedGameID)
+        XCTAssertNil(state.jumpIDs([], toEnd: true))
+        XCTAssertNil(state.selectedGameID)
+
+        // Relaxing the filter restores the preferred game if visible, or falls back to the first item.
+        state.reconcileIDs([a, b], preferred: b)
+        XCTAssertEqual(state.selectedGameID, b)
+        state.reconcileIDs([], preferred: b)
+        XCTAssertNil(state.selectedGameID)
+        state.reconcileIDs([a], preferred: b)
+        XCTAssertEqual(state.selectedGameID, a)
+    }
+
     // MARK: - SpotlightRow effectiveOrder & leaders
 
     func testSpotlightEffectiveOrderPreservesManualOrderOnDefaultSortAndLift() {

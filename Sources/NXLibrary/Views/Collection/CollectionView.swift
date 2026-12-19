@@ -124,62 +124,94 @@ struct CollectionView: View {
 
     // MARK: - Body
 
+    // The body is split in steps: one chain of every modifier is more than the type checker can solve in time.
     var body: some View {
         let games = self.games
         let hubGames = self.hubGames
         let entries = orderedEntries(games: games, hubGames: hubGames)
         let game = selectedGame(in: games)
+        artTasks(game, on: events(on: libraryChanges(on: lifecycle(on: chrome(entries: entries, game: game)))))
+    }
+
+    private func chrome(entries: [CollectionCoverRow.Entry], game: PortedGame?) -> some View {
         SeleneHomeChrome(
-            leftHints: filterMenu != nil ? [] : HintItem.homeGlobals(other: "Spotlight",
-                                            onOther: { if settings.settings.viewButtonSwitches { router.showLibrary() } },
-                                            onMenu: { router.isMenuPresented = true }),
+            leftHints: leftHints,
             rightHints: contextHints(game),
             hintsHidden: router.overlayHasHints(viewModel),
-            backdrop: {
-                SeleneArtBackground(image: art.image, imageKey: art.key,
-                                    shade: settings.settings.backgroundShade,
-                                    showsArt: !settings.settings.keepWallpaperOnGames)
-            },
+            backdrop: { backdrop },
             stage: { stage(entries: entries, game: game) })
-        .onAppear(perform: appear)
-        // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
-        .onAppear { viewModel.homeSeen = true }
-        .onDisappear {
-            removeKeyMonitor()
-            filterMenu = nil
-        }
-        .onChange(of: viewModel.catalogGames) {
-            store.preloadCachedStoreMetadata()
-            reconcile()
-        }
-        .onChange(of: viewModel.catalogSourceConfigurations) { reconcile() }
-        .onChange(of: filter) { reconcile() }
-        .onChange(of: platform) { reconcile() }
-        .onChange(of: sort) { reconcile() }
-        .onChange(of: hub.unifiedGames.count) { reconcile() }
-        .onChange(of: hub.hubHidden) { reconcile() }
-        .onChange(of: viewModel.librarySelection.selectedGameID) { selectionChanged() }
-        .onReceive(NotificationCenter.default.publisher(for: .nxCollectionGamepadAction)) { note in
-            guard viewModel.alertMessage == nil, viewModel.settingsNotice == nil else { return }
-            if let action = note.object as? GamepadAction { handle(action) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
-            guard let id = note.object as? UUID else { return }
-            // Find a game lands on Collection; a tab or platform filter without the game gives way to All.
-            if !rowIDs.contains(id) {
-                setFilter(.all)
-                setPlatform(.all)
+    }
+
+    private var leftHints: [HintItem] {
+        guard filterMenu == nil else { return [] }
+        return HintItem.homeGlobals(
+            other: "Spotlight",
+            onOther: { if settings.settings.viewButtonSwitches { router.showLibrary() } },
+            onMenu: { router.isMenuPresented = true }
+        )
+    }
+
+    private var backdrop: some View {
+        SeleneArtBackground(image: art.image, imageKey: art.key,
+                            shade: settings.settings.backgroundShade,
+                            showsArt: !settings.settings.keepWallpaperOnGames)
+    }
+
+    private func lifecycle(on content: some View) -> some View {
+        content
+            .onAppear(perform: appear)
+            // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
+            .onAppear { viewModel.homeSeen = true }
+            .onDisappear {
+                removeKeyMonitor()
+                filterMenu = nil
             }
-            select(id)
-        }
-        .onChange(of: playSessions.sessions.count) { reconcile() }
-        .onChange(of: viewModel.isScanningLibrary) { reconcile() }
-        .task(id: art.heroTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadHero(game) }
-        .task(id: art.steamHeroTaskKey(selectedCatalogGame)) { await art.loadSteamHero(game: selectedCatalogGame, current: { selectedCatalogGame?.id }, artwork: artwork) }
-        .task(id: art.logoTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadLogo(game) }
-        .task(id: art.hubHeroTaskKey(selectedHubGame)) {
-            await art.loadHubHero(game: selectedHubGame, current: { selectedHubGame?.id })
-        }
+    }
+
+    private func libraryChanges(on content: some View) -> some View {
+        content
+            .onChange(of: viewModel.catalogGames) {
+                store.preloadCachedStoreMetadata()
+                reconcile()
+            }
+            .onChange(of: viewModel.catalogSourceConfigurations) { reconcile() }
+            .onChange(of: filter) { reconcile() }
+            .onChange(of: platform) { reconcile() }
+            .onChange(of: sort) { reconcile() }
+            .onChange(of: hub.unifiedGames.count) { reconcile() }
+            .onChange(of: hub.hubHidden) { reconcile() }
+            .onChange(of: viewModel.librarySelection.selectedGameID) { selectionChanged() }
+            .onChange(of: playSessions.sessions.count) { reconcile() }
+            .onChange(of: viewModel.isScanningLibrary) { reconcile() }
+    }
+
+    private func events(on content: some View) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .nxCollectionGamepadAction)) { note in
+                guard viewModel.alertMessage == nil, viewModel.settingsNotice == nil else { return }
+                if let action = note.object as? GamepadAction { handle(action) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
+                guard let id = note.object as? UUID else { return }
+                // Find a game lands on Collection; a tab or platform filter without the game gives way to All.
+                if !rowIDs.contains(id) {
+                    setFilter(.all)
+                    setPlatform(.all)
+                }
+                select(id)
+            }
+    }
+
+    private func artTasks(_ game: PortedGame?, on content: some View) -> some View {
+        content
+            .task(id: art.heroTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadHero(game) }
+            .task(id: art.steamHeroTaskKey(selectedCatalogGame)) {
+                await art.loadSteamHero(game: selectedCatalogGame, current: { selectedCatalogGame?.id }, artwork: artwork)
+            }
+            .task(id: art.logoTaskKey(game, metadata: game.flatMap { store.storeMetadata[$0.id] })) { await loadLogo(game) }
+            .task(id: art.hubHeroTaskKey(selectedHubGame)) {
+                await art.loadHubHero(game: selectedHubGame, current: { selectedHubGame?.id })
+            }
     }
 
     private func stage(entries: [CollectionCoverRow.Entry], game: PortedGame?) -> some View {
@@ -190,60 +222,75 @@ struct CollectionView: View {
                             onPlatform: { setPlatform($0) },
                             onSort: { setSort($0) })
 
-            if let game {
-                CollectionInfoView(game: game, logo: art.logo(for: game),
-                                   presentation: LibraryPresentation(
-                                       game: game, metadata: store.storeMetadata[game.id],
-                                       totalPlaytime: playSessions.totalDuration(for: game.id),
-                                       lastPlayed: playSessions.lastPlayed(for: game.id)))
-                    .id(game.id)
-                    // Spotlight's left margin; the logo starts just under the top bar.
-                    .frame(width: canvas.u(1100), alignment: .topLeading)
-                    .offset(x: canvas.u(80), y: canvas.u(110))
-            } else if let record = selectedCatalogGame, record.integration == .steam {
-                CatalogSteamInfo(game: record, totalPlaytime: playSessions.totalDuration(for: record.id),
-                                 lastPlayed: playSessions.lastPlayed(for: record.id), collection: true)
-                    .id(record.id)
-                    .frame(width: canvas.u(1100), alignment: .topLeading)
-                    .offset(x: canvas.u(80), y: canvas.u(110))
-            } else if let hubGame = selectedHubGame {
-                UnifiedHubSpotlightInfo(game: hubGame, collection: true, onOpenCatalog: { router.openWindowsGames() })
-                    .id(hubGame.id)
-                    .frame(width: canvas.u(1100), alignment: .topLeading)
-                    .offset(x: canvas.u(80), y: canvas.u(110))
-            }
+            selectedInfo(for: game)
 
-            if entries.isEmpty {
-                emptyState
-                    .frame(width: canvas.stageSize.width, height: canvas.u(980), alignment: .center)
-            } else {
-                CollectionCoverRow(
-                    entries: entries,
-                    selectedID: viewModel.librarySelection.selectedGameID,
-                    artwork: artwork,
-                    boxArt: viewModel.boxArt,
-                    boxArtIndexVersion: viewModel.boxArtIndexVersion,
-                    officialName: { store.storeMetadata[$0.id]?.name },
-                    needsMetadata: { store.loadStoreMetadata(for: $0) },
-                    tileLook: viewModel.portingTileLook,
-                    onSelect: { select($0) },
-                    onActivate: { id in select(id); activate(id) })
-                    .offset(y: canvas.u(576))
-            }
+            coverBand(entries: entries)
 
-            if let menu = filterMenu {
-                LibraryFilterSortOverlay(
-                    platform: platform,
-                    sort: sort,
-                    focusedRow: menu.focusedRow,
-                    onFocus: { filterMenu?.focusedRow = $0 },
-                    onPlatform: { setPlatform($0) },
-                    onSort: { setSort($0) },
-                    onClose: { filterMenu = nil; SoundEffectService.shared.play(.focus) }
-                )
-                .transition(.opacity)
-                .zIndex(5)
-            }
+            filterMenuOverlay
+        }
+    }
+
+    @ViewBuilder
+    private func selectedInfo(for game: PortedGame?) -> some View {
+        if let game {
+            CollectionInfoView(game: game, logo: art.logo(for: game),
+                               presentation: LibraryPresentation(
+                                   game: game, metadata: store.storeMetadata[game.id],
+                                   totalPlaytime: playSessions.totalDuration(for: game.id),
+                                   lastPlayed: playSessions.lastPlayed(for: game.id)))
+                .id(game.id)
+                // Spotlight's left margin; the logo starts just under the top bar.
+                .frame(width: canvas.u(1100), alignment: .topLeading)
+                .offset(x: canvas.u(80), y: canvas.u(110))
+        } else if let record = selectedCatalogGame, record.integration == .steam {
+            CatalogSteamInfo(game: record, totalPlaytime: playSessions.totalDuration(for: record.id),
+                             lastPlayed: playSessions.lastPlayed(for: record.id), collection: true)
+                .id(record.id)
+                .frame(width: canvas.u(1100), alignment: .topLeading)
+                .offset(x: canvas.u(80), y: canvas.u(110))
+        } else if let hubGame = selectedHubGame {
+            UnifiedHubSpotlightInfo(game: hubGame, collection: true, onOpenCatalog: { router.openWindowsGames() })
+                .id(hubGame.id)
+                .frame(width: canvas.u(1100), alignment: .topLeading)
+                .offset(x: canvas.u(80), y: canvas.u(110))
+        }
+    }
+
+    @ViewBuilder
+    private func coverBand(entries: [CollectionCoverRow.Entry]) -> some View {
+        if entries.isEmpty {
+            emptyState
+                .frame(width: canvas.stageSize.width, height: canvas.u(980), alignment: .center)
+        } else {
+            CollectionCoverRow(
+                entries: entries,
+                selectedID: viewModel.librarySelection.selectedGameID,
+                artwork: artwork,
+                boxArt: viewModel.boxArt,
+                boxArtIndexVersion: viewModel.boxArtIndexVersion,
+                officialName: { store.storeMetadata[$0.id]?.name },
+                needsMetadata: { store.loadStoreMetadata(for: $0) },
+                tileLook: viewModel.portingTileLook,
+                onSelect: { select($0) },
+                onActivate: { id in select(id); activate(id) })
+                .offset(y: canvas.u(576))
+        }
+    }
+
+    @ViewBuilder
+    private var filterMenuOverlay: some View {
+        if let menu = filterMenu {
+            LibraryFilterSortOverlay(
+                platform: platform,
+                sort: sort,
+                focusedRow: menu.focusedRow,
+                onFocus: { filterMenu?.focusedRow = $0 },
+                onPlatform: { setPlatform($0) },
+                onSort: { setSort($0) },
+                onClose: { filterMenu = nil; SoundEffectService.shared.play(.focus) }
+            )
+            .transition(.opacity)
+            .zIndex(5)
         }
     }
 
