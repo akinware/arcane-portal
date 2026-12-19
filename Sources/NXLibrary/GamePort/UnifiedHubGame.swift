@@ -7,8 +7,8 @@ import NXLibraryCore
 /// One unified PC/Mac game tile displayed directly on Arcane's main Spotlight carousel.
 /// Combines GamePort PowerKit profiles, CrossOver bottle games, signed-in Mac Steam owned games,
 /// Battle.net, Epic Games, GOG, and Heroic installs into a single native console row.
-struct UnifiedHubGame: Identifiable, Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
+struct UnifiedHubGame: Identifiable, Equatable, @unchecked Sendable {
+    enum Kind: Equatable, @unchecked Sendable {
         case profile(Profile, Recipe?)
         case ownedSteam(OwnedSteamGame, Recipe?)
         case crossOverBottle(CrossOverBottleLaunchItem)

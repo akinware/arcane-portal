@@ -124,6 +124,44 @@ struct SyntheticSnapshot: Sendable {
     let playtimeByAppID: [Int: Int]
 }
 
+struct CoalesceOutput: Sendable, Equatable {
+    let root: String
+    let version: Int
+}
+
+actor KeyedGate {
+    private var entered: Set<String> = []
+    private var enterWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var releaseWaiters: [String: CheckedContinuation<Void, Never>] = [:]
+    private var preReleased: Set<String> = []
+
+    func enter(_ key: String) async {
+        entered.insert(key)
+        if let waiters = enterWaiters.removeValue(forKey: key) {
+            for waiter in waiters { waiter.resume() }
+        }
+        if preReleased.remove(key) != nil {
+            return
+        }
+        await withCheckedContinuation { releaseWaiters[key] = $0 }
+    }
+
+    func waitForEnter(_ key: String) async {
+        if entered.contains(key) { return }
+        await withCheckedContinuation { cont in
+            if entered.contains(key) { cont.resume() } else { enterWaiters[key, default: []].append(cont) }
+        }
+    }
+
+    func release(_ key: String) {
+        if let cont = releaseWaiters.removeValue(forKey: key) {
+            cont.resume()
+        } else {
+            preReleased.insert(key)
+        }
+    }
+}
+
 actor Gate {
     private var starts = 0
     private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
@@ -267,6 +305,9 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
             }
         )
 
+        // Warm up cooperative thread pool before measuring MainActor dispatch latency.
+        await Task.detached(priority: .userInitiated) {}.value
+
         let dispatchStart = CFAbsoluteTimeGetCurrent()
         coordinator.request()
         let dispatchMs = (CFAbsoluteTimeGetCurrent() - dispatchStart) * 1000.0
@@ -282,17 +323,48 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
 
         print(String(format: "BENCHMARK: 120-game sync MainActor scan = %.2f ms, async refresh() dispatch = %.3f ms, in-memory rebuildUnifiedGames() = %.3f ms", syncMs, dispatchMs, rebuildMs))
 
-        // 3. Coalescing + stale-snapshot drop under rapid refresh bursts and root change
-        let gate = Gate()
+        // 3. Overlapping refreshes coalesce into 1 active scan + 1 queued rerun
+        let burstGate = Gate()
+        var burstVersion = 1
+        var burstApplied: [Int] = []
+        let burstCoalescer = CoalescedSnapshotRefresh<Int, Int>(
+            initialRootKey: "/Volumes/DriveA/GamePort",
+            makeInput: { ("/Volumes/DriveA/GamePort", burstVersion) },
+            work: { pass in
+                await burstGate.enter()
+                return pass.input
+            },
+            apply: { snapshot in
+                burstApplied.append(snapshot.output)
+            }
+        )
+        burstCoalescer.request()
+        await burstGate.waitForStarts(1)
+        for next in 2...8 {
+            burstVersion = next
+            burstCoalescer.request()
+        }
+        await burstGate.release()
+        await burstGate.waitForStarts(2)
+        await burstGate.release()
+        while burstCoalescer.isInFlight {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(burstCoalescer.startedScans == 2, "rapid overlapping burst coalesced into 2 scans (1 active + 1 rerun)")
+        require(burstCoalescer.discardedStaleSnapshots == 1, "stale intermediate snapshot from burst was discarded")
+        require(burstApplied == [8], "only final coalesced burst snapshot was applied")
+
+        // 4. Switching profiles/roots during a scan + out-of-order stale completion
+        let switchGate = KeyedGate()
         var currentRoot = "/Volumes/DriveA/GamePort"
         var version = 1
-        var applied: [(String, Int)] = []
-        let coalescer = CoalescedSnapshotRefresh<Int, (String, Int)>(
+        var applied: [CoalesceOutput] = []
+        let coalescer = CoalescedSnapshotRefresh<Int, CoalesceOutput>(
             initialRootKey: currentRoot,
             makeInput: { (currentRoot, version) },
             work: { pass in
-                await gate.enter()
-                return (pass.rootKey, pass.input)
+                await switchGate.enter(pass.rootKey)
+                return CoalesceOutput(root: pass.rootKey, version: pass.input)
             },
             apply: { snapshot in
                 applied.append(snapshot.output)
@@ -300,26 +372,56 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
         )
 
         coalescer.request()
-        await gate.waitForStarts(1)
-        for next in 2...8 {
-            version = next
-            coalescer.request()
-        }
+        await switchGate.waitForEnter("/Volumes/DriveA/GamePort")
         currentRoot = "/Volumes/DriveB/GamePort"
+        version = 2
         coalescer.invalidate(rootKey: currentRoot)
         let waiter = Task { @MainActor in
             await coalescer.requestAsync()
         }
+        await switchGate.waitForEnter("/Volumes/DriveB/GamePort")
 
-        await gate.release()
-        await gate.waitForStarts(2)
-        await gate.release()
+        // Release DriveB FIRST, then stale DriveA AFTERWARDS (out-of-order stale completion).
+        await switchGate.release("/Volumes/DriveB/GamePort")
         await waiter.value
+        await switchGate.release("/Volumes/DriveA/GamePort")
+        while coalescer.completedScans < 2 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
 
-        require(coalescer.startedScans == 2, "rapid burst + root reload coalesced into 2 scans (1 active + 1 rerun)")
-        require(coalescer.discardedStaleSnapshots == 1, "stale snapshot from old generation/root was discarded")
-        require(applied.count == 1 && applied[0].0 == "/Volumes/DriveB/GamePort" && applied[0].1 == 8,
-                "only latest snapshot for new root was applied")
+        require(coalescer.startedScans == 2, "profile/root switch during scan started new scan immediately")
+        require(coalescer.discardedStaleSnapshots == 1, "out-of-order stale completion from old profile/root was discarded")
+        require(applied == [CoalesceOutput(root: "/Volumes/DriveB/GamePort", version: 2)],
+                "late stale completion did not overwrite applied new profile/root snapshot")
+
+        // 5. Cancellation on dismissal resumes waiters and drops late completion
+        let cancelGate = KeyedGate()
+        var cancelApplied: [String] = []
+        let cancelCoalescer = CoalescedSnapshotRefresh<String, String>(
+            initialRootKey: "/Volumes/DriveA/GamePort",
+            makeInput: { ("/Volumes/DriveA/GamePort", "dismissed") },
+            work: { pass in
+                await cancelGate.enter(pass.input)
+                return pass.input
+            },
+            apply: { snapshot in
+                cancelApplied.append(snapshot.output)
+            }
+        )
+        let cancelWaiter = Task { @MainActor in
+            await cancelCoalescer.requestAsync()
+        }
+        await cancelGate.waitForEnter("dismissed")
+        cancelCoalescer.request()
+        cancelCoalescer.cancel()
+        await cancelWaiter.value
+        await cancelGate.release("dismissed")
+        while cancelCoalescer.completedScans < 1 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        require(!cancelCoalescer.isInFlight && !cancelCoalescer.isRerunPending, "cancel() cleared in-flight and queued rerun state")
+        require(cancelCoalescer.discardedStaleSnapshots == 1 && cancelApplied.isEmpty,
+                "late completion after dismissal cancel() was discarded without applying")
 
         exit(failures == 0 ? 0 : 1)
     }

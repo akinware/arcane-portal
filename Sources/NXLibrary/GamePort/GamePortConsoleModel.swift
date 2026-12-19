@@ -23,20 +23,20 @@ struct GamePortGameError: Identifiable {
 }
 
 /// Cached `plays.json` records for one profile, populated off `@MainActor`.
-struct PlaySessionCacheEntry: Sendable, Equatable {
+struct PlaySessionCacheEntry: @unchecked Sendable, Equatable {
     let modified: Date
     let sessions: [PlayRecord]
 }
 
 /// Immutable playtime snapshot computed off `@MainActor` for `refreshPlaytime()` and `refresh()`.
-struct GamePortPlaytimeSnapshot: Sendable {
+struct GamePortPlaytimeSnapshot: @unchecked Sendable {
     let windowsSteamPlaytime: [Int: LauncherPlaytime]
     let highballPlaytime: [String: LauncherPlaytime]
     let playSessionCache: [String: PlaySessionCacheEntry]
 }
 
 /// Immutable full refresh snapshot computed off `@MainActor` and published atomically on `@MainActor`.
-struct GamePortRefreshSnapshot: Sendable {
+struct GamePortRefreshSnapshot: @unchecked Sendable {
     let resolvedPaths: Paths
     let storageOffline: URL?
     let storageInfo: StorageInfo
@@ -75,7 +75,7 @@ struct GamePortRefreshSnapshot: Sendable {
 final class GamePortConsoleModel: ObservableObject {
     static let shared = GamePortConsoleModel()
 
-    private struct RefreshInput: Sendable {
+    private struct RefreshInput: @unchecked Sendable {
         let gameport: GamePort
         let resolveDefaultPaths: Bool
         let epicLibrary: [StorefrontGame]
@@ -83,7 +83,7 @@ final class GamePortConsoleModel: ObservableObject {
         let loadCachedVerdicts: Bool
     }
 
-    private struct PlaytimeInput: Sendable {
+    private struct PlaytimeInput: @unchecked Sendable {
         let gameport: GamePort
         let profiles: [Profile]
         let crossOverGames: [CrossOverBottleLaunchItem]
@@ -257,10 +257,7 @@ final class GamePortConsoleModel: ObservableObject {
     }
 
     private static func nonBlockingInitialPaths() -> Paths {
-        if let custom = ProcessInfo.processInfo.environment[Brand.homeEnvironmentVariable], !custom.isEmpty {
-            return Paths(root: URL(fileURLWithPath: custom, isDirectory: true))
-        }
-        return Paths(root: StoragePreference.anchorDirectory)
+        Paths(root: StoragePreference.anchorDirectory)
     }
 
     init() {
@@ -283,6 +280,7 @@ final class GamePortConsoleModel: ObservableObject {
         ) { _ in
             MainActor.assumeIsolated {
                 let model = GamePortConsoleModel.shared
+                model.cancelPendingRefreshes()
                 // Windows Steam / the game started from Arcane end with Arcane.
                 if let profileID = model.launchState.profileID {
                     model.launchMonitorTask?.cancel()
@@ -362,6 +360,13 @@ final class GamePortConsoleModel: ObservableObject {
     /// Schedules a coalesced background refresh and awaits publication of the resulting snapshot.
     func refreshAsync() async {
         await refreshCoordinator.requestAsync()
+    }
+
+    /// Cancels any active or queued background refresh and playtime scans (e.g. on dismissal or quit),
+    /// discarding late completions and resuming awaiting callers.
+    func cancelPendingRefreshes() {
+        refreshCoordinator.cancel()
+        playtimeCoordinator.cancel()
     }
 
     private func applyRefreshSnapshot(_ snapshot: GamePortRefreshSnapshot) {

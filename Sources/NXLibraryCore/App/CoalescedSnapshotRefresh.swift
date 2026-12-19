@@ -42,11 +42,19 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
     public private(set) var discardedStaleSnapshots = 0
     public private(set) var lastDispatchDurationNanoseconds: UInt64 = 0
 
+    private struct Waiter {
+        let id: UUID
+        let targetGeneration: UInt64
+        let continuation: CheckedContinuation<Void, Never>
+    }
+
     private let priority: TaskPriority
     private let makeInput: @MainActor () -> (rootKey: String, input: Input)
     private let work: @Sendable (Pass) async -> Output
     private let apply: @MainActor (Snapshot) -> Void
-    private var waiters: [(targetGeneration: UInt64, continuation: CheckedContinuation<Void, Never>)] = []
+    private var activeTask: Task<Void, Never>?
+    private var activePassGeneration: UInt64?
+    private var waiters: [Waiter] = []
 
     public init(
         initialRootKey: String,
@@ -68,10 +76,33 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
     }
 
     /// Invalidates any in-flight snapshot for a previous root key or generation without scheduling a new scan.
+    /// Cancels the superseded detached task so a subsequent `request()` for the new root/profile starts immediately
+    /// without waiting for the stale scan, while late completions from the superseded pass are discarded.
     @discardableResult
     public func invalidate(rootKey: String? = nil) -> UInt64 {
         if let rootKey { activeRootKey = rootKey }
+        let previousGeneration = generation
         generation &+= 1
+        activeTask?.cancel()
+        activeTask = nil
+        activePassGeneration = nil
+        isInFlight = false
+        isRerunPending = false
+        resumeWaiters(upTo: previousGeneration)
+        return generation
+    }
+
+    /// Cancels any active or queued refresh (for example on view dismissal or app termination),
+    /// invalidates in-flight results so late completions are discarded, and resumes all awaiting callers.
+    @discardableResult
+    public func cancel() -> UInt64 {
+        generation &+= 1
+        activeTask?.cancel()
+        activeTask = nil
+        activePassGeneration = nil
+        isInFlight = false
+        isRerunPending = false
+        resumeWaiters(upTo: generation)
         return generation
     }
 
@@ -92,14 +123,24 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
     }
 
     /// Schedules a background refresh and suspends until a snapshot covering this request (or a newer one)
-    /// has been applied on `@MainActor`.
+    /// has been applied on `@MainActor`, or until cancelled via `cancel()` or caller task cancellation.
     public func requestAsync() async {
         let targetGeneration = request()
-        await withCheckedContinuation { continuation in
-            if !isInFlight && appliedGeneration >= targetGeneration {
-                continuation.resume()
-            } else {
-                waiters.append((targetGeneration: targetGeneration, continuation: continuation))
+        if !isInFlight && appliedGeneration >= targetGeneration {
+            return
+        }
+        let waiterID = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if Task.isCancelled || (!isInFlight && appliedGeneration >= targetGeneration) {
+                    continuation.resume()
+                } else {
+                    waiters.append(Waiter(id: waiterID, targetGeneration: targetGeneration, continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelWaiter(id: waiterID)
             }
         }
     }
@@ -110,24 +151,34 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
         let pass = Pass(generation: generation, rootKey: captured.rootKey, input: captured.input)
         isInFlight = true
         isRerunPending = false
+        activePassGeneration = pass.generation
         startedScans += 1
         let workClosure = work
-        Task.detached(priority: priority) {
+        activeTask = Task.detached(priority: priority) { [weak self] in
             let output = await workClosure(pass)
             let snapshot = Snapshot(generation: pass.generation, rootKey: pass.rootKey, output: output)
-            await self.completePass(snapshot)
+            await self?.completePass(snapshot)
         }
     }
 
     private func completePass(_ snapshot: Snapshot) {
         completedScans += 1
-        let isFresh = snapshot.generation == generation && snapshot.rootKey == activeRootKey
+        let isActivePass = activePassGeneration == snapshot.generation
+        let isFresh = isActivePass && snapshot.generation == generation && snapshot.rootKey == activeRootKey
         if isFresh {
             appliedGeneration = snapshot.generation
             apply(snapshot)
         } else {
             discardedStaleSnapshots += 1
         }
+
+        guard isActivePass else {
+            // A superseded or cancelled pass finished out of order; leave current active/idle state intact.
+            return
+        }
+
+        activeTask = nil
+        activePassGeneration = nil
 
         if isRerunPending {
             startPass()
@@ -137,9 +188,15 @@ public final class CoalescedSnapshotRefresh<Input: Sendable, Output: Sendable> {
         }
     }
 
+    private func cancelWaiter(id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: index)
+        waiter.continuation.resume()
+    }
+
     private func resumeWaiters(upTo settledGeneration: UInt64) {
         guard !waiters.isEmpty else { return }
-        var remaining: [(targetGeneration: UInt64, continuation: CheckedContinuation<Void, Never>)] = []
+        var remaining: [Waiter] = []
         remaining.reserveCapacity(waiters.count)
         let pending = waiters
         waiters.removeAll(keepingCapacity: true)
