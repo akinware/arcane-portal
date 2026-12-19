@@ -217,11 +217,16 @@ enum StubAuthPrompt { case epic, gog }
 // ACTUAL_FOCUS_AREA
 // ACTUAL_ARRAY_STEPPED
 
-@MainActor final class GamePortSectionHost {
+@MainActor final class EventLog {
+    var events: [String] = []
+}
+
+@MainActor struct GamePortSectionHost {
     var page: GamePortSettingsPage
     let gp: StubGamePortModel
+    let log = EventLog()
     var onActions: ([SettingsRowAction]) -> Void
-    var events: [String] = []
+    var events: [String] { log.events }
 
     init(page: GamePortSettingsPage, gp: StubGamePortModel, onActions: @escaping ([SettingsRowAction]) -> Void) {
         self.page = page
@@ -230,23 +235,23 @@ enum StubAuthPrompt { case epic, gog }
     }
 
     private var settingsErrorHandler: GamePortSettingsErrorHandler { { _, _, _ in } }
-    private func runGuidedSetup() { events.append("setup") }
-    private func setDefaultEngine(_ entry: StubEngineCatalogEntry) { events.append("default:\(entry.id)") }
-    private func installEngine(_ manifest: StubEngineManifest) { events.append("install:\(manifest.id)") }
-    private func importEngineManifest() { events.append("import") }
-    private func setD3DMetalLicense(accepted: Bool) { gp.gptkAccepted = accepted; events.append("d3d:\(accepted)") }
-    private func removeX87Sidecar() { gp.x87Installed = false; events.append("removeX87") }
-    private func installX87Sidecar() { gp.x87Installed = true; events.append("installX87") }
-    private func removeAArchX() { gp.aarchxInstalled = false; events.append("removeAArchX") }
-    private func installAArchX() { gp.aarchxInstalled = true; events.append("installAArchX") }
-    private func setTelemetryEnabled(_ enabled: Bool) { gp.telemetryEnabled = enabled; events.append("telemetry:\(enabled)") }
-    private func installEpicLegendary() { events.append("installEpic") }
-    private func signOutEpic() { events.append("signOutEpic") }
-    private func installGOGTool() { events.append("installGOG") }
-    private func probeSteamBridge(engine: StubInstalledEngine) { events.append("probeBridge:\(engine.id)") }
-    private func handleSteamDownloadsAction() { events.append("steamDownloads") }
-    private func openObelisk() { events.append("obelisk") }
-    private func openSiliconium() { events.append("siliconium") }
+    private func runGuidedSetup() { log.events.append("setup") }
+    private func setDefaultEngine(_ entry: StubEngineCatalogEntry) { log.events.append("default:\(entry.id)") }
+    private func installEngine(_ manifest: StubEngineManifest) { log.events.append("install:\(manifest.id)") }
+    private func importEngineManifest() { log.events.append("import") }
+    private func setD3DMetalLicense(accepted: Bool) { gp.gptkAccepted = accepted; log.events.append("d3d:\(accepted)") }
+    private func removeX87Sidecar() { gp.x87Installed = false; log.events.append("removeX87") }
+    private func installX87Sidecar() { gp.x87Installed = true; log.events.append("installX87") }
+    private func removeAArchX() { gp.aarchxInstalled = false; log.events.append("removeAArchX") }
+    private func installAArchX() { gp.aarchxInstalled = true; log.events.append("installAArchX") }
+    private func setTelemetryEnabled(_ enabled: Bool) { gp.telemetryEnabled = enabled; log.events.append("telemetry:\(enabled)") }
+    private func installEpicLegendary() { log.events.append("installEpic") }
+    private func signOutEpic() { log.events.append("signOutEpic") }
+    private func installGOGTool() { log.events.append("installGOG") }
+    private func probeSteamBridge(engine: StubInstalledEngine) { log.events.append("probeBridge:\(engine.id)") }
+    private func handleSteamDownloadsAction() { log.events.append("steamDownloads") }
+    private func openObelisk() { log.events.append("obelisk") }
+    private func openSiliconium() { log.events.append("siliconium") }
 
     // ACTUAL_ACTIONS_SIGNATURE
     // ACTUAL_PUBLISH_ACTIONS
@@ -273,7 +278,7 @@ enum StubAuthPrompt { case epic, gog }
     var rowButton = 0
     var rowActions: [SettingsRowAction] = []
     var searchFieldRequest = 0
-    let gpSection: GamePortSectionHost
+    var gpSection: GamePortSectionHost
 
     init(initialSection: SettingsSection, gp: StubGamePortModel) {
         self.section = initialSection
