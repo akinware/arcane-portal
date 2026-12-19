@@ -50,6 +50,10 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
         }
     }
 
+    private nonisolated static func currentThreadIsMain() -> Bool {
+        Thread.isMainThread
+    }
+
     @MainActor
     func testRequestReturnsImmediatelyWithoutBlockingMainActor() async {
         let gate = ScanGate()
@@ -61,7 +65,7 @@ final class CoalescedSnapshotRefreshTests: XCTestCase {
             makeInput: { ("/root/default", "payload") },
             work: { pass in
                 await gate.enterScan()
-                let onMain = Thread.isMainThread
+                let onMain = Self.currentThreadIsMain()
                 return onMain ? "main" : "bg:\(pass.input)"
             },
             apply: { snapshot in

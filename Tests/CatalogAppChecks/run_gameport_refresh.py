@@ -227,7 +227,7 @@ func scanSyntheticLibrary(root: URL) -> SyntheticSnapshot {
         }
 
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
-        let sessions = PlaySessionStore(storageURL: root.appendingPathComponent("arcane-sessions.json"))
+        let sessions = PlaySessionStore(fileURL: root.appendingPathComponent("arcane-sessions.json"))
 
         // 1. Baseline: synchronous MainActor scan across 120 synthetic games
         let syncStart = CFAbsoluteTimeGetCurrent()
