@@ -11,14 +11,28 @@ extension AppShellView {
         guard gestureKeyMonitor == nil else { return }
         gestureKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [router, viewModel] event in
             if nativeMenus.isTracking { return event }
-            // The screenshot viewer owns the keyboard (its own monitor handles it); no navigating underneath.
-            if router.isScreenshotViewerOpen { return event }
             // An alert or another window's sheet owns Return and Esc.
             if nativeDialogOwnsInput
                 || event.window?.attachedSheet != nil || event.window?.isSheet == true {
                 return event
             }
             let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            // While the launch cover is visible, block library navigation/shortcuts and let Esc dismiss it;
+            // macOS system shortcuts (such as Cmd+Q and Cmd+H) still pass through.
+            if viewModel.launchOverlay != nil {
+                if event.keyCode == 53, mods.isEmpty {
+                    viewModel.requestLaunchOverlayDismiss()
+                    return nil
+                }
+                let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+                if mods == [.command], key == "f" || key == "," {
+                    return nil
+                }
+                let systemModifier = !mods.intersection([.command, .control, .option]).isEmpty
+                return systemModifier ? event : nil
+            }
+            // The screenshot viewer owns the keyboard (its own monitor handles it); no navigating underneath.
+            if router.isScreenshotViewerOpen { return event }
             // The Setup check and the welcome take the keyboard: arrows, Return, Space and Esc go to them.
             if viewModel.showSetupCheck || (showsWelcome && !showsSettingsNotice && !showsInstallFailure
                                             && !showsUpdateOffer && viewModel.gameToClose == nil
