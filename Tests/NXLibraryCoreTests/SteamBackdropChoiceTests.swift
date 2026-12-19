@@ -208,9 +208,10 @@ final class SteamBackdropChoiceTests: XCTestCase {
         let client = StubArtworkClient(payloads: [shot: wide])
         let store = ArtworkStore(cacheDirectory: tempCacheDirectory(), client: client)
 
-        let selection = try XCTUnwrap(await SteamBackdropChoice.select([shot], fallback: hero) { url in
+        let rawSelection = await SteamBackdropChoice.select([shot], fallback: hero) { url in
             await SteamBackdropChoice.download(url, client: client)
-        })
+        }
+        let selection = try XCTUnwrap(rawSelection)
         XCTAssertEqual(selection, SteamBackdropChoice.Selection(url: shot, data: wide))
 
         let saved = await SteamBackdropChoice.persist(selection, titleID: "steam-single-hit", in: store, kind: .hero)
@@ -232,9 +233,10 @@ final class SteamBackdropChoiceTests: XCTestCase {
         // 1. Probed fallback retains downloaded bytes and persists without calling ArtworkStore.fetch.
         let probedFallbackClient = StubArtworkClient(payloads: [heroURL: banner])
         let probedFallbackStore = ArtworkStore(cacheDirectory: tempCacheDirectory(), client: probedFallbackClient)
-        let probedFallback = try XCTUnwrap(await SteamBackdropChoice.select([shotURL, heroURL], fallback: heroURL) { url in
+        let probedFallbackResult = await SteamBackdropChoice.select([shotURL, heroURL], fallback: heroURL) { url in
             url == heroURL ? banner : small1
-        })
+        }
+        let probedFallback = try XCTUnwrap(probedFallbackResult)
         XCTAssertEqual(probedFallback, SteamBackdropChoice.Selection(url: heroURL, data: banner))
         let probedURL = await SteamBackdropChoice.persist(probedFallback, titleID: "steam-probed-fallback", in: probedFallbackStore, kind: .hero)
         XCTAssertNotNil(probedURL)
@@ -243,7 +245,8 @@ final class SteamBackdropChoiceTests: XCTestCase {
         // 2. Unprobed fallback returns nil data and falls back to ArtworkStore.fetch.
         let unprobedFallbackClient = StubArtworkClient(payloads: [heroURL: banner])
         let unprobedFallbackStore = ArtworkStore(cacheDirectory: tempCacheDirectory(), client: unprobedFallbackClient)
-        let unprobedFallback = try XCTUnwrap(await SteamBackdropChoice.select([missing], fallback: heroURL) { _ in nil })
+        let unprobedFallbackResult = await SteamBackdropChoice.select([missing], fallback: heroURL) { _ in nil }
+        let unprobedFallback = try XCTUnwrap(unprobedFallbackResult)
         XCTAssertEqual(unprobedFallback, SteamBackdropChoice.Selection(url: heroURL, data: nil))
         let fetchedURL = await SteamBackdropChoice.persist(unprobedFallback, titleID: "steam-unprobed-fallback", in: unprobedFallbackStore, kind: .hero)
         XCTAssertNotNil(fetchedURL)
@@ -252,7 +255,7 @@ final class SteamBackdropChoiceTests: XCTestCase {
         // 3. When fallback is nil, the lowest-index loaded candidate wins even if a later candidate finishes first.
         let firstLoadedClient = StubArtworkClient()
         let firstLoadedStore = ArtworkStore(cacheDirectory: tempCacheDirectory(), client: firstLoadedClient)
-        let firstLoaded = try XCTUnwrap(await SteamBackdropChoice.select([missing, shotURL, second], fallback: nil) { url in
+        let firstLoadedResult = await SteamBackdropChoice.select([missing, shotURL, second], fallback: nil) { url in
             if url == shotURL {
                 try? await Task.sleep(nanoseconds: 60_000_000)
                 return small1
@@ -262,7 +265,8 @@ final class SteamBackdropChoiceTests: XCTestCase {
                 return small2
             }
             return nil
-        })
+        }
+        let firstLoaded = try XCTUnwrap(firstLoadedResult)
         XCTAssertEqual(firstLoaded, SteamBackdropChoice.Selection(url: shotURL, data: small1))
         let firstLoadedURL = await SteamBackdropChoice.persist(firstLoaded, titleID: "steam-first-loaded", in: firstLoadedStore, kind: .hero)
         XCTAssertNotNil(firstLoadedURL)
@@ -280,9 +284,10 @@ final class SteamBackdropChoiceTests: XCTestCase {
         let baselineClient = StubArtworkClient(payloads: [winner: wide], delayNanoseconds: delayNanoseconds)
         let baselineStore = ArtworkStore(cacheDirectory: tempCacheDirectory(), client: baselineClient)
         let baselineStart = clock.now
-        let baselineChosen = try XCTUnwrap(await SteamBackdropChoice.choose(urls, fallback: nil) { url in
+        let baselineChosenResult = await SteamBackdropChoice.choose(urls, fallback: nil) { url in
             await SteamBackdropChoice.download(url, client: baselineClient)
-        })
+        }
+        let baselineChosen = try XCTUnwrap(baselineChosenResult)
         let baselineCached = await baselineStore.fetch(titleID: "bench-baseline", remoteURL: baselineChosen, kind: .hero)
         let baselineElapsed = baselineStart.duration(to: clock.now)
 
@@ -290,9 +295,10 @@ final class SteamBackdropChoiceTests: XCTestCase {
         let parallelClient = StubArtworkClient(payloads: [winner: wide], delayNanoseconds: delayNanoseconds)
         let parallelStore = ArtworkStore(cacheDirectory: tempCacheDirectory(), client: parallelClient)
         let parallelStart = clock.now
-        let parallelSelection = try XCTUnwrap(await SteamBackdropChoice.select(urls, fallback: nil) { url in
+        let parallelSelectionResult = await SteamBackdropChoice.select(urls, fallback: nil) { url in
             await SteamBackdropChoice.download(url, client: parallelClient)
-        })
+        }
+        let parallelSelection = try XCTUnwrap(parallelSelectionResult)
         let parallelCached = await SteamBackdropChoice.persist(parallelSelection, titleID: "bench-parallel", in: parallelStore, kind: .hero)
         let parallelElapsed = parallelStart.duration(to: clock.now)
 
