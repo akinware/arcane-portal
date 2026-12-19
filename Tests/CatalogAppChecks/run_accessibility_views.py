@@ -91,28 +91,27 @@ struct WallpaperThumb: View {
     var body: some View { Color.clear }
 }
 
-enum LiveBackdropProbe {
-    @MainActor static var mounts = 0
-    @MainActor static var lastPlaying: Bool? = nil
-    @MainActor static func reset() { mounts = 0; lastPlaying = nil }
+@MainActor enum LiveBackdropProbe {
+    static var mounts = 0
+    static var lastPlaying: Bool? = nil
+    static func reset() { mounts = 0; lastPlaying = nil }
+    static func record(playing: Bool) { mounts += 1; lastPlaying = playing }
 }
 struct LiveBackdrop: View {
     let url: URL
     let playing: Bool
     let onReady: (Bool) -> Void
     var body: some View {
-        Color.clear.onAppear {
-            LiveBackdropProbe.mounts += 1
-            LiveBackdropProbe.lastPlaying = playing
-            onReady(true)
-        }
+        let _ = LiveBackdropProbe.record(playing: playing)
+        Color.clear
     }
 }
 
-enum MoonlightBackdropProbe {
-    @MainActor static var lastMoving: Bool? = nil
-    @MainActor static var lastAsImage: Bool? = nil
-    @MainActor static func reset() { lastMoving = nil; lastAsImage = nil }
+@MainActor enum MoonlightBackdropProbe {
+    static var lastMoving: Bool? = nil
+    static var lastAsImage: Bool? = nil
+    static func reset() { lastMoving = nil; lastAsImage = nil }
+    static func record(moving: Bool, asImage: Bool) { lastMoving = moving; lastAsImage = asImage }
 }
 struct MoonlightBackdrop: View {
     let accent: Color
@@ -121,10 +120,8 @@ struct MoonlightBackdrop: View {
     let asImage: Bool
     let surface: MoonlightSurface
     var body: some View {
-        Color.clear.onAppear {
-            MoonlightBackdropProbe.lastMoving = moving
-            MoonlightBackdropProbe.lastAsImage = asImage
-        }
+        let _ = MoonlightBackdropProbe.record(moving: moving, asImage: asImage)
+        Color.clear
     }
 }
 
@@ -377,7 +374,11 @@ struct SetupFirstRunStub {
             for dynamicType: DynamicTypeSize in [.large, .accessibility5] {
                 for action in MenuAction.allCases {
                     router.menuSelection.selected = action
-                    router.menuSelection.isPowerOpen = (action == .power)
+                    if action == .power {
+                        router.menuSelection.openPower()
+                    } else {
+                        router.menuSelection.closePower()
+                    }
                     let menuSize = measure(
                         MenuOverlayView(router: router, onSelect: { _ in }, onSelectPower: { _ in })
                             .environment(\.seleneCanvas, designCanvas)
