@@ -175,7 +175,83 @@ final class GameBananaBandModelTests: XCTestCase {
         await waitUntil { model.phase == .ready }
         watch.cancel()
         XCTAssertEqual(counts.filter { $0 > 0 }, [5, 12])
-        XCTAssertEqual(model.available.map(\.id), Array(1...12))
+        XCTAssertEqual(Set(model.available.map(\.id)), Set(1...12))
+        let firstRanks = model.available.prefix(5).map(\.rank)
+        let restRanks = model.available.dropFirst(5).map(\.rank)
+        XCTAssertEqual(firstRanks, firstRanks.sorted())
+        XCTAssertEqual(restRanks, restRanks.sorted())
+    }
+
+    func testFirstGroupShowsWithoutWaitingForSlowModOnPageOne() async throws {
+        try serveTwelveMods()
+        let records = (1...6).map { #"{"_idRow": \#($0), "_sName": "Mod \#($0)", "_aSubmitter": {"_sName": "A"}}"# }
+        http.serve("_nPage=1&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": [\#(records.joined(separator: ","))]}"#)
+        http.delay("itemid=11&", nanoseconds: 400_000_000)
+        let model = band()
+        let start = Date()
+        model.start(names: ["A"], store: store(gameA))
+        await waitUntil { model.available.count == 5 }
+        let firstGroupElapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(model.available.map(\.id), [2, 3, 4, 5, 6])
+        XCTAssertLessThan(firstGroupElapsed, 0.30, "first group of 5 must show without waiting for slow mod 1")
+        await waitUntil { model.phase == .ready }
+        XCTAssertEqual(model.available.count, 6)
+        XCTAssertEqual(Set(model.available.map(\.id)), Set(1...6))
+    }
+
+    func testOutOfOrderArchiveProbesSortEachGroupAndPrewarmInRankOrder() async throws {
+        defer { http.releaseAll() }
+        try serveTwelveMods()
+        let records = (1...6).map { #"{"_idRow": \#($0), "_sName": "Mod \#($0)", "_aSubmitter": {"_sName": "A"}}"# }
+        http.serve("_nPage=1&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": [\#(records.joined(separator: ","))]}"#)
+        http.hold("itemid=11&")
+        http.hold("itemid=21&")
+        http.hold("itemid=31&")
+        let model = band()
+        var asked: [[URL]] = []
+        model.prepareImages = { urls in asked.append(urls) }
+        model.start(names: ["A"], store: store(gameA))
+        await http.waitForRequests("Core/Item/Data", count: 6)
+        http.release("itemid=31&")
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        http.release("itemid=21&")
+        await waitUntil { model.available.count == 5 }
+        XCTAssertEqual(model.available.map(\.id), [2, 3, 4, 5, 6])
+        XCTAssertEqual(asked.first, (2...6).compactMap { URL(string: "https://images.gamebanana.com/img/ss/mods/220-\($0).jpg") })
+        http.release("itemid=11&")
+        await waitUntil { model.phase == .ready }
+        XCTAssertEqual(model.available.map(\.id), [2, 3, 4, 5, 6, 1])
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertEqual(asked.last, [URL(string: "https://images.gamebanana.com/img/ss/mods/220-1.jpg")!])
+    }
+
+    func testStaleArchiveProbeCompletingAfterSwitchingGameDoesNotLeakIntoNewGame() async throws {
+        defer { http.releaseAll() }
+        try serveGameA()
+        try matches.set(.game(id: 7777, name: "B", profileURL: URL(string: "https://gamebanana.com/games/7777")!),
+                        titleID: gameB)
+        http.serve("=7777&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": [{"_idRow": 2, "_sName": "Mod 2", "_aSubmitter": {"_sName": "B"}}]}"#)
+        http.serve("Mod/2/ProfilePage", #"""
+        {"_idRow": 2, "_sName": "Mod 2", "_sProfileUrl": "https://gamebanana.com/mods/2", "_aSubmitter": {"_sName": "B"},
+         "_aFiles": [{"_idRow": 21, "_sFile": "f.zip", "_nFilesize": 10, "_tsDateAdded": 1700000000,
+                      "_sDownloadUrl": "https://gamebanana.com/dl/21", "_sMd5Checksum": "x"}]}
+        """#)
+        http.serve("itemid=21&", #"[["romfs/b.bin"]]"#)
+        http.hold("itemid=11&", releaseOnCancel: false)
+
+        let model = band()
+        model.start(names: ["A"], store: store(gameA))
+        await http.waitForRequests("itemid=11&")
+        model.start(names: ["B"], store: store(gameB))
+        await http.waitForCancelled("itemid=11&")
+        await waitUntil { model.phase == .ready }
+        XCTAssertEqual(model.available.map(\.id), [2])
+
+        http.release("itemid=11&")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(model.available.map(\.id), [2], "stale completion from previous game must not append to current game")
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.matchedName, "B")
     }
 
     /// Each group shows with its art already decoded, so no tile fills in after the others.

@@ -136,4 +136,57 @@ final class ModStoreModelTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertNil(snapshots.load(titleID: gameA), "a stopped refresh saves nothing")
     }
+
+    func testOutOfOrderArchiveProbesPublishAndSnapshotModsInRankOrder() async throws {
+        defer { http.releaseAll() }
+        try matches.set(.game(id: 6376, name: "A", profileURL: URL(string: "https://gamebanana.com/games/6376")!), titleID: gameA)
+        let records = (1...3).map { #"{"_idRow": \#($0), "_sName": "Mod \#($0)", "_aSubmitter": {"_sName": "A"}}"# }
+        http.serve("_nPage=1&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": [\#(records.joined(separator: ","))]}"#)
+        for id in 1...3 {
+            http.serve("Mod/\(id)/ProfilePage", #"""
+            {"_idRow": \#(id), "_sName": "Mod \#(id)", "_sProfileUrl": "https://gamebanana.com/mods/\#(id)", "_aSubmitter": {"_sName": "A"},
+             "_aFiles": [{"_idRow": \#(id * 10 + 1), "_sFile": "f.zip", "_nFilesize": 10, "_tsDateAdded": 1700000000,
+                          "_sDownloadUrl": "https://gamebanana.com/dl/\#(id * 10 + 1)", "_sMd5Checksum": "x"}]}
+            """#)
+            http.serve("itemid=\(id * 10 + 1)&", #"[["romfs/a.bin"]]"#)
+            http.hold("itemid=\(id * 10 + 1)&")
+        }
+        let store = model()
+        store.open([ModStoreGame(titleID: gameA, name: "A", names: ["A"])])
+        await http.waitForRequests("Core/Item/Data", count: 3)
+        for fileID in [31, 21, 11] {
+            http.release("itemid=\(fileID)&")
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        await waitUntil { store.phase == .ready && !store.refreshing }
+        XCTAssertEqual(store.games.first?.mods.map(\.id), [1, 2, 3])
+        XCTAssertEqual(snapshots.load(titleID: gameA)?.mods.map(\.id), [1, 2, 3])
+    }
+
+    func testStaleArchiveProbeCompletingAfterReopeningAnotherGameDoesNotPublishOrSave() async throws {
+        defer { http.releaseAll() }
+        try serveGameA()
+        try matches.set(.game(id: 7777, name: "B", profileURL: URL(string: "https://gamebanana.com/games/7777")!), titleID: gameB)
+        http.serve("=7777&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": [{"_idRow": 2, "_sName": "Mod 2", "_aSubmitter": {"_sName": "B"}}]}"#)
+        http.serve("Mod/2/ProfilePage", #"""
+        {"_idRow": 2, "_sName": "Mod 2", "_sProfileUrl": "https://gamebanana.com/mods/2", "_aSubmitter": {"_sName": "B"},
+         "_aFiles": [{"_idRow": 21, "_sFile": "f.zip", "_nFilesize": 10, "_tsDateAdded": 1700000000,
+                      "_sDownloadUrl": "https://gamebanana.com/dl/21", "_sMd5Checksum": "x"}]}
+        """#)
+        http.serve("itemid=21&", #"[["romfs/b.bin"]]"#)
+        http.hold("itemid=11&", releaseOnCancel: false)
+
+        let store = model()
+        store.open([ModStoreGame(titleID: gameA, name: "A", names: ["A"])])
+        await http.waitForRequests("itemid=11&")
+        store.open([ModStoreGame(titleID: gameB, name: "B", names: ["B"])])
+        await http.waitForCancelled("itemid=11&")
+        await waitUntil { store.phase == .ready && !store.refreshing }
+        XCTAssertEqual(store.games.map(\.titleID), [gameB])
+
+        http.release("itemid=11&")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(store.games.map(\.titleID), [gameB])
+        XCTAssertNil(snapshots.load(titleID: gameA), "stale archive probe completion must not save a snapshot for the superseded game")
+    }
 }

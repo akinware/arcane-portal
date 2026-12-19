@@ -79,6 +79,8 @@ public struct AvailableModsFinder: Sendable {
                 do {
                     try await run(gameID: gameID) { continuation.yield($0) }
                     continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
                 }
@@ -93,10 +95,32 @@ public struct AvailableModsFinder: Sendable {
             shown.insert(mod.id)
             yield(mod)
         }
-        for (offset, id) in installed.enumerated() where !shown.contains(id) && !Task.isCancelled {
-            if let mod = try await check(modID: id, rank: rank + offset) {
-                shown.insert(id)
-                yield(mod)
+        guard !Task.isCancelled else { return }
+        var seen = shown
+        let pending = installed.enumerated().compactMap { offset, id -> (offset: Int, id: Int)? in
+            seen.insert(id).inserted ? (offset, id) : nil
+        }
+        guard !pending.isEmpty else { return }
+        let limit = 4
+        try await withThrowingTaskGroup(of: AvailableMod?.self) { group in
+            var next = 0
+            func addNext() {
+                guard next < pending.count, !Task.isCancelled else { return }
+                let item = pending[next]
+                next += 1
+                group.addTask { try await check(modID: item.id, rank: rank + item.offset) }
+            }
+            for _ in 0..<min(limit, pending.count) { addNext() }
+            for try await mod in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    break
+                }
+                if let mod {
+                    shown.insert(mod.id)
+                    yield(mod)
+                }
+                addNext()
             }
         }
     }
@@ -109,16 +133,23 @@ public struct AvailableModsFinder: Sendable {
             let batch = Array(result.records.prefix(maxScanned - scanned))
             let start = scanned
             scanned += batch.count
-            var confirmed: [AvailableMod] = []
             try await withThrowingTaskGroup(of: AvailableMod?.self) { group in
                 for (offset, summary) in batch.enumerated() where ModSupport.isVisible(summary) {
                     group.addTask { try await check(summary, rank: start + offset) }
                 }
-                for try await mod in group { if let mod { confirmed.append(mod) } }
-            }
-            for mod in confirmed.sorted(by: { $0.rank < $1.rank }) where found < want {
-                yield(mod)
-                found += 1
+                for try await mod in group {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        break
+                    }
+                    guard let mod else { continue }
+                    yield(mod)
+                    found += 1
+                    if found >= want {
+                        group.cancelAll()
+                        break
+                    }
+                }
             }
             if result.isComplete || result.records.isEmpty { break }
             page += 1
@@ -133,19 +164,39 @@ public struct AvailableModsFinder: Sendable {
     }
 
     private func check(_ summary: GameBananaModSummary, rank: Int) async throws -> AvailableMod? {
+        guard !Task.isCancelled else { return nil }
         let profile: GameBananaModProfile
         do { profile = try await client.profile(modID: summary.id) } catch GameBananaError.unavailable { return nil }
-        guard ModSupport.isVisible(profile) else { return nil }
-        var files: [GameBananaFile] = []
-        for file in profile.files {
-            do {
-                let paths = try await client.archivePaths(fileID: file.id)
-                if ModSupport.romfsRoot(in: paths, titleID: titleID) != nil { files.append(file) }
-            } catch GameBananaError.unavailable {
-                continue
+        guard !Task.isCancelled, ModSupport.isVisible(profile), !profile.files.isEmpty else { return nil }
+        let files: [(Int, GameBananaFile)] = try await withThrowingTaskGroup(of: (Int, GameBananaFile)?.self) { group in
+            for (index, file) in profile.files.enumerated() {
+                group.addTask {
+                    guard !Task.isCancelled else { return nil }
+                    do {
+                        let paths = try await client.archivePaths(fileID: file.id)
+                        return ModSupport.romfsRoot(in: paths, titleID: titleID) != nil ? (index, file) : nil
+                    } catch GameBananaError.unavailable {
+                        return nil
+                    }
+                }
             }
+            var matching: [(Int, GameBananaFile)] = []
+            for try await item in group {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    break
+                }
+                if let item { matching.append(item) }
+            }
+            return matching
         }
-        guard !files.isEmpty else { return nil }
+        guard !Task.isCancelled, !files.isEmpty else { return nil }
+        let orderedFiles = files.sorted { lhs, rhs in
+            let leftDate = lhs.1.dateAdded ?? .distantPast
+            let rightDate = rhs.1.dateAdded ?? .distantPast
+            if leftDate != rightDate { return leftDate > rightDate }
+            return lhs.0 < rhs.0
+        }.map(\.1)
         let images = profile.images.isEmpty ? summary.images : profile.images
         return AvailableMod(
             id: profile.id, rank: rank, name: profile.name.isEmpty ? summary.name : profile.name,
@@ -158,7 +209,7 @@ public struct AvailableModsFinder: Sendable {
             pageURL: profile.profileURL ?? summary.profileURL ?? URL(string: "https://gamebanana.com/mods/\(profile.id)")!,
             description: GameBananaAPI.plainText(fromHTML: profile.text),
             likes: max(profile.likes, summary.likes), downloads: profile.downloads,
-            files: files.sorted { ($0.dateAdded ?? .distantPast) > ($1.dateAdded ?? .distantPast) },
+            files: orderedFiles,
             category: summary.rootCategory, added: profile.dateAdded ?? summary.dateAdded,
             requirements: ModRequirements.shown(profile.requirements))
     }

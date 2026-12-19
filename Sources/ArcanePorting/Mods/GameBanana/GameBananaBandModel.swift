@@ -126,10 +126,7 @@ public final class GameBananaBandModel: ObservableObject {
         let client = self.client
         task = Task { [weak self] in
             do {
-                var results: [GameBananaGame] = []
-                for name in names.prefix(2) {
-                    results += try await client.searchGames(name).filter { found in !results.contains { $0.id == found.id } }
-                }
+                let results = try await client.searchGames(names: names)
                 guard !Task.isCancelled, let self else { return }
                 switch GameBananaMatch.decide(names: names, results: results.filter { !$0.hasContentRatings }) {
                 case .matched(let game): self.confirm(game)
@@ -204,7 +201,7 @@ public final class GameBananaBandModel: ObservableObject {
                 guard let self, await self.show(waiting) else { return }
                 self.phase = self.available.isEmpty ? .noneWork(page) : .ready
             } catch {
-                guard let self, await self.show(waiting) else { return }
+                guard let self, !Task.isCancelled, await self.show(waiting) else { return }
                 if self.available.isEmpty {
                     self.phase = (error as? GameBananaError) == .offline ? .offline : .failed
                 } else {
@@ -222,9 +219,10 @@ public final class GameBananaBandModel: ObservableObject {
     private func show(_ group: [AvailableMod]) async -> Bool {
         guard !Task.isCancelled else { return false }
         guard !group.isEmpty else { return true }
-        await readyArt(of: group)
+        let ordered = group.sorted { $0.rank < $1.rank }
+        await readyArt(of: ordered)
         guard !Task.isCancelled else { return false }
-        available += group.sorted { $0.rank < $1.rank }
+        available += ordered
         return true
     }
 
