@@ -3,13 +3,15 @@
 
 Fail-open by default (`run_tests=true`): only skip duplicate macOS work when we
 positively establish BOTH an open, non-conflicted same-repo pull request at the
-exact pushed head commit AND a corresponding active or completed `pull_request`
-workflow run of `ci.yml` for that exact head commit.
+exact pushed head commit (with a known base ref and SHA) AND a corresponding
+active or completed `pull_request` workflow run of `ci.yml` that explicitly
+links that PR to its current base ref and SHA.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import time
@@ -38,6 +40,28 @@ class GitHubLookupError(RuntimeError):
 
 def _parse_bool(value: str | None) -> bool:
     return (value or "").strip().lower() in {"1", "true", "yes"}
+
+
+def _parse_retry_delays(value: str | None) -> tuple[float, ...]:
+    if value is None or not value.strip():
+        return DEFAULT_RETRY_DELAYS
+    delays: list[float] = []
+    for part in value.split(","):
+        stripped = part.strip()
+        if not stripped:
+            return DEFAULT_RETRY_DELAYS
+        try:
+            delay = float(stripped)
+        except ValueError:
+            return DEFAULT_RETRY_DELAYS
+        if not math.isfinite(delay) or delay < 0:
+            return DEFAULT_RETRY_DELAYS
+        delays.append(delay)
+    return tuple(delays)
+
+
+def _is_int_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _github_get_json(url: str, token: str, timeout: float = 10.0) -> Any:
@@ -77,7 +101,7 @@ def _is_matching_same_repo_pr(pr: Any, repository: str, branch: str, head_sha: s
         return False
     if pr.get("state") != "open":
         return False
-    if not isinstance(pr.get("number"), int):
+    if not _is_int_id(pr.get("number")):
         return False
     head = pr.get("head")
     if not isinstance(head, dict):
@@ -91,12 +115,27 @@ def _is_matching_same_repo_pr(pr: Any, repository: str, branch: str, head_sha: s
     return head.get("ref") == branch and head.get("sha") == head_sha
 
 
+def _extract_pr_base_target(pr: Any) -> tuple[str, str] | None:
+    if not isinstance(pr, dict):
+        return None
+    base = pr.get("base")
+    if not isinstance(base, dict):
+        return None
+    base_ref = base.get("ref")
+    base_sha = base.get("sha")
+    if not isinstance(base_ref, str) or not base_ref:
+        return None
+    if not isinstance(base_sha, str) or not base_sha:
+        return None
+    return (base_ref, base_sha)
+
+
 def _is_matching_pr_workflow_run(
     run: Any,
     repository: str,
     branch: str,
     head_sha: str,
-    matching_pr_numbers: set[int],
+    expected_pr_targets: dict[int, tuple[str, str]],
     current_run_id: str,
 ) -> bool:
     if not isinstance(run, dict):
@@ -115,14 +154,33 @@ def _is_matching_pr_workflow_run(
         return False
 
     run_prs = run.get("pull_requests")
-    if isinstance(run_prs, list) and run_prs:
-        run_pr_numbers = {
-            entry.get("number")
-            for entry in run_prs
-            if isinstance(entry, dict) and isinstance(entry.get("number"), int)
-        }
-        if not (run_pr_numbers & matching_pr_numbers):
-            return False
+    if not isinstance(run_prs, list) or not run_prs:
+        return False
+
+    matched_pr = False
+    for entry in run_prs:
+        if not isinstance(entry, dict):
+            continue
+        pr_number = entry.get("number")
+        if not _is_int_id(pr_number) or pr_number not in expected_pr_targets:
+            continue
+        entry_base = entry.get("base")
+        if not isinstance(entry_base, dict):
+            continue
+        expected_base_ref, expected_base_sha = expected_pr_targets[pr_number]
+        if entry_base.get("ref") != expected_base_ref or entry_base.get("sha") != expected_base_sha:
+            continue
+        entry_head = entry.get("head")
+        if isinstance(entry_head, dict):
+            if "sha" in entry_head and entry_head.get("sha") != head_sha:
+                continue
+            if "ref" in entry_head and entry_head.get("ref") != branch:
+                continue
+        matched_pr = True
+        break
+
+    if not matched_pr:
+        return False
 
     status = run.get("status")
     conclusion = run.get("conclusion")
@@ -215,6 +273,7 @@ def should_run_push_tests(
 
     for attempt in range(attempts):
         all_mergeable = True
+        expected_pr_targets: dict[int, tuple[str, str]] = {}
         for pr_number in sorted(matching_pr_numbers):
             pr_url = f"{base_url}/repos/{owner}/{repo_name}/pulls/{pr_number}"
             try:
@@ -229,6 +288,14 @@ def should_run_push_tests(
                     True,
                     f"PR #{pr_number} head no longer matches {branch}@{head_sha[:12]}; run full checks.",
                 )
+
+            base_target = _extract_pr_base_target(pr_detail)
+            if base_target is None:
+                return DedupeDecision(
+                    True,
+                    f"PR #{pr_number} detail missing base ref/SHA; run full checks.",
+                )
+            expected_pr_targets[pr_number] = base_target
 
             mergeable = pr_detail.get("mergeable")
             mergeable_state = pr_detail.get("mergeable_state")
@@ -266,10 +333,10 @@ def should_run_push_tests(
                     repository=repository,
                     branch=branch,
                     head_sha=head_sha,
-                    matching_pr_numbers=matching_pr_numbers,
+                    expected_pr_targets=expected_pr_targets,
                     current_run_id=current_run_id,
                 ):
-                    pr_list = ", ".join(f"#{n}" for n in sorted(matching_pr_numbers))
+                    pr_list = ", ".join(f"#{n}" for n in sorted(expected_pr_targets))
                     return DedupeDecision(
                         False,
                         f"Skipping duplicate push test: paired with pull_request run "
@@ -279,7 +346,7 @@ def should_run_push_tests(
 
             last_uncertain_reason = (
                 f"No active or completed pull_request run of {workflow_file} observed for "
-                f"{branch}@{head_sha[:12]}."
+                f"{branch}@{head_sha[:12]} matching current PR target."
             )
 
         if attempt < len(retry_delays):
@@ -308,6 +375,7 @@ def main() -> int:
         workflow_file=os.environ.get("CI_WORKFLOW_FILE", DEFAULT_WORKFLOW_FILE),
         api_url=os.environ.get("GITHUB_API_URL", DEFAULT_API_URL),
         token=os.environ.get("GH_TOKEN", ""),
+        retry_delays=_parse_retry_delays(os.environ.get("CI_DEDUPE_RETRY_DELAYS")),
     )
     write_github_output(os.environ.get("GITHUB_OUTPUT"), decision)
     print(f"run_tests={'true' if decision.run_tests else 'false'}: {decision.reason}")

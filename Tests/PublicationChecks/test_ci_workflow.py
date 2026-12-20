@@ -349,6 +349,9 @@ class PushDedupeScriptTests(unittest.TestCase):
     BRANCH = "feature-sync"
     REF = "refs/heads/feature-sync"
     SHA = "4ea1854aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    BASE_REF = "main"
+    BASE_SHA = "7f3f1e3dfa01939c8ef3eef9fbef26444f4487bc"
+    OLDER_BASE_SHA = "0000000000000000000000000000000000000001"
 
     def _make_pr(
         self,
@@ -357,10 +360,13 @@ class PushDedupeScriptTests(unittest.TestCase):
         sha: str | None = None,
         branch: str | None = None,
         repo: str | None = None,
+        base_ref: str | None = None,
+        base_sha: str | None = None,
+        include_base: bool = True,
         mergeable: bool | None = True,
         mergeable_state: str | None = "clean",
     ) -> dict[str, Any]:
-        return {
+        pr: dict[str, Any] = {
             "number": number,
             "state": "open",
             "mergeable": mergeable,
@@ -371,6 +377,12 @@ class PushDedupeScriptTests(unittest.TestCase):
                 "repo": {"full_name": repo if repo is not None else self.REPO},
             },
         }
+        if include_base:
+            pr["base"] = {
+                "ref": base_ref if base_ref is not None else self.BASE_REF,
+                "sha": base_sha if base_sha is not None else self.BASE_SHA,
+            }
+        return pr
 
     def _make_run(
         self,
@@ -380,20 +392,39 @@ class PushDedupeScriptTests(unittest.TestCase):
         sha: str | None = None,
         branch: str | None = None,
         repo: str | None = None,
+        base_ref: str | None = None,
+        base_sha: str | None = None,
         status: str = "queued",
         conclusion: str | None = None,
         pr_numbers: list[int] | None = None,
+        include_pull_requests: bool = True,
+        include_pr_base: bool = True,
     ) -> dict[str, Any]:
-        return {
+        head_sha = sha if sha is not None else self.SHA
+        head_branch = branch if branch is not None else self.BRANCH
+        target_ref = base_ref if base_ref is not None else self.BASE_REF
+        target_sha = base_sha if base_sha is not None else self.BASE_SHA
+        run: dict[str, Any] = {
             "id": run_id,
             "event": event,
-            "head_sha": sha if sha is not None else self.SHA,
-            "head_branch": branch if branch is not None else self.BRANCH,
+            "head_sha": head_sha,
+            "head_branch": head_branch,
             "head_repository": {"full_name": repo if repo is not None else self.REPO},
             "status": status,
             "conclusion": conclusion,
-            "pull_requests": [{"number": n} for n in (pr_numbers if pr_numbers is not None else [56])],
         }
+        if include_pull_requests:
+            entries: list[dict[str, Any]] = []
+            for number in pr_numbers if pr_numbers is not None else [56]:
+                entry: dict[str, Any] = {
+                    "number": number,
+                    "head": {"ref": head_branch, "sha": head_sha},
+                }
+                if include_pr_base:
+                    entry["base"] = {"ref": target_ref, "sha": target_sha}
+                entries.append(entry)
+            run["pull_requests"] = entries
+        return run
 
     def test_main_and_protected_refs_always_run_without_api_calls(self) -> None:
         calls: list[str] = []
@@ -548,10 +579,31 @@ class PushDedupeScriptTests(unittest.TestCase):
             [self._make_run(sha="deadbeef" * 5)],
             [self._make_run(repo="contributor/arcane-portal")],
             [self._make_run(pr_numbers=[999])],
+            [self._make_run(pr_numbers=[])],
+            [self._make_run(include_pull_requests=False)],
+            [self._make_run(include_pr_base=False)],
+            [self._make_run(status="completed", conclusion="success", base_sha=self.OLDER_BASE_SHA)],
+            [self._make_run(status="completed", conclusion="success", base_ref="release/0.3")],
+            [
+                self._make_run(
+                    run_id=1001,
+                    status="completed",
+                    conclusion="cancelled",
+                    base_sha=self.BASE_SHA,
+                ),
+                self._make_run(
+                    run_id=1000,
+                    status="completed",
+                    conclusion="success",
+                    base_sha=self.OLDER_BASE_SHA,
+                ),
+            ],
             [self._make_run(run_id=500)],  # same as current_run_id
         ]
         pr = self._make_pr(mergeable=True, mergeable_state="clean")
         for runs in cases:
+            sleeps: list[float] = []
+
             def fetch(url: str, _runs: list[dict[str, Any]] = runs) -> Any:
                 if "/pulls?" in url:
                     return [pr]
@@ -570,10 +622,84 @@ class PushDedupeScriptTests(unittest.TestCase):
                 head_sha=self.SHA,
                 current_run_id="500",
                 fetch_json=fetch,
-                retry_delays=(0.0,),
-                sleep_fn=lambda _: None,
+                retry_delays=(1.0, 2.0),
+                sleep_fn=sleeps.append,
             )
             self.assertTrue(decision.run_tests, f"Expected fail-open for runs={runs}")
+            self.assertEqual(sleeps, [1.0, 2.0])
+
+    def test_pr_detail_missing_base_target_fails_open(self) -> None:
+        pr_without_base = self._make_pr(include_base=False)
+
+        def fetch(url: str) -> Any:
+            if "/pulls?" in url:
+                return [self._make_pr()]
+            if "/pulls/56" in url:
+                return pr_without_base
+            raise AssertionError(f"Should not query workflow runs without base target: {url}")
+
+        decision = dedupe.should_run_push_tests(
+            event_name="push",
+            repository=self.REPO,
+            ref=self.REF,
+            ref_name=self.BRANCH,
+            ref_protected=False,
+            head_sha=self.SHA,
+            fetch_json=fetch,
+            retry_delays=(1.0,),
+            sleep_fn=lambda _: None,
+        )
+        self.assertTrue(decision.run_tests)
+
+    def test_skips_cancelled_and_stale_runs_to_pair_with_valid_current_run(self) -> None:
+        runs_calls = 0
+        pr = self._make_pr(mergeable=True, mergeable_state="clean")
+        cancelled_current = self._make_run(
+            run_id=1001,
+            status="completed",
+            conclusion="cancelled",
+            base_sha=self.BASE_SHA,
+        )
+        stale_success = self._make_run(
+            run_id=1000,
+            status="completed",
+            conclusion="success",
+            base_sha=self.OLDER_BASE_SHA,
+        )
+        active_current = self._make_run(
+            run_id=1002,
+            status="queued",
+            conclusion=None,
+            base_sha=self.BASE_SHA,
+        )
+
+        def fetch(url: str) -> Any:
+            nonlocal runs_calls
+            if "/pulls?" in url:
+                return [pr]
+            if "/pulls/56" in url:
+                return pr
+            if "/actions/workflows/ci.yml/runs?" in url:
+                runs_calls += 1
+                if runs_calls == 1:
+                    return {"workflow_runs": [cancelled_current, stale_success]}
+                return {"workflow_runs": [cancelled_current, stale_success, active_current]}
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        decision = dedupe.should_run_push_tests(
+            event_name="push",
+            repository=self.REPO,
+            ref=self.REF,
+            ref_name=self.BRANCH,
+            ref_protected=False,
+            head_sha=self.SHA,
+            current_run_id="500",
+            fetch_json=fetch,
+            retry_delays=(0.0, 0.0),
+            sleep_fn=lambda _: None,
+        )
+        self.assertFalse(decision.run_tests)
+        self.assertEqual(runs_calls, 2)
 
     def test_fork_pr_or_stale_head_sha_in_pr_list_fails_open(self) -> None:
         for pr in [
@@ -621,10 +747,12 @@ class PushDedupeScriptTests(unittest.TestCase):
 
     def test_cli_writes_github_output_against_http_stub(self) -> None:
         routes: dict[str, tuple[int, Any]] = {}
+        request_counts: dict[str, int] = {}
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
                 path = self.path.split("?", 1)[0]
+                request_counts[path] = request_counts.get(path, 0) + 1
                 status, payload = routes.get(path, (404, {"message": "not found"}))
                 body = json.dumps(payload).encode("utf-8")
                 self.send_response(status)
@@ -642,13 +770,9 @@ class PushDedupeScriptTests(unittest.TestCase):
         try:
             api_url = f"http://127.0.0.1:{server.server_port}"
             pr = self._make_pr(mergeable=True, mergeable_state="clean")
-            run = self._make_run(status="queued")
-            routes[f"/repos/{self.REPO}/pulls"] = (200, [pr])
-            routes[f"/repos/{self.REPO}/pulls/56"] = (200, pr)
-            routes[f"/repos/{self.REPO}/actions/workflows/ci.yml/runs"] = (
-                200,
-                {"workflow_runs": [run]},
-            )
+            pulls_path = f"/repos/{self.REPO}/pulls"
+            pr_detail_path = f"/repos/{self.REPO}/pulls/56"
+            runs_path = f"/repos/{self.REPO}/actions/workflows/ci.yml/runs"
 
             with tempfile.TemporaryDirectory() as tmp:
                 output_file = Path(tmp) / "github_output.txt"
@@ -664,19 +788,123 @@ class PushDedupeScriptTests(unittest.TestCase):
                     "GITHUB_SHA": self.SHA,
                     "GITHUB_RUN_ID": "500",
                     "GITHUB_OUTPUT": str(output_file),
+                    "CI_DEDUPE_RETRY_DELAYS": "0,0",
                 }
-                paired = subprocess.run(
-                    [sys.executable, str(DEDUPE_SCRIPT)],
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    check=True,
+
+                def run_cli_case(
+                    workflow_runs: list[dict[str, Any]],
+                    *,
+                    expected_output: str,
+                    expected_runs_requests: int,
+                ) -> None:
+                    request_counts.clear()
+                    output_file.write_text("", encoding="utf-8")
+                    routes[pulls_path] = (200, [pr])
+                    routes[pr_detail_path] = (200, pr)
+                    routes[runs_path] = (200, {"workflow_runs": workflow_runs})
+
+                    result = subprocess.run(
+                        [sys.executable, str(DEDUPE_SCRIPT)],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                    )
+                    self.assertIn(expected_output, result.stdout)
+                    self.assertEqual(output_file.read_text(encoding="utf-8").strip(), expected_output)
+                    self.assertEqual(request_counts.get(runs_path, 0), expected_runs_requests)
+
+                # Positive current pair: matching open, mergeable #56 and current base ref/SHA.
+                run_cli_case(
+                    [self._make_run(run_id=999, status="queued", base_sha=self.BASE_SHA)],
+                    expected_output="run_tests=false",
+                    expected_runs_requests=1,
                 )
-                self.assertIn("run_tests=false", paired.stdout)
-                self.assertEqual(output_file.read_text(encoding="utf-8").strip(), "run_tests=false")
+
+                # Uncertain case 1: pull_requests array is empty.
+                run_cli_case(
+                    [self._make_run(run_id=998, status="completed", conclusion="success", pr_numbers=[])],
+                    expected_output="run_tests=true",
+                    expected_runs_requests=3,
+                )
+
+                # Uncertain case 2: pull_requests field is absent.
+                run_cli_case(
+                    [
+                        self._make_run(
+                            run_id=997,
+                            status="completed",
+                            conclusion="success",
+                            include_pull_requests=False,
+                        )
+                    ],
+                    expected_output="run_tests=true",
+                    expected_runs_requests=3,
+                )
+
+                # Uncertain case 3: only completed success links #56 to an older base SHA.
+                run_cli_case(
+                    [
+                        self._make_run(
+                            run_id=996,
+                            status="completed",
+                            conclusion="success",
+                            base_sha=self.OLDER_BASE_SHA,
+                        )
+                    ],
+                    expected_output="run_tests=true",
+                    expected_runs_requests=3,
+                )
+
+                # Uncertain case 4: current-base run was cancelled, followed by older-base success.
+                run_cli_case(
+                    [
+                        self._make_run(
+                            run_id=1001,
+                            status="completed",
+                            conclusion="cancelled",
+                            base_sha=self.BASE_SHA,
+                        ),
+                        self._make_run(
+                            run_id=1000,
+                            status="completed",
+                            conclusion="success",
+                            base_sha=self.OLDER_BASE_SHA,
+                        ),
+                    ],
+                    expected_output="run_tests=true",
+                    expected_runs_requests=3,
+                )
+
+                # Cancelled current-base + stale older-base followed by a valid current-base run
+                # keeps looking and deduplicates.
+                run_cli_case(
+                    [
+                        self._make_run(
+                            run_id=1001,
+                            status="completed",
+                            conclusion="cancelled",
+                            base_sha=self.BASE_SHA,
+                        ),
+                        self._make_run(
+                            run_id=1000,
+                            status="completed",
+                            conclusion="success",
+                            base_sha=self.OLDER_BASE_SHA,
+                        ),
+                        self._make_run(
+                            run_id=1002,
+                            status="in_progress",
+                            conclusion=None,
+                            base_sha=self.BASE_SHA,
+                        ),
+                    ],
+                    expected_output="run_tests=false",
+                    expected_runs_requests=1,
+                )
 
                 # API failure fails open to run_tests=true
-                routes[f"/repos/{self.REPO}/pulls"] = (500, {"message": "boom"})
+                routes[pulls_path] = (500, {"message": "boom"})
                 output_file.write_text("", encoding="utf-8")
                 failed_lookup = subprocess.run(
                     [sys.executable, str(DEDUPE_SCRIPT)],
