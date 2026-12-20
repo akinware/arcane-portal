@@ -171,7 +171,11 @@ Favorite, Hidden, Show in Finder.
   riusato non è il gioco. Una sessione in corso segue il processo che ha visto partire (pid e bundle) anche se il
   catalogo nel frattempo cambia; le risposte tardive si scartano per generazione. Il coordinatore non osserva nulla
   prima di Play: `RunningGameMonitor` chiude le sessioni rimaste aperte all’ultimo heartbeat e un gioco ancora in
-  esecuzione ne apre una nuova. I percorsi di ogni pid si risolvono una volta finché vive.
+  esecuzione ne apre una nuova. La risoluzione canonica dei percorsi (symlink e `..`) dei processi in esecuzione e
+  delle app del catalogo gira fuori dal thread principale in snapshot coalescenti (`CoalescedSnapshotRefresh`), con
+  cache incrementale per PID e per gioco (`SteamPlayResolutionCache`) e indici O(1) per PID e bundle (`SteamProcessIndex`,
+  `SteamPlayTarget`); gli heartbeat a 30 s restano preservati tra notifiche coalescenti e `play(_:)` verifica solo il
+  singolo PID attivo senza scansioni sincrone su disco.
 - La schermata di lancio dei giochi Switch copre l’attesa in una finestra propria. Se ne va quando la finestra del
   gioco è visibile, quando Play finisce o fallisce, quando il log dice che Steam aspetta una risposta del giocatore
   (`SteamLaunchQuestions`: una riga `LaunchApp waiting for user response…` non seguita entro 1 s), o passata la

@@ -17,6 +17,240 @@ public struct NativeProcessObservation: Equatable, Sendable {
     }
 }
 
+/// A Steam installation's primary app with its bundle and executable paths already resolved to
+/// canonical form (`resolvingSymlinksInPath().standardizedFileURL.path`), safe to compare against
+/// `SteamProcessIndex` with zero filesystem I/O.
+public struct SteamPlayTarget: Equatable, Sendable {
+    public let bundlePath: String
+    public let executablePath: String
+
+    public init(bundlePath: String, executablePath: String) {
+        self.bundlePath = bundlePath
+        self.executablePath = executablePath
+    }
+
+    /// Resolves an installation's raw URLs once (intended for background snapshots).
+    public init(resolving application: CatalogNativeApplication) {
+        self.bundlePath = SteamPlayState.canonical(application.url).path
+        self.executablePath = SteamPlayState.canonical(application.executableURL).path
+    }
+
+    /// Resolves raw bundle and executable URLs once (intended for background snapshots).
+    public init(resolvingBundleURL bundleURL: URL, executableURL: URL) {
+        self.bundlePath = SteamPlayState.canonical(bundleURL).path
+        self.executablePath = SteamPlayState.canonical(executableURL).path
+    }
+
+    /// Matches a canonical process observation whose paths are already normalized (no filesystem access).
+    public func matches(_ process: NativeProcessObservation) -> Bool {
+        guard let url = process.bundleURL, url.standardizedFileURL.path == bundlePath else { return false }
+        guard let executableURL = process.executableURL else { return true }
+        return executableURL.standardizedFileURL.path == executablePath
+    }
+}
+
+/// Raw primary application URLs captured on `@MainActor` for a Steam catalog game,
+/// ready to be canonicalized off the main thread.
+public struct SteamPlayRawTarget: Equatable, Sendable {
+    public let gameID: UUID
+    public let bundleURL: URL
+    public let executableURL: URL
+
+    public init(gameID: UUID, bundleURL: URL, executableURL: URL) {
+        self.gameID = gameID
+        self.bundleURL = bundleURL
+        self.executableURL = executableURL
+    }
+}
+
+/// Pre-indexed snapshot of canonical `NativeProcessObservation` records for O(1) lookup by PID
+/// and O(1) candidate lookup by canonical bundle path, avoiding repeated `standardizedFileURL.path`
+/// extraction and O(G * P) scans during `SteamPlayState.observe(_:target:now:)`.
+public struct SteamProcessIndex: Equatable, Sendable {
+    struct Entry: Equatable, Sendable {
+        let observation: NativeProcessObservation
+        let bundlePath: String?
+        let executablePath: String?
+    }
+
+    private let byPID: [Int32: Entry]
+    private let byBundlePath: [String: [Entry]]
+    public let count: Int
+
+    public init(canonicalProcesses: [NativeProcessObservation]) {
+        var byPID: [Int32: Entry] = [:]
+        byPID.reserveCapacity(canonicalProcesses.count)
+        var byBundlePath: [String: [Entry]] = [:]
+        byBundlePath.reserveCapacity(canonicalProcesses.count)
+
+        for process in canonicalProcesses {
+            let bundlePath = process.bundleURL?.standardizedFileURL.path
+            let executablePath = process.executableURL?.standardizedFileURL.path
+            let entry = Entry(observation: process, bundlePath: bundlePath, executablePath: executablePath)
+            if byPID[process.pid] == nil {
+                byPID[process.pid] = entry
+            }
+            if let bundlePath {
+                byBundlePath[bundlePath, default: []].append(entry)
+            }
+        }
+
+        self.byPID = byPID
+        self.byBundlePath = byBundlePath
+        self.count = canonicalProcesses.count
+    }
+
+    /// O(1) lookup of a live process by PID.
+    public func process(forPID pid: Int32) -> NativeProcessObservation? {
+        byPID[pid]?.observation
+    }
+
+    /// O(1) lookup of all processes sharing a canonical bundle path, in observation order.
+    public func candidates(forBundlePath bundlePath: String) -> [NativeProcessObservation] {
+        byBundlePath[bundlePath]?.map(\.observation) ?? []
+    }
+
+    /// O(1) bundle-path lookup followed by executable check within only that bundle's processes.
+    public func firstMatch(for target: SteamPlayTarget) -> NativeProcessObservation? {
+        firstMatchEntry(for: target)?.observation
+    }
+
+    func entry(forPID pid: Int32) -> Entry? {
+        byPID[pid]
+    }
+
+    func firstMatchEntry(for target: SteamPlayTarget) -> Entry? {
+        guard let candidates = byBundlePath[target.bundlePath] else { return nil }
+        for entry in candidates {
+            if let executablePath = entry.executablePath {
+                if executablePath == target.executablePath { return entry }
+            } else {
+                return entry
+            }
+        }
+        return nil
+    }
+}
+
+/// Caches canonicalized process observations (by PID) and game targets (by game ID) across
+/// background refresh passes so unchanged live PIDs and unchanged catalog installations avoid
+/// repeated `URL.resolvingSymlinksInPath()` disk syscalls.
+public struct SteamPlayResolutionCache: Equatable, Sendable {
+    public struct CachedProcess: Equatable, Sendable {
+        public let observed: NativeProcessObservation
+        public let canonical: NativeProcessObservation
+
+        public init(observed: NativeProcessObservation, canonical: NativeProcessObservation) {
+            self.observed = observed
+            self.canonical = canonical
+        }
+    }
+
+    public struct CachedTarget: Equatable, Sendable {
+        public let raw: SteamPlayRawTarget
+        public let canonical: SteamPlayTarget
+
+        public init(raw: SteamPlayRawTarget, canonical: SteamPlayTarget) {
+            self.raw = raw
+            self.canonical = canonical
+        }
+    }
+
+    public private(set) var processes: [Int32: CachedProcess]
+    public private(set) var targets: [UUID: CachedTarget]
+
+    public init(processes: [Int32: CachedProcess] = [:], targets: [UUID: CachedTarget] = [:]) {
+        self.processes = processes
+        self.targets = targets
+    }
+
+    /// Resolves only uncached PIDs and uncached `(gameID, bundleURL, executableURL)` targets,
+    /// preserving cache entries for unchanged live PIDs and catalog apps while pruning exited
+    /// PIDs and removed games.
+    public func resolve(
+        rawProcesses: [NativeProcessObservation],
+        rawTargets: [UUID: SteamPlayRawTarget],
+        canonicalize: (URL) -> URL = SteamPlayState.canonical
+    ) -> SteamPlayResolvedSnapshot {
+        var nextProcesses: [Int32: CachedProcess] = [:]
+        nextProcesses.reserveCapacity(rawProcesses.count)
+        var canonicalList: [NativeProcessObservation] = []
+        canonicalList.reserveCapacity(rawProcesses.count)
+        var resolvedProcessCount = 0
+
+        for observed in rawProcesses {
+            let canonical: NativeProcessObservation
+            if let cached = processes[observed.pid], cached.observed == observed {
+                canonical = cached.canonical
+            } else {
+                canonical = NativeProcessObservation(
+                    pid: observed.pid,
+                    bundleURL: observed.bundleURL.map(canonicalize),
+                    executableURL: observed.executableURL.map(canonicalize)
+                )
+                resolvedProcessCount += 1
+            }
+            nextProcesses[observed.pid] = CachedProcess(observed: observed, canonical: canonical)
+            canonicalList.append(canonical)
+        }
+
+        var nextTargets: [UUID: CachedTarget] = [:]
+        nextTargets.reserveCapacity(rawTargets.count)
+        var resolvedTargets: [UUID: SteamPlayTarget] = [:]
+        resolvedTargets.reserveCapacity(rawTargets.count)
+        var resolvedTargetCount = 0
+
+        for (gameID, raw) in rawTargets {
+            let canonical: SteamPlayTarget
+            if let cached = targets[gameID], cached.raw == raw {
+                canonical = cached.canonical
+            } else {
+                canonical = SteamPlayTarget(
+                    bundlePath: canonicalize(raw.bundleURL).path,
+                    executablePath: canonicalize(raw.executableURL).path
+                )
+                resolvedTargetCount += 1
+            }
+            nextTargets[gameID] = CachedTarget(raw: raw, canonical: canonical)
+            resolvedTargets[gameID] = canonical
+        }
+
+        let index = SteamProcessIndex(canonicalProcesses: canonicalList)
+        let nextCache = SteamPlayResolutionCache(processes: nextProcesses, targets: nextTargets)
+        return SteamPlayResolvedSnapshot(
+            processIndex: index,
+            targets: resolvedTargets,
+            cache: nextCache,
+            resolvedProcessCount: resolvedProcessCount,
+            resolvedTargetCount: resolvedTargetCount
+        )
+    }
+}
+
+/// Completed background snapshot of indexed canonical processes, canonical game targets, and
+/// updated resolution cache, ready to apply atomically on `@MainActor`.
+public struct SteamPlayResolvedSnapshot: Equatable, Sendable {
+    public let processIndex: SteamProcessIndex
+    public let targets: [UUID: SteamPlayTarget]
+    public let cache: SteamPlayResolutionCache
+    public let resolvedProcessCount: Int
+    public let resolvedTargetCount: Int
+
+    public init(
+        processIndex: SteamProcessIndex,
+        targets: [UUID: SteamPlayTarget],
+        cache: SteamPlayResolutionCache,
+        resolvedProcessCount: Int,
+        resolvedTargetCount: Int
+    ) {
+        self.processIndex = processIndex
+        self.targets = targets
+        self.cache = cache
+        self.resolvedProcessCount = resolvedProcessCount
+        self.resolvedTargetCount = resolvedTargetCount
+    }
+}
+
 public enum SteamPlayFailure: Equatable, Sendable {
     /// No single available, recognized installation in an enabled source.
     case unavailable
@@ -60,9 +294,9 @@ public struct SteamPlayState: Equatable, Sendable {
 
     public private(set) var phase: Phase = .idle
     public private(set) var generation = 0
-    /// The app the running session saw start: it lasts while that process lives, whatever the catalog
-    /// says about the installation since (removed in a refresh, or now named at another path).
-    private var runningBundle: URL?
+    /// Canonical bundle path of the app the running session saw start: it lasts while that process lives,
+    /// whatever the catalog says about the installation since (removed in a refresh, or now named at another path).
+    private var runningBundlePath: String?
 
     public init() {}
 
@@ -103,24 +337,24 @@ public struct SteamPlayState: Equatable, Sendable {
         }
     }
 
-    /// Reads the process list, given in `canonical()` form. A running session ends when its process is
-    /// gone; otherwise the installation's own app, once seen, starts one. Waiting too long fails without a session.
-    public mutating func observe(_ processes: [NativeProcessObservation], application: CatalogNativeApplication?,
-                                 now: Date) -> Change? {
+    /// Reads an indexed process snapshot and an already-canonicalized target with zero filesystem I/O.
+    /// A running session ends when its process is gone or its PID is reused by another bundle;
+    /// otherwise the installation's own app, once seen, starts one. Waiting too long fails without a session.
+    public mutating func observe(_ index: SteamProcessIndex, target: SteamPlayTarget?, now: Date) -> Change? {
         if case .running(let pid) = phase {
             // Same pid and still the app it started as: a pid the system reused for another program is not the game.
-            if processes.contains(where: { process in
-                process.pid == pid && (runningBundle.map { bundle in process.bundleURL.map { Self.same($0, bundle) } ?? false } ?? true)
-            }) { return nil }
+            if let process = index.entry(forPID: pid),
+               runningBundlePath.map({ bundlePath in process.bundlePath == bundlePath }) ?? true {
+                return nil
+            }
             phase = .idle
-            runningBundle = nil
+            runningBundlePath = nil
             return .ended(pid: pid)
         }
-        // The installation's paths are resolved once here, not once per process.
-        if let target = application.map(Target.init), let match = processes.first(where: target.matches) {
-            phase = .running(pid: match.pid)
-            runningBundle = match.bundleURL
-            return .started(pid: match.pid)
+        if let target, let match = index.firstMatchEntry(for: target) {
+            phase = .running(pid: match.observation.pid)
+            runningBundlePath = match.bundlePath
+            return .started(pid: match.observation.pid)
         }
         if case .starting(let since) = phase, now.timeIntervalSince(since) > Self.startDeadline {
             phase = .failed(.notStarted)
@@ -128,19 +362,18 @@ public struct SteamPlayState: Equatable, Sendable {
         return nil
     }
 
-    /// An installation's app with its paths resolved, for comparing against canonical processes.
-    private struct Target {
-        let bundle: String
-        let executable: String
-        init(_ application: CatalogNativeApplication) {
-            bundle = SteamPlayState.canonical(application.url).path
-            executable = SteamPlayState.canonical(application.executableURL).path
+    /// Reads the process list, given in `canonical()` form. A running session ends when its process is
+    /// gone; otherwise the installation's own app, once seen, starts one. Waiting too long fails without a session.
+    public mutating func observe(_ processes: [NativeProcessObservation], application: CatalogNativeApplication?,
+                                 now: Date) -> Change? {
+        let index = SteamProcessIndex(canonicalProcesses: processes)
+        let target: SteamPlayTarget?
+        if case .running = phase {
+            target = nil
+        } else {
+            target = application.map(SteamPlayTarget.init(resolving:))
         }
-        func matches(_ process: NativeProcessObservation) -> Bool {
-            guard let url = process.bundleURL, url.standardizedFileURL.path == bundle else { return false }
-            guard let executableURL = process.executableURL else { return true }
-            return executableURL.standardizedFileURL.path == executable
-        }
+        return observe(index, target: target, now: now)
     }
 
     /// Symlinks and `..` resolved: two names for one app compare equal.
