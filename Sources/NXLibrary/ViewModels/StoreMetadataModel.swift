@@ -4,8 +4,8 @@ import NXLibraryCore
 import ArcanePorting
 
 /// What the Nintendo store says about each Switch game (name, description, screenshots, store page), in the app
-/// language: loaded when a game is selected or opened, kept on disk, brought to a new language in the background one
-/// request at a time, with LaunchBox screenshots when the store has none and the player's Change metadata choices
+/// language: loaded when a game is selected or opened, kept on disk, brought to a new language in the background with
+/// bounded concurrency, with LaunchBox screenshots when the store has none and the player's Change metadata choices
 /// laid over it. The screens that show it observe it on their own: Spotlight, Collection, the game page, Game options,
 /// Change artwork, Change metadata, the launch screen and the session card. It reaches the rest of Arcane only
 /// through `app`: the library, the focused game and the personalization key.
@@ -78,6 +78,13 @@ final class StoreMetadataModel: ObservableObject {
         cancelMetadataPreload()
         missedMetadataPreloadIDs.removeAll()
         localizedMetadataRefresh?.cancel()
+        languageFetchTask?.cancel()
+        languageFetchTask = nil
+        languageFetchInFlight.removeAll()
+        languageFetchQueue = []
+        languageFetchWaiting = []
+        languageFetchRounds = 0
+        languageFetchResume?.cancel()
         if !storeMetadataErrors.isEmpty { storeMetadataErrors.removeAll() }
         if !storeMetadataLoading.isEmpty { storeMetadataLoading.removeAll() }
         let games = app.libraryGames
@@ -105,6 +112,9 @@ final class StoreMetadataModel: ObservableObject {
             self.applyStoreMetadataBatch(entries, overwriteExisting: true)
             // Every game gets the new language without being opened, the focused one first.
             let focused = self.app.currentFocusedGame
+            self.languageFetchTask?.cancel()
+            self.languageFetchTask = nil
+            self.languageFetchInFlight.removeAll()
             self.languageFetchQueue = []
             self.languageFetchWaiting = []
             self.languageFetchRounds = 0
@@ -113,10 +123,12 @@ final class StoreMetadataModel: ObservableObject {
         }
     }
 
-    /// Games still to bring to the app language in the background, asked one request at a time.
+    /// Games still to bring to the app language in the background, drained with bounded concurrency.
     private var languageFetchQueue: [PortedGame] = []
     /// Games whose request met an outage; asked again when the connection returns or after `languageFetchPause`.
     private var languageFetchWaiting: [PortedGame] = []
+    /// Games currently dispatched in the active `languageFetchTask` worker pool.
+    private var languageFetchInFlight: Set<UUID> = []
     private var languageFetchTask: Task<Void, Never>?
     private var languageFetchResume: Task<Void, Never>?
     /// Timed retries since the last language change or reconnection: a game that always fails is not asked forever.
@@ -124,27 +136,87 @@ final class StoreMetadataModel: ObservableObject {
     static let languageFetchRoundLimit = 3
     /// Three outages in a row mean the provider or the network is down: the pass stops instead of asking every game.
     static let languageFetchFailureLimit = 3
+    /// Bounded concurrency so `api.nlib.cc` and Nintendo Algolia endpoints do not experience burst traffic.
+    static let languageFetchConcurrency = 4
     static let languageFetchPause: UInt64 = 300_000_000_000
     private lazy var connectivity = ConnectivityWatcher { [weak self] in self?.connectionReturned() }
 
-    /// Adds `games` to the background queue; one loop drains it and always asks in the current app language.
+    /// Adds `games` to the background queue; a bounded worker pool drains it in the current app language.
     private func queueLanguageFetch(_ games: [PortedGame]) {
-        for game in games where !languageFetchQueue.contains(where: { $0.id == game.id }) { languageFetchQueue.append(game) }
+        for game in games where !languageFetchQueue.contains(where: { $0.id == game.id })
+            && !languageFetchInFlight.contains(game.id)
+            && !storeMetadataLoading.contains(game.id) {
+            languageFetchQueue.append(game)
+        }
         guard languageFetchTask == nil, !languageFetchQueue.isEmpty else { return }
         connectivity.start()
+        let generation = metadataLocaleGeneration
         languageFetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
             var outages = 0
-            while let self, !self.languageFetchQueue.isEmpty {
-                let game = self.languageFetchQueue.removeFirst()
-                if await self.fetchStoreMetadata(for: game) { outages = 0; continue }
-                if !self.languageFetchWaiting.contains(where: { $0.id == game.id }) { self.languageFetchWaiting.append(game) }
-                outages += 1
-                if outages >= Self.languageFetchFailureLimit {
-                    self.languageFetchWaiting += self.languageFetchQueue
-                    self.languageFetchQueue = []
+            await withTaskGroup(of: (PortedGame, Bool).self) { group in
+                var active = 0
+                while active < Self.languageFetchConcurrency,
+                      !Task.isCancelled,
+                      self.metadataLocaleGeneration == generation,
+                      outages < Self.languageFetchFailureLimit,
+                      !self.languageFetchQueue.isEmpty {
+                    let game = self.languageFetchQueue.removeFirst()
+                    if self.storeMetadataLoading.contains(game.id) || self.languageFetchInFlight.contains(game.id) {
+                        continue
+                    }
+                    self.languageFetchInFlight.insert(game.id)
+                    active += 1
+                    group.addTask { @MainActor [weak self] in
+                        guard let self, self.metadataLocaleGeneration == generation else { return (game, true) }
+                        let resolved = await self.fetchStoreMetadata(for: game)
+                        return (game, resolved)
+                    }
+                }
+
+                while let (game, resolved) = await group.next() {
+                    active -= 1
+                    guard !Task.isCancelled, self.metadataLocaleGeneration == generation else {
+                        group.cancelAll()
+                        continue
+                    }
+                    self.languageFetchInFlight.remove(game.id)
+                    if resolved {
+                        outages = 0
+                    } else {
+                        if !self.languageFetchWaiting.contains(where: { $0.id == game.id }) {
+                            self.languageFetchWaiting.append(game)
+                        }
+                        outages += 1
+                        if outages >= Self.languageFetchFailureLimit {
+                            for remaining in self.languageFetchQueue where !self.languageFetchWaiting.contains(where: { $0.id == remaining.id }) {
+                                self.languageFetchWaiting.append(remaining)
+                            }
+                            self.languageFetchQueue = []
+                        }
+                    }
+
+                    while active < Self.languageFetchConcurrency,
+                          !Task.isCancelled,
+                          self.metadataLocaleGeneration == generation,
+                          outages < Self.languageFetchFailureLimit,
+                          !self.languageFetchQueue.isEmpty {
+                        let next = self.languageFetchQueue.removeFirst()
+                        if self.storeMetadataLoading.contains(next.id) || self.languageFetchInFlight.contains(next.id) {
+                            continue
+                        }
+                        self.languageFetchInFlight.insert(next.id)
+                        active += 1
+                        group.addTask { @MainActor [weak self] in
+                            guard let self, self.metadataLocaleGeneration == generation else { return (next, true) }
+                            let resolved = await self.fetchStoreMetadata(for: next)
+                            return (next, resolved)
+                        }
+                    }
                 }
             }
-            guard let self else { return }
+            guard !Task.isCancelled, self.metadataLocaleGeneration == generation else { return }
+            self.languageFetchInFlight.removeAll()
             self.languageFetchTask = nil
             if !self.languageFetchWaiting.isEmpty, self.languageFetchRounds < Self.languageFetchRoundLimit {
                 self.languageFetchRounds += 1

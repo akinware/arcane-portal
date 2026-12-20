@@ -3,20 +3,73 @@ import XCTest
 @testable import ArcanePorting
 
 final class NintendoStoreMetadataTests: XCTestCase {
-    private final class FakeClient: NintendoStoreHTTPClient {
-        var responses: [String: Data] = [:]
-        var requested: [String] = []
+    private final class FakeClient: NintendoStoreHTTPClient, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _responses: [String: Data] = [:]
+        private var _requested: [String] = []
+        private var _notFound: [String] = []
+        private var _inFlight = 0
+        private var _maxInFlight = 0
+        private var _delayNanoseconds: UInt64 = 0
+
+        var responses: [String: Data] {
+            get { lock.lock(); defer { lock.unlock() }; return _responses }
+            set { lock.lock(); _responses = newValue; lock.unlock() }
+        }
+
+        var requested: [String] {
+            get { lock.lock(); defer { lock.unlock() }; return _requested }
+            set { lock.lock(); _requested = newValue; lock.unlock() }
+        }
+
         /// URL fragments answered with 404, as Nlib answers a game it does not have.
-        var notFound: [String] = []
+        var notFound: [String] {
+            get { lock.lock(); defer { lock.unlock() }; return _notFound }
+            set { lock.lock(); _notFound = newValue; lock.unlock() }
+        }
+
+        var delayNanoseconds: UInt64 {
+            get { lock.lock(); defer { lock.unlock() }; return _delayNanoseconds }
+            set { lock.lock(); _delayNanoseconds = newValue; lock.unlock() }
+        }
+
+        var maxInFlight: Int {
+            lock.lock(); defer { lock.unlock() }; return _maxInFlight
+        }
+
+        func resetMetrics() {
+            lock.lock()
+            _requested.removeAll()
+            _inFlight = 0
+            _maxInFlight = 0
+            lock.unlock()
+        }
 
         func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
             let url = request.url?.absoluteString ?? ""
-            requested.append(url)
-            if notFound.contains(where: { url.contains($0) }) {
+            lock.lock()
+            _requested.append(url)
+            _inFlight += 1
+            if _inFlight > _maxInFlight { _maxInFlight = _inFlight }
+            let delay = _delayNanoseconds
+            let isNotFound = _notFound.contains(where: { url.contains($0) })
+            let data = _responses.first(where: { url.contains($0.key) })?.value
+            lock.unlock()
+
+            defer {
+                lock.lock()
+                _inFlight -= 1
+                lock.unlock()
+            }
+
+            if delay > 0 {
+                try await Task.sleep(nanoseconds: delay)
+            }
+            if isNotFound {
                 return (Data(#"{"success":false,"error":"Game not found"}"#.utf8),
                         HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
             }
-            guard let data = responses.first(where: { url.contains($0.key) })?.value else {
+            guard let data else {
                 throw URLError(.badServerResponse)
             }
             return (data, HTTPURLResponse(url: request.url!, statusCode: 200,
@@ -835,6 +888,212 @@ final class NintendoStoreMetadataTests: XCTestCase {
         let swissGerman = try XCTUnwrap(service.cachedForDisplay(for: fallbackID, locale: AppLocale(language: .german, region: "CH")))
         XCTAssertEqual(swissGerman.description, "Neuere Beschreibung.")
         XCTAssertEqual(fm.localizedEnumerationCount, 1)
+    }
+
+    // MARK: - Parallel per-game fetches and benchmarks
+
+    private func modernProductPageHTML(name: String, description: String, imageURL: String) -> Data {
+        let html = """
+        <html><script id="__NEXT_DATA__" type="application/json">
+        {"props":{"pageProps":{
+          "initialApolloState":{
+            "Product:{\\"sku\\":\\"7100068688\\"}":{
+              "name":"\(name)",
+              "description":"\(description)",
+              "tags":{"genres":[{"label":"Action"}]},
+              "productImage":{"url":"\(imageURL)"},
+              "releaseDate":"2025-07-17"
+            }
+          },
+          "linkedData":[{"publisher":{"name":"Nintendo"}}]
+        }}}
+        </script></html>
+        """
+        return Data(html.utf8)
+    }
+
+    func testUncachedModernNonEnglishGameSendsAtMostOneRequestPerEndpoint() async throws {
+        let cases: [(name: String, titleId: String, platform: String, slug: String)] = [
+            ("Super Mario Bros. Wonder", "010015100B514000", "Nintendo Switch", "super-mario-bros-wonder-switch"),
+            ("Donkey Kong Bananza", "040074A01BF12000", "Nintendo Switch 2", "donkey-kong-bananza-switch-2"),
+        ]
+        let italian = AppLocale(language: .italian, region: "IT")
+
+        for item in cases {
+            let client = FakeClient()
+            client.responses["ncom_game_en_us/query"] = Data(#"{"hits":[]}"#.utf8)
+            client.responses["store_all_products_en_us/query"] = Data("""
+            {"hits":[{"title":"\(item.name)","nsuid":"70010000068688",
+              "platform":"\(item.platform)","topLevelCategory":"Games",
+              "url":"/us/store/products/\(item.slug)/"}]}
+            """.utf8)
+            client.responses["nintendo.com/us/store/products/\(item.slug)"] = modernProductPageHTML(
+                name: item.name,
+                description: "English store description.",
+                imageURL: "https://assets.nintendo.com/\(item.slug).jpg"
+            )
+            client.responses["api.nlib.cc/nx/\(item.titleId)"] = Data("""
+            {"id":"\(item.titleId)","name":"\(item.name)","description":"Descrizione italiana per \(item.name).",
+             "screens":{"count":2,"screenshots":["https://api.nlib.cc/nx/\(item.titleId)/screen/1","https://api.nlib.cc/nx/\(item.titleId)/screen/2"]}}
+            """.utf8)
+
+            let service = NintendoStoreMetadataService(client: client, cacheDirectory: cacheDirectory())
+            let meta = try await service.metadata(for: game(name: item.name, titleId: item.titleId), locale: italian)
+
+            XCTAssertEqual(meta.description, "Descrizione italiana per \(item.name).")
+            XCTAssertEqual(meta.descriptionLanguage, "it")
+            XCTAssertEqual(meta.screenshotURLs.count, 2)
+            XCTAssertEqual(client.requested.filter { $0.contains("ncom_game_en_us/query") }.count, 1,
+                           "Expected at most 1 legacy Algolia query for \(item.name)")
+            XCTAssertEqual(client.requested.filter { $0.contains("store_all_products_en_us/query") }.count, 1,
+                           "Expected at most 1 new Algolia query for \(item.name)")
+            XCTAssertEqual(client.requested.filter { $0.contains("nintendo.com/us/store/products/\(item.slug)") }.count, 1,
+                           "Expected at most 1 product page fetch for \(item.name)")
+            let titleDBCalls = client.requested.filter { $0.contains("api.nlib.cc/nx/\(item.titleId)") }
+            XCTAssertEqual(titleDBCalls.count, 1, "Expected at most 1 TitleDB request for \(item.name)")
+            XCTAssertTrue(titleDBCalls.first?.contains("lang=it") == true, "TitleDB must request locale.metadataLanguage directly")
+            XCTAssertFalse(client.requested.contains { $0.contains("lang=en") }, "Must not send a separate lang=en TitleDB request")
+        }
+    }
+
+    func testPerGameLookupsOverlapInFlightAndFinishInTwoSimulatedRTTs() async throws {
+        let rttMs: Double = 60
+        let delayNs: UInt64 = UInt64(rttMs * 1_000_000)
+        let italian = AppLocale(language: .italian, region: "IT")
+
+        // 1. Modern uncached Switch 2 game in non-English locale: ~2 RTTs instead of 6 RTTs.
+        let modernClient = FakeClient()
+        modernClient.delayNanoseconds = delayNs
+        let modernTID = "040074A01BF12000"
+        modernClient.responses["ncom_game_en_us/query"] = Data(#"{"hits":[]}"#.utf8)
+        modernClient.responses["store_all_products_en_us/query"] = Data("""
+        {"hits":[{"title":"Donkey Kong Bananza","nsuid":"70010000096809",
+          "platform":"Nintendo Switch 2","topLevelCategory":"Games",
+          "url":"/us/store/products/donkey-kong-bananza-switch-2/"}]}
+        """.utf8)
+        modernClient.responses["nintendo.com/us/store/products/donkey-kong-bananza-switch-2"] = modernProductPageHTML(
+            name: "Donkey Kong Bananza",
+            description: "English store description.",
+            imageURL: "https://assets.nintendo.com/bananza.jpg"
+        )
+        modernClient.responses["api.nlib.cc/nx/\(modernTID)"] = Data("""
+        {"id":"\(modernTID)","name":"Donkey Kong Bananza","description":"Descrizione italiana.",
+         "screens":{"count":1,"screenshots":["https://api.nlib.cc/nx/\(modernTID)/screen/1"]}}
+        """.utf8)
+
+        let modernService = NintendoStoreMetadataService(client: modernClient, cacheDirectory: cacheDirectory())
+        let modernStart = CFAbsoluteTimeGetCurrent()
+        let modernMeta = try await modernService.metadata(
+            for: game(name: "Donkey Kong Bananza", titleId: modernTID),
+            locale: italian
+        )
+        let modernElapsedMs = (CFAbsoluteTimeGetCurrent() - modernStart) * 1000.0
+
+        XCTAssertEqual(modernMeta.description, "Descrizione italiana.")
+        XCTAssertEqual(modernMeta.descriptionLanguage, "it")
+        XCTAssertEqual(modernMeta.screenshotURLs.count, 1)
+        XCTAssertGreaterThanOrEqual(modernClient.maxInFlight, 3,
+                                    "searchOld, searchNew, and api.nlib.cc must overlap in flight")
+        XCTAssertEqual(modernClient.requested.count, 4)
+        XCTAssertLessThan(modernElapsedMs, rttMs * 4.0,
+                          "Modern uncached non-English fetch should complete in ~2 RTTs (got \(modernElapsedMs) ms vs 6-RTT baseline \(rttMs * 6) ms)")
+
+        // 2. Legacy uncached Switch game in non-English locale: ~1 RTT instead of 3 RTTs, no product page fetch.
+        let legacyClient = FakeClient()
+        legacyClient.delayNanoseconds = delayNs
+        let legacyTID = "01007EF00011E000"
+        legacyClient.responses["ncom_game_en_us/query"] = Data("""
+        {"hits":[{"title":"Zelda","nsuid":"1","platform":"Nintendo Switch",
+          "description":"English legacy description.","url":"/games/detail/zelda-switch/"}]}
+        """.utf8)
+        legacyClient.responses["store_all_products_en_us/query"] = Data("""
+        {"hits":[{"title":"Zelda","nsuid":"1","platform":"Nintendo Switch","topLevelCategory":"Games",
+          "url":"/us/store/products/zelda-switch/"}]}
+        """.utf8)
+        legacyClient.responses["api.nlib.cc/nx/\(legacyTID)"] = Data("""
+        {"id":"\(legacyTID)","name":"Zelda","description":"Descrizione legacy italiana.",
+         "screens":{"count":1,"screenshots":["https://api.nlib.cc/nx/\(legacyTID)/screen/1"]}}
+        """.utf8)
+
+        let legacyService = NintendoStoreMetadataService(client: legacyClient, cacheDirectory: cacheDirectory())
+        let legacyStart = CFAbsoluteTimeGetCurrent()
+        let legacyMeta = try await legacyService.metadata(for: game(name: "Zelda", titleId: legacyTID), locale: italian)
+        let legacyElapsedMs = (CFAbsoluteTimeGetCurrent() - legacyStart) * 1000.0
+
+        XCTAssertEqual(legacyMeta.description, "Descrizione legacy italiana.")
+        XCTAssertEqual(legacyMeta.descriptionLanguage, "it")
+        XCTAssertFalse(legacyClient.requested.contains { $0.contains("nintendo.com/us/store/products") },
+                       "Legacy hit must win without fetching the product page HTML")
+        XCTAssertLessThan(legacyElapsedMs, rttMs * 2.5,
+                          "Legacy uncached non-English fetch should complete in ~1 RTT (got \(legacyElapsedMs) ms vs 3-RTT baseline \(rttMs * 3) ms)")
+
+        print(String(
+            format: "BENCHMARK (single uncached non-English modern game, %.0fms RTT): baseline = 6 requests / ~%.0f ms | post-fix = %d requests / %.1f ms (peak in-flight = %d)",
+            rttMs, rttMs * 6.0, modernClient.requested.count, modernElapsedMs, modernClient.maxInFlight
+        ))
+    }
+
+    func testTwelveGameUncachedRefreshBenchmark() async throws {
+        let rttMs: Double = 25
+        let delayNs: UInt64 = UInt64(rttMs * 1_000_000)
+        let italian = AppLocale(language: .italian, region: "IT")
+        let gameCount = 12
+        let games = (0..<gameCount).map { i in
+            game(name: "Modern Game \(i)", titleId: String(format: "0400%012X", i + 1))
+        }
+
+        func makeModernClient() -> FakeClient {
+            let client = FakeClient()
+            client.delayNanoseconds = delayNs
+            client.responses["ncom_game_en_us/query"] = Data(#"{"hits":[]}"#.utf8)
+            client.responses["store_all_products_en_us/query"] = Data("""
+            {"hits":[{"title":"Modern Game","nsuid":"70010000096809",
+              "platform":"Nintendo Switch 2","topLevelCategory":"Games",
+              "url":"/us/store/products/modern-game-switch-2/"}]}
+            """.utf8)
+            client.responses["nintendo.com/us/store/products/modern-game-switch-2"] = modernProductPageHTML(
+                name: "Modern Game",
+                description: "English store description.",
+                imageURL: "https://assets.nintendo.com/modern.jpg"
+            )
+            client.responses["api.nlib.cc/nx/0400"] = Data("""
+            {"name":"Modern Game","description":"Descrizione italiana."}
+            """.utf8)
+            return client
+        }
+
+        // Post-fix: bounded concurrency = 4 across 12 uncached modern non-English games (3 waves * 2 RTTs = 6 RTTs).
+        let client = makeModernClient()
+        let service = NintendoStoreMetadataService(client: client, cacheDirectory: cacheDirectory())
+        let start = CFAbsoluteTimeGetCurrent()
+        var pending = games
+        await withTaskGroup(of: Void.self) { group in
+            var active = 0
+            while active < 4, !pending.isEmpty {
+                let g = pending.removeFirst()
+                active += 1
+                group.addTask { _ = try? await service.metadata(for: g, locale: italian) }
+            }
+            while await group.next() != nil {
+                active -= 1
+                if !pending.isEmpty {
+                    let g = pending.removeFirst()
+                    active += 1
+                    group.addTask { _ = try? await service.metadata(for: g, locale: italian) }
+                }
+            }
+        }
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        let baselineRequests = gameCount * 6
+        let baselineEstimatedMs = Double(baselineRequests) * rttMs
+
+        XCTAssertEqual(client.requested.count, gameCount * 4)
+        XCTAssertLessThan(elapsedMs, baselineEstimatedMs * 0.4,
+                          "12-game concurrent refresh should be far faster than the serial 6-hop baseline")
+        print(String(
+            format: "BENCHMARK (12 uncached non-English modern games, %.0fms RTT): baseline serial = %d requests / ~%.0f ms | post-fix (C=4) = %d requests / %.1f ms (peak in-flight = %d)",
+            rttMs, baselineRequests, baselineEstimatedMs, client.requested.count, elapsedMs, client.maxInFlight
+        ))
     }
 }
 

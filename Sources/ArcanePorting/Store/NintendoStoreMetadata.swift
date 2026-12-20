@@ -371,20 +371,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         }
 
         do {
-            var metadata: NintendoStoreMetadata
-            do { metadata = try await fetch(game: game, cacheKey: key) }
-            catch {
-                guard locale.metadataLanguage != "en",
-                      let localized = await fetchTitleDB(titleId: key, language: locale.metadataLanguage),
-                      !localized.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw error }
-                metadata = localized
-                metadata.descriptionLanguage = locale.metadataLanguage
-                metadata.descriptionCheckedAt = Date()
-            }
-            if locale.metadataLanguage != "en", metadata.descriptionLanguage != locale.metadataLanguage {
-                applyDescription(await fetchTitleDBLookup(titleId: key, language: locale.metadataLanguage),
-                                 to: &metadata, locale: locale)
-            }
+            var metadata = try await fetch(game: game, cacheKey: key, locale: locale)
             if metadata.descriptionLanguage != locale.metadataLanguage,
                let previous, previous.descriptionLanguage == locale.metadataLanguage,
                !previous.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -425,13 +412,63 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         }
     }
 
-    private func fetch(game: PortedGame, cacheKey: String) async throws -> NintendoStoreMetadata {
-        var titleDBUsed = false
-        var meta = try await fetchStore(game: game, cacheKey: cacheKey, titleDBUsed: &titleDBUsed)
-        if !titleDBUsed, let item = await fetchTitleDBItem(titleId: cacheKey) {
-            Self.fill(&meta, from: item)
+    private func fetch(game: PortedGame, cacheKey: String, locale: AppLocale) async throws -> NintendoStoreMetadata {
+        async let oldHits: [OldHit]? = try? await searchOld(name: game.name)
+        async let newHits: [NewHit] = (try? await searchNew(name: game.name)) ?? []
+        async let titleDBLookup: TitleDBLookup = fetchTitleDBLookup(titleId: cacheKey, language: locale.metadataLanguage)
+
+        // Older games are fully described in the legacy catalog. Prefer a legacy hit
+        // over the newer index without downloading the product page HTML.
+        if let old = await oldHits,
+           let hit = chooseOld(old, name: game.name, titleId: cacheKey) {
+            var meta = metadata(from: hit, titleId: cacheKey)
+            if meta.headerImageURL == nil && cacheKey.count == 16 && cacheKey.hasPrefix("0100") {
+                meta.headerImageURL = URL(string: "https://api.nlib.cc/nx/\(cacheKey)/banner")
+            }
+            let lookup = await titleDBLookup
+            if case .found(let item) = lookup {
+                Self.fill(&meta, from: item)
+            }
+            if locale.metadataLanguage != "en" {
+                applyDescription(lookup, to: &meta, locale: locale)
+            }
+            return meta
         }
-        return meta
+
+        let resolvedNewHits = await newHits
+        if let hit = chooseNew(resolvedNewHits, name: game.name, titleId: cacheKey),
+           let urlPath = hit.url,
+           let storeURL = NintendoStoreMetadata.validatedStoreURL(from: urlPath) {
+            do {
+                let page = try await fetchProductPage(storeURL)
+                var meta = metadata(from: page, titleId: cacheKey, storeURL: storeURL, newHit: hit)
+                if meta.headerImageURL == nil && cacheKey.count == 16 && cacheKey.hasPrefix("0100") {
+                    meta.headerImageURL = URL(string: "https://api.nlib.cc/nx/\(cacheKey)/banner")
+                }
+                let lookup = await titleDBLookup
+                if case .found(let item) = lookup {
+                    Self.fill(&meta, from: item)
+                }
+                if locale.metadataLanguage != "en" {
+                    applyDescription(lookup, to: &meta, locale: locale)
+                }
+                return meta
+            } catch {
+                if locale.metadataLanguage != "en",
+                   case .found(let item) = await titleDBLookup,
+                   let localized = Self.titleDBMetadata(from: item, titleId: cacheKey, locale: locale),
+                   !localized.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return localized
+                }
+                throw error
+            }
+        }
+
+        if case .found(let item) = await titleDBLookup,
+           let fromTitleDB = Self.titleDBMetadata(from: item, titleId: cacheKey, locale: locale) {
+            return fromTitleDB
+        }
+        throw NintendoStoreError.notFound
     }
 
     /// Fills only what the store path left empty; never overwrites store data.
@@ -442,48 +479,6 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             meta.developers = [dev]
         }
         if meta.releaseDate == nil { meta.releaseDate = item.releaseDateString }
-    }
-
-    private func fetchStore(game: PortedGame, cacheKey: String,
-                            titleDBUsed: inout Bool) async throws -> NintendoStoreMetadata {
-        // Older games are fully described in the legacy catalog. Try it first:
-        // one request and no product-page download.
-        if let old = try? await searchOld(name: game.name),
-           let hit = chooseOld(old, name: game.name, titleId: cacheKey) {
-            var meta = metadata(from: hit, titleId: cacheKey)
-            if meta.headerImageURL == nil && cacheKey.count == 16 && cacheKey.hasPrefix("0100") {
-                meta.headerImageURL = URL(string: "https://api.nlib.cc/nx/\(cacheKey)/banner")
-            }
-            return meta
-        }
-
-        let newHits = (try? await searchNew(name: game.name)) ?? []
-        guard let hit = chooseNew(newHits, name: game.name, titleId: cacheKey),
-              let urlPath = hit.url,
-              let storeURL = NintendoStoreMetadata.validatedStoreURL(from: urlPath) else {
-            titleDBUsed = true
-            if let fromTitleDB = await fetchTitleDB(titleId: cacheKey) {
-                return fromTitleDB
-            }
-            throw NintendoStoreError.notFound
-        }
-
-        if let old = try? await searchOld(name: game.name),
-           let oldHit = chooseOld(old, name: game.name, titleId: cacheKey) {
-            var meta = metadata(from: oldHit, titleId: cacheKey, storeURL: storeURL)
-            if meta.headerImageURL == nil && cacheKey.count == 16 && cacheKey.hasPrefix("0100") {
-                meta.headerImageURL = URL(string: "https://api.nlib.cc/nx/\(cacheKey)/banner")
-            }
-            return meta
-        }
-
-        let page = try await fetchProductPage(storeURL)
-        var meta = metadata(from: page, titleId: cacheKey, storeURL: storeURL,
-                            newHit: hit)
-        if meta.headerImageURL == nil && cacheKey.count == 16 && cacheKey.hasPrefix("0100") {
-            meta.headerImageURL = URL(string: "https://api.nlib.cc/nx/\(cacheKey)/banner")
-        }
-        return meta
     }
 
     private struct TitleDBItem: Decodable {
@@ -563,11 +558,6 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         case unavailable
     }
 
-    private func fetchTitleDBItem(titleId: String, language: String = "en") async -> TitleDBItem? {
-        if case .found(let item) = await fetchTitleDBLookup(titleId: titleId, language: language) { return item }
-        return nil
-    }
-
     private func fetchTitleDBLookup(titleId: String, language: String) async -> TitleDBLookup {
         guard Self.looksLikeTitleDBID(titleId),
               let url = URL(string: "https://api.nlib.cc/nx/\(titleId)?fields=name,publisher,description,banner,icon,screens,releaseDate,developer,category&lang=\(language)") else {
@@ -585,10 +575,9 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
         }
     }
 
-    private func fetchTitleDB(titleId: String, language: String = "en") async -> NintendoStoreMetadata? {
-        guard let item = await fetchTitleDBItem(titleId: titleId, language: language),
-              let name = item.name, !name.isEmpty else { return nil }
-        return NintendoStoreMetadata(
+    private static func titleDBMetadata(from item: TitleDBItem, titleId: String, locale: AppLocale) -> NintendoStoreMetadata? {
+        guard let name = item.name, !name.isEmpty else { return nil }
+        var meta = NintendoStoreMetadata(
             titleId: titleId,
             name: name,
             description: item.description ?? "",
@@ -604,6 +593,13 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             fetchedAt: Date(),
             screenshotURLs: item.screenshotURLs
         )
+        if locale.metadataLanguage != "en" {
+            meta.descriptionCheckedAt = Date()
+            if !meta.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                meta.descriptionLanguage = locale.metadataLanguage
+            }
+        }
+        return meta
     }
 
     // MARK: - Nintendo Store searches
