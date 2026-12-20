@@ -88,16 +88,38 @@ extension GamePortConsoleModel {
         }
     }
 
-    /// Options → Run Installer: an update, a patch or DLC installed into the same Windows environment.
+    /// Options → Run EXE in Prefix: runs a patch, mod installer, or helper `.exe`/`.msi` inside the game's Windows prefix.
+    /// Never modifies `profile.program` for recipe-backed profiles (`profile.recipeID != nil`).
     func runInstaller(in profile: Profile) {
-        guard let file = Self.chooseWindowsFile(message: L10n.format("Choose an installer to run for %@.", [profile.title])) else { return }
-        job("Running \(file.lastPathComponent)") { kit, progress in
+        let driveC = prefixDriveC(for: profile)
+        let startFolder = FileManager.default.fileExists(atPath: driveC.path) ? driveC : nil
+        guard let file = Self.chooseWindowsFile(
+            message: L10n.format("Choose an installer to run for %@.", [profile.title]),
+            in: startFolder
+        ) else { return }
+        clearGameError(forProfileID: profile.id)
+        job(
+            "Running \(file.lastPathComponent)",
+            onError: { [weak self] error in
+                guard let self else { return }
+                let message = GamePortErrorPresentation.message(
+                    for: error,
+                    fallback: "Could not run \(file.lastPathComponent) inside \(profile.title)'s prefix. Try again."
+                )
+                self.setGameError(
+                    forProfileID: profile.id,
+                    title: "Could not run \(file.lastPathComponent)",
+                    message: message,
+                    retry: { [weak self] in self?.runInstaller(in: profile) }
+                )
+            }
+        ) { kit, progress in
             let added = try kit.runInstaller(profile.id, installer: file, progress: progress)
-            if profile.program == nil, let first = added.first {
+            if profile.recipeID == nil, profile.program == nil, let first = added.first {
                 let updated = try kit.setProgram(profile.id, executable: first)
                 return "Play starts \(updated.program?.path ?? first.lastPathComponent)"
             }
-            return added.isEmpty ? "The installer closed" : "The installer closed and added \(added.count) program\(added.count == 1 ? "" : "s")"
+            return added.isEmpty ? "\(file.lastPathComponent) closed" : "\(file.lastPathComponent) closed and added \(added.count) program\(added.count == 1 ? "" : "s")"
         }
     }
 }

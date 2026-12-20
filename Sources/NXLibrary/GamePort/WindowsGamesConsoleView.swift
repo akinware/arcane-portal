@@ -51,6 +51,7 @@ struct WindowsGamesConsoleView: View {
     @State private var steamResults: [SteamStore.SearchResult] = []
     @State private var searchingSteam = false
     @State private var authPrompt: StorefrontKind?
+    @State private var winetricksProfile: Profile?
     @State private var gogDownloadID = ""
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
@@ -180,7 +181,7 @@ struct WindowsGamesConsoleView: View {
             handleGamepad(action)
         }
         .onExitCommand {
-            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
+            guard !showAddSteam, authPrompt == nil, winetricksProfile == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
             handleBack()
         }
         .overlay {
@@ -228,6 +229,20 @@ struct WindowsGamesConsoleView: View {
                         } else {
                             gp.signInGOG(code: code)
                         }
+                    }
+                )
+                .transition(.opacity)
+            }
+        }
+        .overlay {
+            if let target = winetricksProfile {
+                WinetricksDialog(
+                    profileTitle: target.title,
+                    gamepad: .nxWindowsGamesGamepadAction,
+                    onCancel: { winetricksProfile = nil },
+                    onRun: { verbs, snapshotFirst in
+                        winetricksProfile = nil
+                        gp.runWinetricks(for: target, verbInput: verbs, takeSnapshotFirst: snapshotFirst)
                     }
                 )
                 .transition(.opacity)
@@ -371,7 +386,7 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        guard !showAddSteam, authPrompt == nil, !gp.steamDownloadPresented else { return }
+        guard !showAddSteam, authPrompt == nil, winetricksProfile == nil, !gp.steamDownloadPresented else { return }
         switch action {
         case .tabPrevious:
             shiftTab(by: -1)
@@ -534,6 +549,7 @@ struct WindowsGamesConsoleView: View {
                   !NativeMenuCommands.shared.isTracking,
                   !showAddSteam,
                   authPrompt == nil,
+                  winetricksProfile == nil,
                   !gp.steamDownloadPresented,
                   let window = event.window,
                   !window.isSheet,
@@ -735,9 +751,29 @@ struct WindowsGamesConsoleView: View {
                 NSPasteboard.general.setString(report, forType: .string)
                 gp.say("✓ Copied redacted diagnostic report")
             })
+            actions.append(StageAction(id: "prefix-winecfg", label: "Wine Configuration", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.runWineConfig(for: profile)
+            })
+            actions.append(StageAction(id: "prefix-winetricks", label: "Winetricks…", isMutating: true, isEnabled: gp.busy == nil) {
+                openWinetricks(for: profile)
+            })
+            actions.append(StageAction(id: "prefix-run-exe", label: "Run EXE in Prefix…", isMutating: true, isEnabled: gp.busy == nil) {
+                gp.runInstaller(in: profile)
+            })
+            actions.append(StageAction(id: "prefix-open-drive-c", label: "Open C: Drive", isMutating: false, isEnabled: true) {
+                gp.openDriveC(for: profile)
+            })
         }
 
         return actions
+    }
+
+    private func openWinetricks(for profile: Profile) {
+        if gp.winetricksBinary(for: profile) != nil {
+            winetricksProfile = profile
+        } else {
+            gp.reportMissingWinetricks(for: profile)
+        }
     }
 
     private var epicGogStageActions: [StageAction] {
@@ -1827,6 +1863,40 @@ struct WindowsGamesConsoleView: View {
                 .controlSize(.small)
                 .overlay(stageFocusOverlay("perf-copy-report"))
                 .id("stage-perf-copy-report")
+            }
+
+            Divider().background(SeleneTheme.ink15)
+
+            HStack(spacing: 10) {
+                Text("Prefix Tools").font(.callout.bold()).foregroundStyle(.white)
+                Spacer()
+                Button("Wine Configuration") {
+                    gp.runWineConfig(for: profile)
+                }
+                .controlSize(.small).disabled(gp.busy != nil)
+                .overlay(stageFocusOverlay("prefix-winecfg"))
+                .id("stage-prefix-winecfg")
+
+                Button("Winetricks…") {
+                    openWinetricks(for: profile)
+                }
+                .controlSize(.small).disabled(gp.busy != nil)
+                .overlay(stageFocusOverlay("prefix-winetricks"))
+                .id("stage-prefix-winetricks")
+
+                Button("Run EXE in Prefix…") {
+                    gp.runInstaller(in: profile)
+                }
+                .controlSize(.small).disabled(gp.busy != nil)
+                .overlay(stageFocusOverlay("prefix-run-exe"))
+                .id("stage-prefix-run-exe")
+
+                Button("Open C: Drive") {
+                    gp.openDriveC(for: profile)
+                }
+                .controlSize(.small)
+                .overlay(stageFocusOverlay("prefix-open-drive-c"))
+                .id("stage-prefix-open-drive-c")
             }
         }
         .padding(14)

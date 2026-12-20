@@ -20,6 +20,7 @@ struct WindowsOptionsView: View {
         case main
         case graphicsAndEngine
         case historyAndDiagnostics
+        case prefixTools
         case maintenance
     }
 
@@ -29,6 +30,7 @@ struct WindowsOptionsView: View {
         case otherRoute(Int)
         case openGraphicsAndEngine
         case openHistoryAndDiagnostics
+        case openPrefixTools
         case openMaintenance
         case favorite
         case changeArtwork
@@ -44,6 +46,10 @@ struct WindowsOptionsView: View {
         // History & Diagnostics
         case copyDiagnosticReport
         case measureFPSLab
+        // Prefix Tools
+        case wineConfig
+        case winetricks
+        case openDriveC
         // Maintenance
         case takeSnapshot
         case updateGame
@@ -95,6 +101,7 @@ struct WindowsOptionsView: View {
     @State private var level: Level = .main
     @State private var pickedRow: RowID?
     @State private var keyMonitor: Any?
+    @State private var winetricksProfile: Profile?
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -185,6 +192,7 @@ struct WindowsOptionsView: View {
         case .main: return mainItems
         case .graphicsAndEngine: return graphicsItems
         case .historyAndDiagnostics: return historyItems
+        case .prefixTools: return prefixToolsItems
         case .maintenance: return maintenanceItems
         }
     }
@@ -217,8 +225,22 @@ struct WindowsOptionsView: View {
         }
         .onDisappear(perform: removeKeyMonitor)
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
-            guard let action = note.object as? GamepadAction else { return }
+            guard winetricksProfile == nil, let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
+        }
+        .overlay {
+            if let target = winetricksProfile {
+                WinetricksDialog(
+                    profileTitle: target.title,
+                    gamepad: .nxGameOptionsGamepadAction,
+                    onCancel: { winetricksProfile = nil },
+                    onRun: { verbs, snapshotFirst in
+                        winetricksProfile = nil
+                        gp.runWinetricks(for: target, verbInput: verbs, takeSnapshotFirst: snapshotFirst)
+                    }
+                )
+                .transition(.opacity)
+            }
         }
     }
 
@@ -281,6 +303,44 @@ struct WindowsOptionsView: View {
                 .padding(.bottom, canvas.u(10))
             }
 
+            if let error = gp.gameError(for: current) {
+                HStack(alignment: .top, spacing: canvas.u(12)) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    VStack(alignment: .leading, spacing: canvas.u(4)) {
+                        Text(error.title)
+                            .seleneFont(15, .semibold)
+                            .foregroundColor(SeleneTheme.ink)
+                        Text(error.message)
+                            .seleneFont(13)
+                            .foregroundColor(SeleneTheme.ink75)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: canvas.u(8))
+                    if let retry = error.retry {
+                        Button(error.retryTitle) {
+                            gp.clearGameError(for: current)
+                            retry()
+                        }
+                        .controlSize(.small)
+                    }
+                    Button("Dismiss") {
+                        gp.clearGameError(for: current)
+                    }
+                    .controlSize(.small)
+                }
+                .padding(canvas.u(12))
+                .background(
+                    RoundedRectangle(cornerRadius: canvas.u(12), style: .continuous)
+                        .fill(Color.orange.opacity(0.16))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: canvas.u(12), style: .continuous)
+                        .strokeBorder(Color.orange.opacity(0.4), lineWidth: 1)
+                )
+                .padding(.bottom, canvas.u(10))
+            }
+
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: canvas.u(8)) {
@@ -323,6 +383,7 @@ struct WindowsOptionsView: View {
         case .main: return L10n.text("GAME OPTIONS")
         case .graphicsAndEngine: return "GRAPHICS & ENGINE"
         case .historyAndDiagnostics: return "RUN HISTORY & DIAGNOSTICS"
+        case .prefixTools: return "PREFIX TOOLS"
         case .maintenance: return "MAINTENANCE & FILES"
         }
     }
@@ -339,9 +400,13 @@ struct WindowsOptionsView: View {
             return "Performance & Display"
         case (.maintenance, .chooseProgram):
             return "Program"
+        case (.maintenance, .runInstaller) where recipe != nil:
+            return "Program"
         case (.maintenance, .stopAllWindowsApps):
             return "System & Files"
-        case (.maintenance, .showInFinder) where isClean:
+        case (.maintenance, .openDriveC) where isClean:
+            return "System & Files"
+        case (.maintenance, .showInFinder) where isClean && gp.prefixDriveC(for: current) == nil:
             return "System & Files"
         default:
             return nil
@@ -459,6 +524,18 @@ struct WindowsOptionsView: View {
                 trailing: .chevron
             ) {
                 enter(.historyAndDiagnostics)
+            })
+        }
+
+        if profile != nil {
+            list.append(OptionItem(
+                id: .openPrefixTools,
+                icon: .terminal,
+                title: "Prefix Tools",
+                about: "Wine Configuration (winecfg), Winetricks, Run EXE in Prefix, and C: Drive",
+                trailing: .chevron
+            ) {
+                enter(.prefixTools)
             })
         }
 
@@ -684,6 +761,68 @@ struct WindowsOptionsView: View {
         return list
     }
 
+    // MARK: - Prefix Tools Items
+
+    private var prefixToolsItems: [OptionItem] {
+        var list: [OptionItem] = []
+        if let profile {
+            list.append(OptionItem(
+                id: .wineConfig,
+                icon: .tune,
+                title: "Wine Configuration (winecfg)",
+                about: "Opens winecfg for this game's Wine prefix (Windows version, DLL overrides, audio, graphics).",
+                help: "Opens winecfg for this game's Wine prefix.",
+                enabled: !isBusy
+            ) {
+                gp.runWineConfig(for: profile)
+            })
+
+            list.append(OptionItem(
+                id: .winetricks,
+                icon: .build,
+                title: "Winetricks…",
+                about: "Install Windows runtimes and DLLs (for example vcrun2022 or d3dcompiler_47) into this prefix.",
+                help: "Runs Winetricks verbs inside this game's Wine prefix.",
+                enabled: !isBusy
+            ) {
+                if gp.winetricksBinary(for: profile) != nil {
+                    winetricksProfile = profile
+                } else {
+                    gp.reportMissingWinetricks(for: profile)
+                }
+            })
+
+            list.append(OptionItem(
+                id: .runInstaller,
+                icon: .terminal,
+                title: "Run EXE in Prefix…",
+                about: "Runs a patch, mod installer, or helper .exe/.msi inside this game's prefix without changing its launch setup.",
+                help: "Runs a Windows .exe or .msi inside this game's prefix.",
+                enabled: !isBusy
+            ) {
+                gp.runInstaller(in: profile)
+            })
+
+            list.append(OptionItem(
+                id: .openDriveC,
+                icon: .folder,
+                title: "Open C: Drive in Finder",
+                about: gp.prefixDriveC(for: profile).path,
+                help: "Opens this game's Windows drive_c folder in Finder."
+            ) {
+                onClose()
+                gp.openDriveC(for: profile)
+            })
+        }
+
+        if list.isEmpty {
+            list.append(OptionItem(id: .backToMain, icon: .chevronLeft, title: L10n.text("Back")) {
+                back()
+            })
+        }
+        return list
+    }
+
     // MARK: - Maintenance & Files Items
 
     private var maintenanceItems: [OptionItem] {
@@ -743,18 +882,18 @@ struct WindowsOptionsView: View {
                 ) {
                     gp.chooseProgram(for: profile)
                 })
-
-                list.append(OptionItem(
-                    id: .runInstaller,
-                    icon: .download,
-                    title: "Run Installer…",
-                    about: "Installs an update, a patch or DLC into this game's Windows environment.",
-                    help: "Installs an update, a patch or DLC into this game's Windows environment.",
-                    enabled: !isBusy
-                ) {
-                    gp.runInstaller(in: profile)
-                })
             }
+
+            list.append(OptionItem(
+                id: .runInstaller,
+                icon: .terminal,
+                title: "Run EXE in Prefix…",
+                about: "Runs a patch, mod installer, or helper .exe/.msi inside this game's prefix without changing its launch setup.",
+                help: "Runs a Windows .exe or .msi inside this game's prefix.",
+                enabled: !isBusy
+            ) {
+                gp.runInstaller(in: profile)
+            })
         }
 
         if !isClean {
@@ -768,6 +907,19 @@ struct WindowsOptionsView: View {
             ) {
                 onClose()
                 gp.stopAllWindowsApps()
+            })
+        }
+
+        if let driveC = gp.prefixDriveC(for: current) {
+            list.append(OptionItem(
+                id: .openDriveC,
+                icon: .folder,
+                title: "Open C: Drive in Finder",
+                about: driveC.path,
+                help: "Opens this game's Windows drive_c folder in Finder."
+            ) {
+                onClose()
+                gp.openDriveC(for: current)
             })
         }
 
@@ -1118,6 +1270,10 @@ struct WindowsOptionsView: View {
             level = .main
             pickedRow = .openHistoryAndDiagnostics
             SoundEffectService.shared.play(.focus)
+        case .prefixTools:
+            level = .main
+            pickedRow = .openPrefixTools
+            SoundEffectService.shared.play(.focus)
         case .maintenance:
             level = .main
             pickedRow = .openMaintenance
@@ -1144,6 +1300,7 @@ struct WindowsOptionsView: View {
             guard viewModel.optionsGameID == game.id,
                   viewModel.allowsScreenInput,
                   !NativeMenuCommands.shared.isTracking,
+                  winetricksProfile == nil,
                   let window = event.window, !window.isSheet, window.attachedSheet == nil,
                   NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }

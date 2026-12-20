@@ -291,3 +291,159 @@ struct WindowsAddSteamOverlay: View {
         }
     }
 }
+
+/// Selene overlay dialog for running `winetricks` verbs inside a profile's Wine prefix,
+/// with common runtime presets and an APFS snapshot safety toggle enabled by default.
+struct WinetricksDialog: View {
+    @Environment(\.seleneCanvas) private var canvas
+    let profileTitle: String
+    let gamepad: Notification.Name
+    let onCancel: () -> Void
+    let onRun: (String, Bool) -> Void
+
+    @State private var verbInput = ""
+    @State private var takeSnapshotFirst = true
+    @State private var focus: SeleneConfirmButton = .confirm
+    @FocusState private var fieldFocused: Bool
+
+    private var trimmedVerbs: String {
+        verbInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var selectedVerbs: Set<String> {
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
+        return Set(
+            verbInput
+                .components(separatedBy: separators)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        )
+    }
+
+    var body: some View {
+        ZStack {
+            SeleneTheme.scrim45.ignoresSafeArea().contentShape(Rectangle())
+                .onTapGesture(perform: cancel)
+            SeleneConfirmDialog(
+                title: "Winetricks",
+                message: "Enter one or more Winetricks verbs to install into \(profileTitle)'s Wine prefix (separated by spaces).",
+                confirmTitle: "Run",
+                cancelTitle: "Cancel",
+                confirmEnabled: !trimmedVerbs.isEmpty,
+                focus: $focus,
+                onCancel: cancel,
+                onConfirm: run
+            ) {
+                VStack(alignment: .leading, spacing: canvas.u(14)) {
+                    TextField("e.g. vcrun2022 d3dcompiler_47", text: $verbInput)
+                        .textFieldStyle(.plain)
+                        .seleneFont(17, .regular, design: .monospaced)
+                        .foregroundColor(SeleneTheme.ink)
+                        .focused($fieldFocused)
+                        .onSubmit(run)
+                        .onExitCommand(perform: cancel)
+                        .padding(canvas.u(14))
+                        .background(
+                            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                .fill(SeleneTheme.glassLight)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                .strokeBorder(fieldFocused ? SeleneTheme.focus.opacity(0.6) : SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
+                        )
+
+                    VStack(alignment: .leading, spacing: canvas.u(8)) {
+                        Text("Common runtimes")
+                            .seleneFont(13, .semibold)
+                            .foregroundColor(SeleneTheme.ink60)
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: canvas.u(8)),
+                                GridItem(.flexible(), spacing: canvas.u(8)),
+                                GridItem(.flexible(), spacing: canvas.u(8)),
+                            ],
+                            spacing: canvas.u(8)
+                        ) {
+                            ForEach(WinetricksVerbParser.recommendedVerbs, id: \.self) { verb in
+                                let active = selectedVerbs.contains(verb.lowercased())
+                                Button {
+                                    SoundEffectService.shared.play(.focus)
+                                    verbInput = WinetricksVerbParser.toggling(verb, in: verbInput)
+                                } label: {
+                                    Text(verb)
+                                        .seleneFont(14, .medium, design: .monospaced)
+                                        .foregroundColor(active ? SeleneTheme.ink : SeleneTheme.ink75)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, canvas.u(7))
+                                        .background(
+                                            RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous)
+                                                .fill(active ? SeleneTheme.focus.opacity(0.28) : SeleneTheme.glassLight)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: canvas.u(8), style: .continuous)
+                                                .strokeBorder(active ? SeleneTheme.focus : SeleneTheme.ink15, lineWidth: max(1, canvas.u(1)))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(verb)
+                                .accessibilityAddTraits(active ? .isSelected : [])
+                            }
+                        }
+                    }
+
+                    Toggle(isOn: $takeSnapshotFirst) {
+                        VStack(alignment: .leading, spacing: canvas.u(2)) {
+                            Text("Take an APFS snapshot first (recommended)")
+                                .seleneFont(15, .medium)
+                                .foregroundColor(SeleneTheme.ink)
+                            Text("Lets you roll back this game's prefix if a runtime causes issues.")
+                                .seleneFont(13)
+                                .foregroundColor(SeleneTheme.ink60)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .padding(.top, canvas.u(4))
+                }
+                .padding(.top, canvas.u(20))
+                .onAppear { fieldFocused = true }
+            }
+        }
+        .onExitCommand(perform: cancel)
+        .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
+            guard let action = note.object as? GamepadAction else { return }
+            switch action {
+            case .navigateLeft:
+                if focus != .cancel {
+                    focus = .cancel
+                    SoundEffectService.shared.play(.focus)
+                }
+            case .navigateRight:
+                if focus != .confirm {
+                    focus = .confirm
+                    SoundEffectService.shared.play(.focus)
+                }
+            case .confirm:
+                if focus == .cancel { cancel() } else { run() }
+            case .cancel:
+                cancel()
+            default:
+                break
+            }
+        }
+    }
+
+    private func cancel() {
+        SoundEffectService.shared.play(.back)
+        onCancel()
+    }
+
+    private func run() {
+        let verbs = trimmedVerbs
+        guard !verbs.isEmpty else {
+            SoundEffectService.shared.play(.error)
+            return
+        }
+        SoundEffectService.shared.play(.click)
+        onRun(verbs, takeSnapshotFirst)
+    }
+}
