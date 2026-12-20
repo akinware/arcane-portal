@@ -131,23 +131,43 @@ struct WindowsGamesConsoleView: View {
                     }
                 }
                 if let busy = gp.busy {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text(busy).font(.callout.weight(.medium)).foregroundStyle(.white)
-                        if let last = gp.statusLog.last {
-                            Text("· \(last)").font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Button {
+                        openStatusLogs()
+                    } label: {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small)
+                            Text(busy).font(.callout.weight(.medium)).foregroundStyle(.white)
+                            if let last = gp.statusLog.last {
+                                Text("· \(last)").font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                            }
+                            Spacer()
+                            Label("View Logs", systemImage: "terminal")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.85))
                         }
-                        Spacer()
+                        .padding(.horizontal, 24).padding(.vertical, 10)
+                        .background(Color.blue.opacity(0.28))
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 24).padding(.vertical, 10)
-                    .background(Color.blue.opacity(0.28))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("View Logs: \(busy)")
                 } else if let last = gp.statusLog.last {
-                    HStack {
-                        Text(last).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                        Spacer()
+                    Button {
+                        openStatusLogs()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(last).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                            Spacer()
+                            Label("View Logs", systemImage: "terminal")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                        .padding(.horizontal, 24).padding(.vertical, 6)
+                        .background(Color.black.opacity(0.35))
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 24).padding(.vertical, 6)
-                    .background(Color.black.opacity(0.35))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("View Logs: \(last)")
                 }
                 if showsHints {
                     SeleneHintsBar(
@@ -180,7 +200,7 @@ struct WindowsGamesConsoleView: View {
             handleGamepad(action)
         }
         .onExitCommand {
-            guard !showAddSteam, authPrompt == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
+            guard !showAddSteam, authPrompt == nil, gp.logViewerRequest == nil, !(gp.steamDownloadPresented && gp.steamDownload?.origin == .console) else { return }
             handleBack()
         }
         .overlay {
@@ -371,7 +391,7 @@ struct WindowsGamesConsoleView: View {
     }
 
     private func handleGamepad(_ action: GamepadAction) {
-        guard !showAddSteam, authPrompt == nil, !gp.steamDownloadPresented else { return }
+        guard !showAddSteam, authPrompt == nil, gp.logViewerRequest == nil, !gp.steamDownloadPresented else { return }
         switch action {
         case .tabPrevious:
             shiftTab(by: -1)
@@ -534,6 +554,7 @@ struct WindowsGamesConsoleView: View {
                   !NativeMenuCommands.shared.isTracking,
                   !showAddSteam,
                   authPrompt == nil,
+                  gp.logViewerRequest == nil,
                   !gp.steamDownloadPresented,
                   let window = event.window,
                   !window.isSheet,
@@ -624,6 +645,13 @@ struct WindowsGamesConsoleView: View {
                     gp.applyRecovery(recovery, to: profile, recipe: recipe, retry: true)
                 })
             }
+            actions.append(StageAction(id: "recovery-view-logs", label: "View Logs", isMutating: false, isEnabled: true) {
+                gp.openLogViewer(
+                    profileID: profile.id,
+                    title: recipe.title,
+                    initialSource: diagnosis.viaBridge ? .bridge : .latest
+                )
+            })
             actions.append(StageAction(id: "recovery-copy-report", label: "Copy Diagnostic Report", isMutating: false, isEnabled: true) {
                 let report = gp.gameport.diagnosticReport(profileID: profile.id, diagnosis: diagnosis)
                 NSPasteboard.general.clearContents()
@@ -729,6 +757,9 @@ struct WindowsGamesConsoleView: View {
                     }
                 })
             }
+            actions.append(StageAction(id: "perf-view-logs", label: "View Logs", isMutating: false, isEnabled: true) {
+                gp.openLogViewer(profileID: profile.id, title: recipe.title)
+            })
             actions.append(StageAction(id: "perf-copy-report", label: "Copy Diagnostic Report", isMutating: false, isEnabled: true) {
                 let report = gp.gameport.diagnosticReport(profileID: profile.id)
                 NSPasteboard.general.clearContents()
@@ -1306,6 +1337,16 @@ struct WindowsGamesConsoleView: View {
                     }
                 }
                 HStack {
+                    Button("View Logs") {
+                        gp.openLogViewer(
+                            profileID: profile.id,
+                            title: recipe.title,
+                            initialSource: diagnosis.viaBridge ? .bridge : .latest
+                        )
+                    }
+                    .controlSize(.small)
+                    .overlay(stageFocusOverlay("recovery-view-logs"))
+                    .id("stage-recovery-view-logs")
                     Button("Copy Diagnostic Report") {
                         let report = gp.gameport.diagnosticReport(profileID: profile.id, diagnosis: diagnosis)
                         NSPasteboard.general.clearContents()
@@ -1818,6 +1859,12 @@ struct WindowsGamesConsoleView: View {
                     .overlay(stageFocusOverlay("perf-rollback"))
                     .id("stage-perf-rollback")
                 }
+                Button("View Logs") {
+                    gp.openLogViewer(profileID: profile.id, title: recipe.title)
+                }
+                .controlSize(.small)
+                .overlay(stageFocusOverlay("perf-view-logs"))
+                .id("stage-perf-view-logs")
                 Button("Copy Diagnostic Report") {
                     let report = gp.gameport.diagnosticReport(profileID: profile.id)
                     NSPasteboard.general.clearContents()
@@ -1833,7 +1880,17 @@ struct WindowsGamesConsoleView: View {
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: - Steam Store Search
+    // MARK: - Logs & Steam Store Search
+
+    private func openStatusLogs() {
+        let recipe = selectedRecipe
+        let profile = recipe.flatMap { gp.profile(for: $0) }
+        gp.openLogViewer(
+            profileID: profile?.id,
+            title: recipe?.title ?? "GamePort",
+            initialSource: .status
+        )
+    }
 
     private func runSteamSearch() {
         let q = steamSearch.trimmingCharacters(in: .whitespacesAndNewlines)

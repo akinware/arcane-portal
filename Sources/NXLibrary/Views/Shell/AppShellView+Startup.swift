@@ -110,6 +110,10 @@ extension AppShellView {
                 menuInput(action)
                 return
             }
+            if showsGamePortLogViewer {
+                NotificationCenter.default.post(name: .nxGamePortLogViewerGamepadAction, object: action)
+                return
+            }
             if showsSteamDownloadOverlay {
                 NotificationCenter.default.post(name: .nxSteamDownloadGamepadAction, object: action)
                 return

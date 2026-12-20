@@ -19,13 +19,14 @@ enum LogLevel {
 }
 
 struct LogEntry: Identifiable {
-    let id = UUID()
+    let id: UUID
     let timestamp: Date
     let level: LogLevel
     let message: String
 
-    init(level: LogLevel = .info, message: String) {
-        self.timestamp = Date()
+    init(id: UUID = UUID(), timestamp: Date = Date(), level: LogLevel = .info, message: String) {
+        self.id = id
+        self.timestamp = timestamp
         self.level = level
         self.message = message
     }

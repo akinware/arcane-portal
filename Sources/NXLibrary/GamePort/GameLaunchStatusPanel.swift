@@ -240,6 +240,13 @@ struct GameLaunchStatusPanel: View {
                     }
                     actionButton(L10n.text("Show Steam"), icon: "macwindow", prominent: false) { showSteam() }
                 }
+                actionButton("View Logs", icon: "doc.text.magnifyingglass", prominent: false) {
+                    gp.openLogViewer(
+                        profileID: profile.id,
+                        title: recipe?.title ?? profile.title,
+                        initialSource: diagnosis.viaBridge ? .bridge : .latest
+                    )
+                }
                 actionButton(L10n.text("Dismiss"), icon: "xmark", prominent: false) { gp.launchState = .idle }
             }
         }

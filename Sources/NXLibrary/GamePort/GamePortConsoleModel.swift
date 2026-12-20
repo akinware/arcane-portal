@@ -5,6 +5,21 @@ import NXLibraryCore
 import Observation
 import SwiftUI
 
+/// Request to present the Selene per-game Wine/Bridge/Steam log viewer overlay.
+struct GamePortLogViewerRequest: Identifiable, Equatable {
+    let id = UUID()
+    let profileID: String?
+    let title: String
+    let initialSource: GamePortLogSourceKind
+}
+
+/// One timestamped line recorded in `GamePortConsoleModel.statusLog`.
+struct GamePortStatusEntry: Identifiable, Equatable {
+    let id = UUID()
+    let timestamp: Date
+    let message: String
+}
+
 /// A user-facing error scoped to one Windows game or GamePort profile on Spotlight,
 /// with explicit Dismiss and optional Retry actions.
 struct GamePortGameError: Identifiable {
@@ -165,6 +180,10 @@ final class GamePortConsoleModel {
     @ObservationIgnored var storageMoveErrorHandler: GamePortSettingsErrorHandler?
     /// Diagnostic console log for Windows Games inspection (never surfaced directly as a Spotlight error).
     var statusLog: [String] = []
+    /// Timestamped mirror of `statusLog` for `ConsoleView` and `GamePortLogViewerView`.
+    var statusLogEntries: [GamePortStatusEntry] = []
+    /// Active per-game log viewer overlay request, presented above Spotlight, Options, or Windows Games.
+    var logViewerRequest: GamePortLogViewerRequest?
     /// Scoped per-game or per-profile Spotlight errors with Dismiss and Retry actions.
     var gameErrors: [GamePortGameErrorKey: GamePortGameError] = [:]
     var steamDownload: SteamDownloadSession? = nil {
@@ -750,7 +769,89 @@ final class GamePortConsoleModel {
 
     func say(_ line: String) {
         statusLog.append(line)
+        statusLogEntries.append(GamePortStatusEntry(timestamp: Date(), message: line))
         if statusLog.count > 200 { statusLog.removeFirst(statusLog.count - 200) }
+        if statusLogEntries.count > 200 { statusLogEntries.removeFirst(statusLogEntries.count - 200) }
+    }
+
+    func clearStatusLog() {
+        statusLog.removeAll()
+        statusLogEntries.removeAll()
+    }
+
+    // MARK: - Per-game log viewer and bounded log reader
+
+    func openLogViewer(profileID: String?, title: String, initialSource: GamePortLogSourceKind = .latest) {
+        logViewerRequest = GamePortLogViewerRequest(
+            profileID: profileID,
+            title: title,
+            initialSource: initialSource
+        )
+        SoundEffectService.shared.play(.openPanel)
+    }
+
+    func closeLogViewer() {
+        guard logViewerRequest != nil else { return }
+        logViewerRequest = nil
+        SoundEffectService.shared.play(.back)
+    }
+
+    func profileLogsDirectory(for profileID: String) -> URL {
+        gameport.profiles.logs(profileID)
+    }
+
+    func steamLogsDirectory(for profileID: String) -> URL? {
+        try? gameport.steam(for: profileID).logs
+    }
+
+    /// Discovers and reads bounded tails of per-profile Wine, Bridge, and Steam log files off `@MainActor`.
+    func readProfileLogs(
+        profileID: String,
+        maxBytes: Int = GamePortLogReader.defaultMaxBytes,
+        maxLines: Int = GamePortLogReader.defaultMaxLines
+    ) async -> GamePortLogSnapshot {
+        let profileLogs = profileLogsDirectory(for: profileID)
+        let steamLogs = steamLogsDirectory(for: profileID)
+        return await Task.detached(priority: .utility) {
+            GamePortLogReader.loadSnapshot(
+                profileLogsDirectory: profileLogs,
+                steamLogsDirectory: steamLogs,
+                maxBytes: maxBytes,
+                maxLines: maxLines
+            )
+        }.value
+    }
+
+    /// Reveals a specific log file or the profile's log directory in Finder.
+    @discardableResult
+    func revealProfileLogsInFinder(profileID: String?, file: URL? = nil) -> Bool {
+        let fm = FileManager.default
+        if let file, fm.fileExists(atPath: file.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+            return true
+        }
+        if let profileID {
+            let logsDir = profileLogsDirectory(for: profileID)
+            if fm.fileExists(atPath: logsDir.path) {
+                NSWorkspace.shared.activateFileViewerSelecting([logsDir])
+                return true
+            }
+            if let steamLogs = steamLogsDirectory(for: profileID), fm.fileExists(atPath: steamLogs.path) {
+                NSWorkspace.shared.activateFileViewerSelecting([steamLogs])
+                return true
+            }
+            let parentDir = logsDir.deletingLastPathComponent()
+            if fm.fileExists(atPath: parentDir.path) {
+                NSWorkspace.shared.activateFileViewerSelecting([parentDir])
+                return true
+            }
+        }
+        let root = gameport.paths.root
+        if fm.fileExists(atPath: root.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([root])
+            return true
+        }
+        return false
     }
 
     // MARK: - Scoped Spotlight game errors

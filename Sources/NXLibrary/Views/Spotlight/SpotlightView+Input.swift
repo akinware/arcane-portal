@@ -463,6 +463,7 @@ extension SpotlightView {
                   router.route == .library,
                   viewModel.allowsScreenInput,
                   !viewModel.isGameOptionsOpen,
+                  GamePortConsoleModel.shared.logViewerRequest == nil,
                   let window = event.window,
                   !window.isSheet,
                   window.attachedSheet == nil,

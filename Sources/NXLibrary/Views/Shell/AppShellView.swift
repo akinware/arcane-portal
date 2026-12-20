@@ -100,6 +100,8 @@ struct AppShellView: View {
     /// Read when input arrives, not observed: observing GamePort here would redraw the whole shell on every
     /// progress line. `SpotlightSteamDownloadOverlay` observes it and draws the overlay.
     var showsSteamDownloadOverlay: Bool { SpotlightSteamDownloadOverlay.isShowing(GamePortConsoleModel.shared) }
+    /// Same non-observing read for the per-game GamePort log viewer overlay.
+    var showsGamePortLogViewer: Bool { GamePortConsoleModel.shared.logViewerRequest != nil }
 
     var reduceMotion: Bool {
         settings.settings.reduceMotion || accessibilityReduceMotion
@@ -241,6 +243,8 @@ struct AppShellView: View {
                 viewModel.dismissRemoveGame()
             } else if showsUpdateOffer {
                 updater.later()
+            } else if showsGamePortLogViewer {
+                NotificationCenter.default.post(name: .nxGamePortLogViewerGamepadAction, object: GamepadAction.cancel)
             } else if showsSteamDownloadOverlay {
                 NotificationCenter.default.post(name: .nxSteamDownloadGamepadAction, object: GamepadAction.cancel)
             } else if viewModel.isGameOptionsOpen {

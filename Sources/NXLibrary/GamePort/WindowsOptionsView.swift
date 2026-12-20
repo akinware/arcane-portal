@@ -42,6 +42,8 @@ struct WindowsOptionsView: View {
         case x87Acceleration
         case metalHUD
         // History & Diagnostics
+        case viewLogs
+        case showLogsInFinder
         case copyDiagnosticReport
         case measureFPSLab
         // Maintenance
@@ -650,6 +652,25 @@ struct WindowsOptionsView: View {
         var list: [OptionItem] = []
         if let profile {
             list.append(OptionItem(
+                id: .viewLogs,
+                icon: .terminal,
+                title: "View Logs",
+                about: "Inspect Wine, Bridge, Windows Steam, and GamePort status logs for this game."
+            ) {
+                gp.openLogViewer(profileID: profile.id, title: current.title)
+            })
+            list.append(OptionItem(
+                id: .showLogsInFinder,
+                icon: .folder,
+                title: "Show Logs in Finder",
+                about: gp.profileLogsDirectory(for: profile.id).path
+            ) {
+                let revealed = gp.revealProfileLogsInFinder(profileID: profile.id)
+                if !revealed {
+                    SoundEffectService.shared.play(.error)
+                }
+            })
+            list.append(OptionItem(
                 id: .copyDiagnosticReport,
                 icon: .info,
                 title: "Copy Diagnostic Report",
@@ -1143,6 +1164,7 @@ struct WindowsOptionsView: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard viewModel.optionsGameID == game.id,
                   viewModel.allowsScreenInput,
+                  gp.logViewerRequest == nil,
                   !NativeMenuCommands.shared.isTracking,
                   let window = event.window, !window.isSheet, window.attachedSheet == nil,
                   NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }

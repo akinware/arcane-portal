@@ -227,6 +227,11 @@ struct UnifiedHubSpotlightInfo: View {
                         retry()
                     }
                 }
+                if let profile {
+                    spotlightErrorButton("View Logs", icon: "doc.text.magnifyingglass", prominent: false) {
+                        gp.openLogViewer(profileID: profile.id, title: game.title)
+                    }
+                }
                 spotlightErrorButton(L10n.text("Dismiss"), icon: "xmark", prominent: false) {
                     gp.clearGameError(for: game)
                 }

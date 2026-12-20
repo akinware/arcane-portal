@@ -201,6 +201,8 @@ extension AppShellView {
             }
             SpotlightSteamDownloadOverlay(viewModel: viewModel)
                 .zIndex(3)
+            GamePortLogViewerOverlay(viewModel: viewModel, showsHints: settings.settings.showButtonHints)
+                .zIndex(3.5)
         }
         .onPreferenceChange(SeleneBackdropRequestKey.self, perform: updateSharedBackdrop)
         .onReceive(NotificationCenter.default.publisher(for: .nxHubChangeArtwork)) { note in
