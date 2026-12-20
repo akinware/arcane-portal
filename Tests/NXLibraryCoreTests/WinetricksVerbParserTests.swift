@@ -3,12 +3,12 @@ import XCTest
 
 final class WinetricksVerbParserTests: XCTestCase {
     func testParseSplitsWhitespaceAndCommasAndDeduplicates() throws {
-        let parsed = try WinetricksVerbParser.parse("  vcrun2022, d3dcompiler_47\nVCRUN2022 ; corefonts ")
+        let parsed = try WinetricksVerbParser.parse("  vcrun2022, d3dcompiler_47\nVCRUN2022 , corefonts ")
         XCTAssertEqual(parsed, ["vcrun2022", "d3dcompiler_47", "corefonts"])
     }
 
     func testParseRejectsEmptyInput() {
-        XCTAssertThrowsError(try WinetricksVerbParser.parse("   , ; \n ")) { error in
+        XCTAssertThrowsError(try WinetricksVerbParser.parse("   , \n\t ")) { error in
             XCTAssertEqual(error as? WinetricksVerbValidationError, .empty)
         }
     }

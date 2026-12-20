@@ -29,7 +29,7 @@ public enum WinetricksVerbParser {
 
     /// Splits a whitespace- or comma-separated verb string, deduplicating while preserving order.
     public static func parse(_ input: String) throws -> [String] {
-        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))
         let rawTokens = input
             .components(separatedBy: separators)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -71,7 +71,7 @@ public enum WinetricksVerbParser {
 
     /// Toggles `verb` inside a space-separated input string for quick-pick chips.
     public static func toggling(_ verb: String, in input: String) -> String {
-        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))
         var tokens = input
             .components(separatedBy: separators)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

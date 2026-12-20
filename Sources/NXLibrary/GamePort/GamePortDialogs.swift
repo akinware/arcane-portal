@@ -311,7 +311,7 @@ struct WinetricksDialog: View {
     }
 
     private var selectedVerbs: Set<String> {
-        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))
         return Set(
             verbInput
                 .components(separatedBy: separators)
