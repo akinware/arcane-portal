@@ -2,7 +2,10 @@ name: Checks
 
 on:
   push:
-    branches: [main]
+    branches:
+      - '**'
+    tags-ignore:
+      - '**'
   pull_request:
   workflow_dispatch:
 
@@ -13,11 +16,42 @@ env:
   GAMEPORT_REF: ea53d459441a17c770d04e15bbc4b6a6f9a8439f
 
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: >-
+    ${{
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_protected))
+      && format('checks-{0}-{1}-{2}', github.workflow, github.ref, github.run_id)
+      || format('checks-{0}-{1}-{2}', github.workflow, github.event_name, github.ref)
+    }}
+  cancel-in-progress: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_protected)) }}
 
 jobs:
+  route:
+    name: Deduplicate branch push
+    if: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && !github.ref_protected }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      run_tests: ${{ steps.decide.outputs.run_tests }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Decide whether branch push needs full checks
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REF_PROTECTED: ${{ github.ref_protected }}
+          CI_WORKFLOW_FILE: ci.yml
+        run: python3 scripts/check_ci_push_dedupe.py
+
   test:
+    needs: route
+    if: ${{ !cancelled() && needs.route.result != 'cancelled' && (github.event_name != 'push' || needs.route.result != 'success' || needs.route.outputs.run_tests != 'false') }}
     # GitHub-hosted, so pull requests from forks get the full checks too; it holds no secrets.
     runs-on: macos-26
     timeout-minutes: 45

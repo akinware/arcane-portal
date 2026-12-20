@@ -1,6 +1,6 @@
 # Arcane Portal — catalogo dei file
 
-Aggiornato il 19 dicembre 2026. Copertura di **850 file** del progetto, compresi i controlli di pubblicazione, la CI con linting degli script e regressioni app senza UI, il master dell’icona, le guide per sviluppo e media, gli screenshot del README, l'integrazione di nxnative e di GamePortKit, il canale di aggiornamento e il primo avvio che parte da ciò che è già sul Mac, il setup del porting con cartella unica per scoperta e installazione dei giochi. Le cartelle personali, gli output generati e gli appunti non versionati sono esclusi.
+Aggiornato il 20 dicembre 2026. Copertura di **852 file** del progetto, compresi i controlli di pubblicazione, la CI con linting degli script e regressioni app senza UI, il master dell’icona, le guide per sviluppo e media, gli screenshot del README, l'integrazione di nxnative e di GamePortKit, il canale di aggiornamento e il primo avvio che parte da ciò che è già sul Mac, il setup del porting con cartella unica per scoperta e installazione dei giochi. Le cartelle personali, gli output generati e gli appunti non versionati sono esclusi.
 
 La [guida tecnica](../how-it-works/architecture.md) spiega come collaborano i componenti. Qui ogni riga identifica un file e la sua responsabilità. Le sezioni Core seguono le cartelle del Core, una per area; le sezioni Porting seguono le cartelle del target `ArcanePorting`, con lo Switch; quelle UI seguono schermate e componenti. Le viste usano i modelli e i servizi del Core attraverso il coordinamento applicativo.
 
@@ -1058,6 +1058,7 @@ Cartelle `Sources/ArcanePorting/Mods/` e `ArcanePorting/Mods/GameBanana/`.
 | [test_app_bundle.py](../../Tests/PublicationChecks/test_app_bundle.py) | Verifica che il bundle del launcher rinunci a Game Mode. |
 | [test_release_checksums.py](../../Tests/PublicationChecks/test_release_checksums.py) | Verifica la sintassi di `scripts/release.sh`, la generazione/verifica di `SHA256SUMS.txt` con nomi relativi e l'inclusione nell'upload della release. |
 | [test_shell_syntax_gate.py](../../Tests/PublicationChecks/test_shell_syntax_gate.py) | Verifica che il gate di sintassi shell in CI e in `pre-commit` controlli ogni file in `scripts/*.sh` e fallisca se un file successivo contiene un errore di sintassi. |
+| [test_ci_workflow.py](../../Tests/PublicationChecks/test_ci_workflow.py) | Verifica trigger, gruppi di concorrenza per `main`/branch protetti e PR, esclusione dei tag, routing fail-open e deduplicazione dei push su branch con `scripts/check_ci_push_dedupe.py`. |
 
 ## Script di sviluppo e packaging
 
@@ -1076,6 +1077,7 @@ Cartelle `Sources/ArcanePorting/Mods/` e `ArcanePorting/Mods/GameBanana/`.
 | [scripts/check_localizations.py](../../scripts/check_localizations.py) | Verifica copertura, placeholder, plurali e risorse nel bundle installato. |
 | [scripts/check_metadata_text_layout.swift](../../scripts/check_metadata_text_layout.swift) | Verifica fuori schermo il layout delle descrizioni e la destinazione dello scroll dopo cambi di focus, anche rapidi e con Riduci movimento. |
 | [check_app_profile.swift](../../scripts/check_app_profile.swift) | Prova senza UI di identità, accesso reale alle preferenze e percorsi nel pacchetto prodotto dalla build; non importa né scrive dati. |
+| [scripts/check_ci_push_dedupe.py](../../scripts/check_ci_push_dedupe.py) | Decide in CI se un push su un branch non protetto può saltare il job macOS duplicato solo quando esiste una PR dello stesso repository non in conflitto con run `pull_request` corrispondente sullo stesso commit; in ogni altro caso esegue i controlli completi. |
 
 ## Risorse incluse
 
