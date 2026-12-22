@@ -123,9 +123,15 @@ final class AchievementSummaryTests: XCTestCase {
         XCTAssertTrue(summary.recentUnlockedIcons(limit: 12).isEmpty, "locked gray icons are not 'recently unlocked'")
     }
     func testScreenProjectionMatchesEveryFilterOrderAndPresentation() {
-        let list = (0..<50).map { a("A\($0)", at: $0 % 2 == 0 ? TimeInterval($0 / 4) : nil, hidden: $0 % 7 == 0) }
-        let percents: [String: Double] = Dictionary(uniqueKeysWithValues:
-            (0..<50).filter { $0 % 5 != 0 }.map { ("A\($0)", Double($0 % 4) * 10) })
+        var list: [SteamAchievement] = []
+        var percents: [String: Double] = [:]
+        for index in 0..<50 {
+            let id = "A\(index)"
+            let unlockedAt: TimeInterval? = index.isMultiple(of: 2) ? TimeInterval(index / 4) : nil
+            let hidden = index.isMultiple(of: 7)
+            list.append(a(id, at: unlockedAt, hidden: hidden))
+            if !index.isMultiple(of: 5) { percents[id] = Double(index % 4) * 10 }
+        }
         let summary = AchievementSummary(achievements: list, percents: percents)
         for filter in AchievementFilter.allCases {
             for order in AchievementOrder.allCases {
@@ -153,7 +159,7 @@ final class AchievementSummaryTests: XCTestCase {
         let copy = summary
         XCTAssertTrue(first === copy.screenProjection(.all, order: .rarest))
         var previous: AchievementScreenProjection? = summary.screenProjection(.locked, order: .rarest)
-        weak var retired = previous
+        weak let retired = previous
         XCTAssertFalse(first === previous)
         previous = nil
         _ = summary.screenProjection(.locked, order: .commonest)
@@ -191,9 +197,15 @@ final class AchievementSummaryTests: XCTestCase {
     }
 
     func testScreenProjectionCacheSynchronizesConcurrentReaders() {
-        let summary = AchievementSummary(achievements: (0..<50).map {
-            a("A\($0)", at: $0 % 2 == 0 ? TimeInterval($0) : nil, hidden: $0 % 7 == 0)
-        }, percents: Dictionary(uniqueKeysWithValues: (0..<50).map { ("A\($0)", Double($0 % 7)) }))
+        var list: [SteamAchievement] = []
+        var percents: [String: Double] = [:]
+        for index in 0..<50 {
+            let id = "A\(index)"
+            let unlockedAt: TimeInterval? = index.isMultiple(of: 2) ? TimeInterval(index) : nil
+            list.append(a(id, at: unlockedAt, hidden: index.isMultiple(of: 7)))
+            percents[id] = Double(index % 7)
+        }
+        let summary = AchievementSummary(achievements: list, percents: percents)
         let first = summary.screenProjection(.all, order: .rarest)
         DispatchQueue.concurrentPerform(iterations: 128) { _ in
             XCTAssertTrue(summary.screenProjection(.all, order: .rarest) === first)

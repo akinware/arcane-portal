@@ -156,10 +156,17 @@ struct Probe: View {
             let before = owner.summary.screenProjection(model.state.filter, order: model.state.order)
             let selectedID = model.state.focusedID
             require(model.openDetail(), "Open detail on selected achievement before reread")
-            let refreshed = AchievementSummary(achievements: (0..<41).map {
-                SteamAchievement(apiName: "generated-\($0)", name: "Refreshed \($0)", description: "Updated fixture",
-                                 hidden: false, icon: nil, grayIcon: nil, unlockedAt: $0 == 40 ? Date(timeIntervalSince1970: 1) : nil)
-            }, percents: Dictionary(uniqueKeysWithValues: (0..<41).map { ("generated-\($0)", Double($0)) }))
+            var refreshedRows: [SteamAchievement] = []
+            var refreshedPercents: [String: Double] = [:]
+            for index in 0..<41 {
+                let id = "generated-\(index)"
+                let unlockedAt: Date? = index == 40 ? Date(timeIntervalSince1970: 1) : nil
+                refreshedRows.append(SteamAchievement(apiName: id, name: "Refreshed \(index)",
+                                                       description: "Updated fixture", hidden: false,
+                                                       icon: nil, grayIcon: nil, unlockedAt: unlockedAt))
+                refreshedPercents[id] = Double(index)
+            }
+            let refreshed = AchievementSummary(achievements: refreshedRows, percents: refreshedPercents)
             owner.summary = refreshed
             let after = refreshed.screenProjection(model.state.filter, order: model.state.order)
             model.setIDs(after.rows.map(\.id))
