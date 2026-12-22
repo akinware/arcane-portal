@@ -63,7 +63,6 @@ struct ConsoleView: View {
     @State private var scrollIndex: Int?
     @State private var scrollTarget: UUID?
     @State private var scrollTick = 0
-    @State private var keyMonitor: Any?
 
     init(viewModel: AppViewModel, router: AppRouter, showsHints: Bool = true) {
         self.viewModel = viewModel
@@ -126,9 +125,17 @@ struct ConsoleView: View {
             }
         }
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirmClear)
-        .onAppear(perform: appear)
+        .onLocalKeyDown(
+            isEnabled: {
+                router.route == .console &&
+                viewModel.allowsScreenInput &&
+                !router.isMenuPresented
+            },
+            textFieldPolicy: .allowCustomHandler,
+            allowModifierKeys: true,
+            perform: handleKeyDown
+        )
         .onDisappear {
-            removeKeyMonitor()
             SeleneAnnouncer.shared.cancel(key: "console.filter")
             SeleneAnnouncer.shared.reset(key: "console.filter")
         }
@@ -489,58 +496,28 @@ struct ConsoleView: View {
 
     private func leave() {
         endSearch()
-        removeKeyMonitor()
         SoundEffectService.shared.play(.back)
         router.back()
     }
 
-    private func appear() {
-        installKeyMonitor()
-    }
-
     // MARK: - Input
 
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard router.route == .console,
-                  viewModel.allowsScreenInput,
-                  !NativeMenuCommands.shared.isTracking,
-                  !router.isMenuPresented,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil else { return event }
-            // Typing in the search: Return, Tab and Esc end it; everything else types.
-            if window.firstResponder is NSText {
-                guard [36, 76, 48, 53].contains(event.keyCode) else { return event }
-                endSearch()
-                return nil
-            }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            if modifiers == .command, event.keyCode == 3 {
-                startSearch()
-                return nil
-            }
-            guard modifiers.isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 126: action = .navigateUp
-            case 125: action = .navigateDown
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 76, 49: action = .confirm
-            case 53: action = .cancel
-            default: return event
-            }
-            handleGamepad(action)
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        // Typing in the search: Return, Tab and Esc end it; everything else types.
+        if event.window?.firstResponder is NSText {
+            guard [36, 76, 48, 53].contains(event.keyCode) else { return event }
+            endSearch()
             return nil
         }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        if modifiers == .command, event.keyCode == 3 {
+            startSearch()
+            return nil
+        }
+        guard modifiers.isEmpty else { return event }
+        guard let action = KeyDownActionMapper.action(for: event) else { return event }
+        handleGamepad(action)
+        return nil
     }
 
     private func handleGamepad(_ action: GamepadAction) {
