@@ -29,7 +29,6 @@ struct CollectionView: View {
     var hub = GamePortConsoleModel.shared
     /// A pick redraws a Windows game's backdrop.
     @ObservedObject var steamPicks = SteamPersonalizations.shared.artwork
-    @State var keyMonitor: Any?
     @State var filterMenu: LibraryFilterMenuState?
     @State var emptyActionFocus: EmptyLibraryAction = .initial
 
@@ -165,10 +164,8 @@ struct CollectionView: View {
             .onAppear(perform: appear)
             // A launch on Collection: Spotlight's entrance belongs to the first home only (`SpotlightView+Entrance`).
             .onAppear { viewModel.homeSeen = true }
-            .onDisappear {
-                removeKeyMonitor()
-                filterMenu = nil
-            }
+            .onDisappear { filterMenu = nil }
+            .onLocalKeyDown(isEnabled: { canHandleCollectionInput }, perform: handleCollectionKeyDown)
     }
 
     private func libraryChanges(on content: some View) -> some View {
@@ -372,7 +369,6 @@ struct CollectionView: View {
     // MARK: - Selection
 
     func appear() {
-        installKeyMonitor()
         emptyActionFocus = .initial
         router.isSearchPresented = false
         store.preloadCachedStoreMetadata()

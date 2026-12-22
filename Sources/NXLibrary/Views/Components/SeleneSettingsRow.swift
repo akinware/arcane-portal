@@ -23,7 +23,7 @@ struct SeleneInfoTip: View {
             Image(systemName: "info.circle")
                 .seleneFont(15, .semibold)
                 .foregroundStyle(isShowing.wrappedValue ? SeleneTheme.glyph : SeleneTheme.ink60.opacity(0.85))
-                .padding(2)
+                .frame(minWidth: 24, minHeight: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -291,6 +291,7 @@ struct SeleneCycleRow: View {
         Button { cycle(delta) } label: {
             MaterialIconView(icon, size: 20)
                 .foregroundStyle(SeleneTheme.ink60)
+                .frame(minWidth: 24, minHeight: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

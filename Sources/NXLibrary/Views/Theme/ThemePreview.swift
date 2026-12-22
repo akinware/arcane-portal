@@ -23,29 +23,60 @@ struct ThemePreview: View {
     @Environment(\.seleneBackdropStyle) private var style
     @State private var art: [NSImage] = []
     @State private var videoReady = false
+    @State private var videoPaused = false
+
+    private var shouldPlayVideo: Bool {
+        !reduceMotion && !videoPaused
+    }
 
     var body: some View {
         let w = canvas.u(width)
         let h = w * 9 / 16
         let shape = RoundedRectangle(cornerRadius: canvas.u(16), style: .continuous)
         return VStack(alignment: .leading, spacing: canvas.u(10)) {
-            Text(L10n.text("PREVIEW"))
-                .seleneFont(13, .semibold)
-                .foregroundColor(SeleneTheme.ink.opacity(0.55))
-                .padding(.leading, canvas.u(2))
+            HStack {
+                Text(L10n.text("PREVIEW"))
+                    .seleneFont(13, .semibold)
+                    .foregroundColor(SeleneTheme.ink.opacity(0.55))
+                    .padding(.leading, canvas.u(2))
+                    .accessibilityHidden(true)
+                Spacer()
+                if videoURL != nil && !reduceMotion {
+                    Button {
+                        videoPaused.toggle()
+                    } label: {
+                        HStack(spacing: canvas.u(6)) {
+                            SeleneDecorativeIcon(videoPaused ? "play.fill" : "pause.fill")
+                                .seleneFont(12, .semibold)
+                            Text(videoPaused ? L10n.text("Play") : L10n.text("Pause"))
+                                .seleneFont(12, .semibold)
+                        }
+                        .foregroundColor(SeleneTheme.ink82)
+                        .padding(.horizontal, canvas.u(10))
+                        .padding(.vertical, canvas.u(4))
+                        .frame(minWidth: 24, minHeight: 24)
+                        .background(Capsule().fill(SeleneTheme.glass))
+                        .overlay(Capsule().strokeBorder(SeleneTheme.ink25, lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(videoPaused ? L10n.text("Play") : L10n.text("Pause"))
+                }
+            }
+            .frame(width: w)
             ZStack(alignment: .topLeading) {
                 // The home's own layers (SeleneBackdrop): scrim, base gradient at 0.6, the wallpaper.
                 Color(hex: palette.scrim)
                 Rectangle().fill(SeleneTheme.baseGradient(for: palette)).opacity(0.6)
                 if let wallpaperURL {
                     WallpaperThumb(url: wallpaperURL).mask { style.brightness.mask }
-                    if let videoURL {
+                    if let videoURL, !reduceMotion {
                         // Fades in over the still once its first frame shows.
-                        LiveBackdrop(url: videoURL, playing: true, onReady: { videoReady = $0 })
+                        LiveBackdrop(url: videoURL, playing: shouldPlayVideo, onReady: { videoReady = $0 })
                             .id(videoURL)
                             .mask { style.brightness.mask }
                             .opacity(videoReady ? 1 : 0)
-                            .animation(.easeOut(duration: 0.3), value: videoReady)
+                            .seleneAnimation(.easeOut(duration: 0.3), value: videoReady)
                             .onDisappear { videoReady = false }
                     }
                 } else {
@@ -61,13 +92,13 @@ struct ThemePreview: View {
             .clipShape(shape)
             .overlay(shape.strokeBorder(SeleneTheme.ink25, lineWidth: 1))
             .shadow(color: .black.opacity(0.5), radius: canvas.u(20))
-            .animation(.easeOut(duration: 0.25), value: palette.id)
-            .animation(.easeOut(duration: 0.25), value: wallpaperURL)
+            .seleneAnimation(.easeOut(duration: 0.25), value: palette.id)
+            .seleneAnimation(.easeOut(duration: 0.25), value: wallpaperURL)
+            .accessibilityHidden(true)
         }
         .task(id: games.map(\.id)) {
             art = games.prefix(6).map { GameIconProvider.squareArt(for: $0) ?? GameIconProvider.icon(for: $0) }
         }
-        .accessibilityHidden(true)
     }
 
     private func home(w: CGFloat, h: CGFloat) -> some View {

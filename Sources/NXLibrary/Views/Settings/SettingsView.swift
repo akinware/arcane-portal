@@ -23,7 +23,6 @@ struct SettingsView: View {
     /// The button in focus inside the focused row: 0 its own, 1 a second one (Back to tested beside Update).
     @State private var rowButton = 0
     @State private var rowActions: [SettingsRowAction] = []
-    @State private var keyMonitor: Any?
     @State private var resetNotice: String?
     @Environment(\.seleneReduceMotion) private var environmentReduceMotion
     @Environment(\.seleneCanvas) private var canvas
@@ -83,14 +82,17 @@ struct SettingsView: View {
             withAnimation(reduceMotion ? nil : SeleneTheme.quick) { resetNotice = nil }
         }
         .background(SeleneBackdrop().environment(\.seleneBackdropStyle, settingsBackdropStyle))
-        .onAppear(perform: installKeyMonitor)
+        .onLocalKeyDown(
+            isEnabled: { canHandleKeyInput },
+            textFieldPolicy: .allowCustomHandler,
+            perform: handleKeyDown
+        )
         .onAppear {
             if AppData.profile.isDevelopment {
                 Logger(subsystem: "io.github.akinware.arcaneportal.development", category: "backdrop-transition")
                     .notice("Settings appeared, window settling: \(viewModel.isWindowSettling, privacy: .public)")
             }
         }
-        .onDisappear(perform: removeKeyMonitor)
         .onDisappear {
             igdb.isEditing = false
             gp.authPrompt = nil
@@ -349,61 +351,36 @@ struct SettingsView: View {
     }
 
     /// Arrows, Return/Space, Esc and X, like the other screens' monitors. Typing in a field keeps its keys.
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard case .settings = router.route,
-                  viewModel.allowsScreenInput,
-                  !NativeMenuCommands.shared.isTracking,
-                  !router.isMenuPresented,
-                  !showingControls, localePicker == nil, !viewModel.isEditingSteamGridDBKey, !igdb.isEditing,
-                  gp.authPrompt == nil,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil else { return event }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            let typing = window.firstResponder is NSText
-            let action: GamepadAction
-            switch event.keyCode {
-            case 126: action = .navigateUp
-            case 125:
-                if typing {
-                    // Down from the Search field goes to its results.
-                    window.makeFirstResponder(nil)
-                    enterRows()
-                    return nil
-                }
-                action = .navigateDown
-            case 123:
-                if typing { return event }
-                action = .navigateLeft
-            case 124:
-                if typing { return event }
-                action = .navigateRight
-            case 36, 76:
-                if typing { return event }
-                action = .confirm
-            case 49:
-                if typing { return event }
-                action = .confirm
-            case 53:
-                action = .cancel
-            case 7:                                     // X
-                if typing { return event }
-                action = .secondaryAction
-            default:
-                return event
-            }
-            handleGamepad(action)
-            return nil
-        }
+    private var canHandleKeyInput: Bool {
+        guard case .settings = router.route,
+              viewModel.allowsScreenInput,
+              !router.isMenuPresented,
+              !showingControls, localePicker == nil, !viewModel.isEditingSteamGridDBKey, !igdb.isEditing,
+              gp.authPrompt == nil else { return false }
+        return true
     }
 
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        let typing = event.window?.firstResponder is NSText
+        if typing, event.keyCode == 125 {
+            // Down from the Search field goes to its results.
+            event.window?.makeFirstResponder(nil)
+            enterRows()
+            return nil
+        }
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeSecondaryShortcuts: true,
+            override: { _, mapped in
+                guard mapped != .contextAction else { return nil }
+                if typing {
+                    return (mapped == .navigateUp || mapped == .cancel) ? mapped : nil
+                }
+                return mapped
+            }
+        ) else { return event }
+        handleGamepad(action)
+        return nil
     }
 
     private func handleGamepad(_ action: GamepadAction) {

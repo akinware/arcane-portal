@@ -164,53 +164,33 @@ extension CollectionView {
 
     // MARK: - Keyboard
 
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            // An alert or sheet owns Return and Esc; consuming them here would
-            // replay the action that raised the alert.
-            guard !router.isMenuPresented,
-                  !NativeMenuCommands.shared.isTracking,
-                  !router.isSearchPresented,
-                  router.route == .collection,
-                  viewModel.allowsScreenInput,
-                  !viewModel.isGameOptionsOpen,
-                  !router.isScreenshotViewerOpen,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 125:
-                guard filterMenu != nil else { return event }
-                action = .navigateDown
-            case 126:
-                guard filterMenu != nil else { return event }
-                action = .navigateUp
-            case 36, 76, 49: action = .confirm
-            case 53:
-                guard filterMenu != nil else { return event }
-                action = .cancel
-            case 3: action = .rightStickPress   // F (Filter & Sort)
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            case 12: action = .tabPrevious      // Q
-            case 14: action = .tabNext          // E
-            default: return event               // Esc falls through to the shell, which opens the Menu.
-            }
-            handle(action)
-            return nil
-        }
+    var canHandleCollectionInput: Bool {
+        !router.isMenuPresented &&
+        !router.isSearchPresented &&
+        router.route == .collection &&
+        viewModel.allowsScreenInput &&
+        !viewModel.isGameOptionsOpen &&
+        !router.isScreenshotViewerOpen
     }
 
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+    func handleCollectionKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeKeypadEnter: true,
+            includeSecondaryShortcuts: true,
+            includeTabShortcuts: true,
+            override: { keyCode, mapped in
+                if keyCode == 3 { return .rightStickPress } // F (Filter & Sort)
+                // Esc falls through to the shell, which opens the Menu, unless the Filter & Sort menu is open.
+                switch mapped {
+                case .navigateUp, .navigateDown, .cancel:
+                    return self.filterMenu != nil ? mapped : nil
+                default:
+                    return mapped
+                }
+            }
+        ) else { return event }
+        handle(action)
+        return nil
     }
 }

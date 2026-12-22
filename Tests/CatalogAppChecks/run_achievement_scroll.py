@@ -39,6 +39,9 @@ extension EnvironmentValues {
 }
 extension View {
     func seleneFont(_ size: CGFloat) -> some View { font(.system(size: size)) }
+    func seleneAnimation<V: Equatable>(_ animation: Animation?, value: V) -> some View {
+        self.animation(animation, value: value)
+    }
 }
 enum SeleneTheme { static let ink60 = Color.gray }
 enum DetailScroll { static let glide = Animation.spring(response: 0.3, dampingFraction: 1) }

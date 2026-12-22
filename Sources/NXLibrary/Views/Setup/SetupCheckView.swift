@@ -8,7 +8,7 @@ import ArcanePorting
 /// finished elsewhere ticks over by itself.
 struct SetupCheckView: View {
     @Environment(\.seleneCanvas) private var canvas
-    @Environment(\.seleneReduceMotion) private var reduceMotion
+    @Environment(\.seleneReduceMotion) var reduceMotion
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject private var model: SetupCheckModel
     let isFirstRun: Bool
@@ -121,11 +121,11 @@ struct SetupCheckView: View {
                               lineWidth: canvas.u(focused ? 3 : 1)))
             .shadow(color: focused ? SeleneTheme.focusGlow : .clear, radius: canvas.u(18))
             .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-            .animation(reduceMotion ? nil : SeleneTheme.focusIn, value: focused)
+            .seleneAnimation(SeleneTheme.focusIn, value: focused)
         }
         .opacity(risen ? 1 : 0)
         .offset(y: risen || reduceMotion ? 0 : canvas.u(24))
-        .animation(reduceMotion ? nil : SeleneTheme.standard.delay(0.14 + Double(index) * 0.045), value: risen)
+        .seleneAnimation(SeleneTheme.standard.delay(0.14 + Double(index) * 0.045), value: risen)
         .onHover { if $0 { move(to: .card(index)) } }
         .accessibilityAddTraits(focused ? .isSelected : [])
     }
@@ -297,7 +297,7 @@ private struct StatusChip: View {
             .background(Capsule().fill(tone.opacity(0.14)))
             .frame(maxWidth: canvas.u(200))
             .scaleEffect(popping && !reduceMotion ? 1.18 : 1)
-            .animation(reduceMotion ? nil : SeleneTheme.quick, value: popping)
+            .seleneAnimation(SeleneTheme.quick, value: popping)
             .opacity(item.state == .working && dim ? 0.45 : 1)
             .onAppear(perform: breathe)
             .onChange(of: item.state) { breathe() }
@@ -324,7 +324,7 @@ private struct SetupProgressBar: View {
                     Capsule()
                         .fill(SeleneTheme.glyph)
                         .frame(width: max(geo.size.height, geo.size.width * min(1, max(0, progress))))
-                        .animation(SeleneTheme.standard, value: progress)
+                        .seleneAnimation(SeleneTheme.standard, value: progress)
                 } else {
                     Capsule()
                         .fill(SeleneTheme.glyph.opacity(reduceMotion ? 0.6 : 1))

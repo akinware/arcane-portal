@@ -231,25 +231,20 @@ extension AppShellView {
         .modifier(SoundCueHooks(router: router, viewModel: viewModel))
         // Inside the canvas root so the sheet inherits the window's canvas units.
         .seleneCanvasRoot()
-        .animation(reduceMotion ? nil : SeleneTheme.screen,
-                   value: viewModel.optionsGameID)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: router.isMenuPresented)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.isThemePickerOpen)
-        .animation(SeleneTheme.quick, value: router.isSearchPresented)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: viewModel.showSetupCheck)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: viewModel.firstRunSetup.page)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .addGame)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .windowsGames)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .console)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: viewModel.gameToClose?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: viewModel.gameToRemove?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: viewModel.gameWithInstallFailure?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick, value: viewModel.settingsNotice?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick, value: showsUpdateOffer)
+        .seleneAnimation(SeleneTheme.screen, value: viewModel.optionsGameID)
+        .seleneAnimation(SeleneTheme.quick, value: router.isMenuPresented)
+        .seleneAnimation(SeleneTheme.screen, value: router.isThemePickerOpen)
+        .seleneAnimation(SeleneTheme.quick, value: router.isSearchPresented)
+        .seleneAnimation(SeleneTheme.screen, value: viewModel.showSetupCheck)
+        .seleneAnimation(SeleneTheme.screen, value: viewModel.firstRunSetup.page)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .addGame)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .windowsGames)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .console)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.gameToClose?.id)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.gameToRemove?.id)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.gameWithInstallFailure?.id)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.settingsNotice?.id)
+        .seleneAnimation(SeleneTheme.quick, value: showsUpdateOffer)
         .environment(\.seleneReduceMotion, reduceMotion)
         .environment(\.seleneBackdropStyle, backdropStyle)
         .environment(\.seleneSharesBackdrop, true)
@@ -265,6 +260,12 @@ extension AppShellView {
         .preferredColorScheme(.dark)
         .frame(minWidth: 1100, minHeight: 700)
         .onAppear(perform: startRuntime)
+        .onLocalKeyDown(
+            isEnabled: { !nativeDialogOwnsInput },
+            textFieldPolicy: .allowCustomHandler,
+            allowModifierKeys: true,
+            perform: handleGestureKeyDown
+        )
         .onReceive(settings.$loadError) { error in
             guard error != nil else { return }
             let writing = settings.errorKind == .writing
@@ -281,7 +282,6 @@ extension AppShellView {
             SteamPlaytimeCoordinator.shared.stop()
             SteamAchievementsStore.shared.stop()
             steamWatcher.stop()
-            removeGestureKeyMonitor()
         }
         .onChange(of: viewModel.libraryGames) { _, games in
             runningGames.setGames(games)
