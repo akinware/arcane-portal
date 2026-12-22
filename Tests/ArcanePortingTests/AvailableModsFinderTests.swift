@@ -191,7 +191,8 @@ final class AvailableModsFinderTests: XCTestCase {
         XCTAssertFalse(http.cancelled.contains(where: { $0.contains("itemid=11&") }),
                        "rank 0 probe must not be cancelled while it can still displace rank 2")
         http.release("itemid=11&")
-        let mods = try await task.value.sorted { $0.rank < $1.rank }
+        let collected = try await task.value
+        let mods = collected.sorted { $0.rank < $1.rank }
         XCTAssertEqual(mods.map(\.id), [1, 2])
         XCTAssertEqual(mods.map(\.rank), [0, 1])
         XCTAssertEqual(http.count("_nPage=2&"), 0)
@@ -213,7 +214,8 @@ final class AvailableModsFinderTests: XCTestCase {
         http.release("itemid=31&")
         try? await Task.sleep(nanoseconds: 30_000_000)
         http.release("itemid=11&")
-        let mods = try await task.value.sorted { $0.rank < $1.rank }
+        let collected = try await task.value
+        let mods = collected.sorted { $0.rank < $1.rank }
         XCTAssertEqual(mods.map(\.id), [2, 3])
         XCTAssertEqual(mods.map(\.rank), [1, 2])
         XCTAssertEqual(http.count("_nPage=2&"), 0)
@@ -382,7 +384,8 @@ final class AvailableModsFinderTests: XCTestCase {
         http.release("itemid=21&")
         await http.waitForCancelled("itemid=31&")
         http.release("itemid=31&")
-        let mods = try await task.value.sorted { $0.rank < $1.rank }
+        let collected = try await task.value
+        let mods = collected.sorted { $0.rank < $1.rank }
         XCTAssertEqual(mods.map(\.id), [1, 2])
         XCTAssertEqual(mods.map(\.rank), [0, 1])
         XCTAssertEqual(http.count("_nPage=2&"), 0)
