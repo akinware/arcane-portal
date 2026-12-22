@@ -225,7 +225,7 @@ final class AvailableModsFinderTests: XCTestCase {
         for id in 1...7 { profile(id, files: [(id * 10 + 1, ["romfs/a.bin"])]) }
         for fileID in [11, 21, 31, 41, 51, 61] { http.hold("itemid=\(fileID)&") }
         let finder = self.finder(want: 3)
-        let arrivalTask = Task { () -> ([Int], [AvailableMod]) in
+        let arrivalTask = Task<([Int], [AvailableMod]), Error> {
             var firstTwo: [Int] = []
             var all: [AvailableMod] = []
             for try await mod in finder.stream(gameID: 6376) {
