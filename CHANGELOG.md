@@ -22,6 +22,8 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Fixed
 
+- **Filter & Sort keyboard hint.** With no controller, Spotlight and Collection display F for Filter & Sort; E remains the next shoulder tab. Controller glyphs and input routing are unchanged.
+
 - **Find a game blank queries.** Spaces and newlines alone leave search idle instead of showing an unrelated library or a false no-match message; existing search text, ranking, focus and announcements for real queries are preserved.
 
 - **Screenshot viewer loading and recovery.** The selected screenshot shows an explicit loading or failure message and Try again restores only the failed screenshot without losing neighboring images. PC keyboard, controller and focus restoration are preserved; late or cancelled loads cannot replace the selected image.
