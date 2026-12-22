@@ -13,7 +13,7 @@ struct DetailsBackground: View {
     /// Changes whenever `image` does; drives the crossfade.
     let imageKey: String
     /// Shown, blurred, while no hero is loaded (the app icon, as before).
-    let fallback: NSImage
+    let fallback: NSImage?
     var shade: BackgroundShade = .balanced
 
     @Environment(\.seleneCanvas) private var canvas
@@ -49,7 +49,7 @@ struct DetailsBackground: View {
                         .aspectRatio(contentMode: .fill)
                         .id(imageKey)
                         .transition(.opacity)
-                } else {
+                } else if let fallback {
                     Image(nsImage: fallback)
                         .resizable()
                         .aspectRatio(contentMode: .fill)

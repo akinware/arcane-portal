@@ -396,9 +396,7 @@ public struct SteamPlayState: Equatable, Sendable {
         if let runningBundlePath, process.bundlePath != runningBundlePath {
             return false
         }
-        if let runningExecutablePath,
-           let processExecutablePath = process.executablePath,
-           processExecutablePath != runningExecutablePath {
+        if let runningExecutablePath, process.executablePath != runningExecutablePath {
             return false
         }
         return true

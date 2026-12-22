@@ -260,11 +260,19 @@ struct SpotlightFilterPill: View {
     @Environment(\.seleneCanvas) private var canvas
 
     let filter: LibraryFilter
+    var platform: LibraryPlatformFilter = .all
     let count: Int
+
+    private var summaryText: String {
+        if platform == .all {
+            return "\(L10n.text(filter.rawValue)) · \(count)"
+        }
+        return "\(L10n.text(platform.rawValue)) · \(L10n.text(filter.rawValue)) · \(count)"
+    }
 
     var body: some View {
         HStack(spacing: canvas.u(12)) {
-            Text("\(L10n.text(filter.rawValue)) · \(count)")
+            Text(summaryText)
                 .seleneFont(17, .semibold)
                 .foregroundColor(SeleneTheme.ink)
             HStack(spacing: canvas.u(6)) {

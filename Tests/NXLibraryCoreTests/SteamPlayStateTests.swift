@@ -401,6 +401,13 @@ final class SteamPlayStateTests: XCTestCase {
         XCTAssertEqual(state.reconcileRunningProcess(nil, now: t0.addingTimeInterval(45)), .ended(pid: 42))
         XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(45)),
                        .handOff(URL(string: "steam://run/570")!, generation: 4))
+
+        // A matching bundle cannot prove a previously known executable when the live observation lacks it.
+        XCTAssertEqual(state.observe(snapshot.processIndex, target: target, now: t0.addingTimeInterval(50)), .started(pid: 42))
+        let missingExecutable = cache.canonicalProcess(for: NativeProcessObservation(pid: 42, bundleURL: realBundle, executableURL: nil))
+        XCTAssertEqual(state.reconcileRunningProcess(missingExecutable, now: t0.addingTimeInterval(55)), .ended(pid: 42))
+        XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(55)),
+                       .handOff(URL(string: "steam://run/570")!, generation: 5))
     }
 
     func testResolutionCachePreservesUnchangedEntriesAndPrunesExitedAndRemoved() {
@@ -662,12 +669,16 @@ final class SteamPlayStateTests: XCTestCase {
                 executableURL: bundle.appendingPathComponent("Contents/MacOS/Utility\(i)")
             ))
         }
-        // One running Steam game (game 0) at the real symlink destination path.
+        // Materialize the actually installed running game: Foundation cannot reliably resolve a path through
+        // the Steam directory symlink when the remaining bundle/executable path does not exist.
         let runningRealBundle = root.appendingPathComponent("Drive/common/Game0/Game0.app")
+        let runningExecutable = runningRealBundle.appendingPathComponent("Contents/MacOS/Game0")
+        try FileManager.default.createDirectory(at: runningExecutable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: runningExecutable)
         rawProcesses.append(NativeProcessObservation(
             pid: 5_000,
             bundleURL: runningRealBundle,
-            executableURL: runningRealBundle.appendingPathComponent("Contents/MacOS/Game0")
+            executableURL: runningExecutable
         ))
 
         // Baseline: synchronous main-thread array observe across 200 games x 200 processes

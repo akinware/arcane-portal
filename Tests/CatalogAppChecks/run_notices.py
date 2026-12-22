@@ -37,7 +37,6 @@ with tempfile.TemporaryDirectory(prefix='catalog-notice-check-') as scratch:
     main.write_text(host)
     executable = scratch / 'notices'
     command = ['xcrun', 'swiftc', '-I', str(BIN), str(main),
-               str(ROOT / 'Sources/NXLibrary/Models/LogEntry.swift'),
                str(ROOT / 'Sources/NXLibrary/ViewModels/AppViewModel+Catalog.swift'),
                str(BIN / 'NXLibraryCore.o'), str(BIN / 'ArcanePorting.o'), '-o', str(executable)]
     subprocess.run(command, cwd=ROOT, check=True)

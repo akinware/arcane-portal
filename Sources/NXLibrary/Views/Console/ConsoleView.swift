@@ -46,6 +46,7 @@ struct ConsoleView: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: AppViewModel
+    @ObservedObject var logStore: ConsoleLogStore
     @ObservedObject var router: AppRouter
     private let showsHints: Bool
 
@@ -66,13 +67,14 @@ struct ConsoleView: View {
 
     init(viewModel: AppViewModel, router: AppRouter, showsHints: Bool = true) {
         self.viewModel = viewModel
+        self.logStore = viewModel.logs
         self.router = router
         self.showsHints = showsHints
     }
 
     private var filteredLogs: [LogEntry] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return viewModel.logs.filter { entry in
+        return logStore.entries.filter { entry in
             matchesFilter(entry) && (query.isEmpty || entry.message.localizedCaseInsensitiveContains(query))
         }
     }
@@ -184,8 +186,8 @@ struct ConsoleView: View {
     }
 
     private func countLine(_ logs: [LogEntry]) -> String {
-        let errors = viewModel.logs.filter { $0.level == .error }.count
-        let lines = logs.count == viewModel.logs.count ? L10n.count("%lld lines", logs.count) : L10n.format("Visible lines: %@ / %@", [String(describing: logs.count), String(describing: viewModel.logs.count)])
+        let errors = logStore.errorCount
+        let lines = logs.count == logStore.count ? L10n.count("%lld lines", logs.count) : L10n.format("Visible lines: %@ / %@", [String(describing: logs.count), String(describing: logStore.count)])
         return errors == 0 ? lines : "\(lines) · \(errors) \(errors == 1 ? "error" : "errors")"
     }
 
@@ -302,7 +304,7 @@ struct ConsoleView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(SeleneTheme.glassLight))
             .onAppear { scrollToEnd(proxy, animated: false) }
-            .onChange(of: viewModel.logs.count) {
+            .onChange(of: logStore.version) {
                 if follow { scrollToEnd(proxy, animated: false) }
             }
             .onChange(of: filter) { resetScroll(proxy) }
@@ -329,10 +331,10 @@ struct ConsoleView: View {
         VStack(spacing: canvas.u(8)) {
             MaterialIconView(.terminal, size: 30)
                 .foregroundColor(SeleneTheme.ink60)
-            Text(viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match"))
+            Text(logStore.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match"))
                 .seleneFont(19, .medium)
                 .foregroundColor(SeleneTheme.ink82)
-            Text(viewModel.logs.isEmpty
+            Text(logStore.isEmpty
                  ? L10n.text("Portings and launches write here.")
                  : L10n.text("Try another filter or search."))
                 .seleneFont(14)
@@ -452,13 +454,13 @@ struct ConsoleView: View {
 
     private func clear() {
         dismissClear()
-        viewModel.logs.removeAll()
+        logStore.removeAll()
         didCopy = false
     }
 
     /// The last 200 app log lines plus the tail of the latest build log, for a bug report.
     private func copyLog() {
-        var text = viewModel.logs.suffix(200)
+        var text = logStore.entries.suffix(200)
             .map { "[\($0.formattedTimestamp)] \($0.message)" }
             .joined(separator: "\n")
         if let url = viewModel.buildLogURL,
@@ -482,7 +484,7 @@ struct ConsoleView: View {
         let logs = filteredLogs
         let message: String
         if logs.isEmpty {
-            message = viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match")
+            message = logStore.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match")
         } else {
             message = countLine(logs)
         }

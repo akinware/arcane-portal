@@ -92,6 +92,17 @@ public enum SpotlightRow {
         return result
     }
 
+    /// Resolves the manual order passed to `build`:
+    /// - While a tile is lifted, its working `liftOrder` always applies.
+    /// - Under `.recentlyPlayed` (the default sort), the saved `spotlightOrder` applies in full.
+    /// - Under an explicit non-default sort, saved game keys are stripped so the automatic sort orders
+    ///   all games while preserving any custom card positions.
+    public static func effectiveOrder(saved: [String], liftOrder: [String]?, sort: LibrarySortOrder) -> [String] {
+        if let liftOrder { return liftOrder }
+        if sort == .recentlyPlayed { return saved }
+        return saved.filter { !$0.hasPrefix("game:") }
+    }
+
     /// The games that lead the row, as Nintendo's home leads with a game it is preparing: the
     /// one being ported, then those Steam downloads (or has finished downloading) this session,
     /// in the row's order. Only games in `row` lead.

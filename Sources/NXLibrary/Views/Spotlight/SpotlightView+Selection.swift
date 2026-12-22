@@ -18,22 +18,25 @@ extension SpotlightView {
         if !viewModel.spotlight.startingTabApplied {
             mutate { $0.startingTabApplied = true }
             viewModel.librarySelection.query.filter = LibraryFilter(startingTab: settings.settings.startingTab)
+            viewModel.librarySelection.query.platform = settings.settings.libraryPlatformFilter
+            viewModel.librarySelection.query.sort = settings.settings.librarySortOrder
         }
         hadGames = !viewModel.visibleCatalogGames.isEmpty || !hub.unifiedGames.isEmpty
         reconcile()
         selectionChanged()
         pillFilter = filter
-        pillVisible = filter != .all
+        pillVisible = filter != .all || platform != .all
         consumePendingMove()
         consumePendingSelect()
+        consumePendingDetails()
     }
 
-    /// Shows the pill for any filter but All; switching to All flashes it for 1.2 s.
+    /// Shows the pill for any non-default filter; returning to All games + All platforms flashes it for 1.2 s.
     func filterChanged(to next: LibraryFilter) {
         pillTask?.cancel()
         pillFilter = next
         pillVisible = true
-        guard next == .all else { return }
+        guard next == .all && platform == .all else { return }
         pillTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
@@ -45,8 +48,9 @@ extension SpotlightView {
     func consumePendingMove() {
         guard let key = router.pendingSpotlightMove else { return }
         router.pendingSpotlightMove = nil
-        if !items.contains(where: { $0.key == key }), filter != .all {
-            viewModel.librarySelection.query.filter = .all
+        if !items.contains(where: { $0.key == key }) {
+            if filter != .all { viewModel.librarySelection.query.filter = .all }
+            if platform != .all { setPlatform(.all) }
         }
         let items = self.items
         guard let item = items.first(where: { $0.key == key }) else { return }
@@ -89,6 +93,28 @@ extension SpotlightView {
         viewModel.librarySelection.query.filter = next
         mutate { $0.focus = .row }
         reconcile() // Same frame: the selection is never missing from the row.
+        SoundEffectService.shared.play(.tabSwitch)
+    }
+
+    func setPlatform(_ next: LibraryPlatformFilter) {
+        guard next != platform else { return }
+        viewModel.librarySelection.query.platform = next
+        if settings.settings.libraryPlatformFilter != next {
+            settings.settings.libraryPlatformFilter = next
+        }
+        mutate { $0.focus = .row }
+        reconcile()
+        SoundEffectService.shared.play(.tabSwitch)
+    }
+
+    func setSort(_ next: LibrarySortOrder) {
+        guard next != sort else { return }
+        viewModel.librarySelection.query.sort = next
+        if settings.settings.librarySortOrder != next {
+            settings.settings.librarySortOrder = next
+        }
+        mutate { $0.focus = .row }
+        reconcile()
         SoundEffectService.shared.play(.tabSwitch)
     }
 
