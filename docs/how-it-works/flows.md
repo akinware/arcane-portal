@@ -64,6 +64,7 @@ flowchart TD
 Punti fissi:
 - Una scansione aggiorna solo ciò che ha osservato; un'assenza non cancella nulla.
 - Un risultato superato da un cambio di cartella o di fonte non si applica.
+- Aprendo uno screenshot da Spotlight o Details, `ScreenshotViewerState` mantiene la selezione; `ScreenshotLoadTracker` lega caricamento e prefetch alla richiesta corrente. Se il caricamento fallisce, Try again ripete solo quello selezionato tramite `ArtworkStore`; Esc/B chiude e ripristina il focus all’immagine visualizzata per ultima.
 
 ## 3. Play di un gioco Switch (nxnative)
 

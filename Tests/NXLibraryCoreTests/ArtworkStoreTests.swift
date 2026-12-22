@@ -243,4 +243,40 @@ final class ArtworkStoreTests: XCTestCase {
 
         XCTAssertFalse(ArtworkStore.isValidImage(at: dir, maximumBytes: valid.count + 1024))
     }
+
+    func testExplicitScreenshotRetryPreservesCacheOnFailureAndReplacesCorruptImageOnSuccess() async throws {
+        let client = FakeClient()
+        let dir = tempDir()
+        let store = ArtworkStore(cacheDirectory: dir, client: client)
+        let url = URL(string: "https://example.com/screenshot.jpg")!
+        let cached = dir.appendingPathComponent("0100").appendingPathComponent("screen-1.jpg")
+        let other = cached.deletingLastPathComponent().appendingPathComponent("screen-2.jpg")
+        let corrupt = Data("not an image".utf8)
+        let otherData = imageData(width: 40, height: 40)
+        try FileManager.default.createDirectory(at: cached.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try corrupt.write(to: cached)
+        try otherData.write(to: other)
+        let initial = await store.screenshot(titleID: "0100", index: 1, remoteURL: url)
+        XCTAssertEqual(initial, cached)
+        XCTAssertNil(NSImage(contentsOf: cached))
+        XCTAssertEqual(client.calls, 0, "ordinary cache hit is still offline")
+        client.error = URLError(.notConnectedToInternet)
+        let offline = await store.screenshot(titleID: "0100", index: 1, remoteURL: url, forceRefresh: true)
+        XCTAssertNil(offline)
+        XCTAssertEqual(try Data(contentsOf: cached), corrupt)
+        client.error = nil
+        client.data = Data("invalid remote image".utf8)
+        let invalid = await store.screenshot(titleID: "0100", index: 1, remoteURL: url, forceRefresh: true)
+        XCTAssertNil(invalid)
+        XCTAssertEqual(try Data(contentsOf: cached), corrupt, "failing decode cannot replace cache")
+        client.data = imageData(width: 100, height: 50)
+        let recovered = await store.screenshot(titleID: "0100", index: 1, remoteURL: url, forceRefresh: true)
+        XCTAssertEqual(recovered, cached)
+        XCTAssertNotNil(NSImage(contentsOf: cached))
+        XCTAssertEqual(client.calls, 3)
+        XCTAssertEqual(try Data(contentsOf: other), otherData, "only the selected cache entry is written")
+        let warm = await store.screenshot(titleID: "0100", index: 1, remoteURL: url)
+        XCTAssertEqual(warm, cached)
+        XCTAssertEqual(client.calls, 3)
+    }
 }

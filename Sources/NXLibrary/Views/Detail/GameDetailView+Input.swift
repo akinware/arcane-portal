@@ -243,6 +243,8 @@ extension GameDetailView {
         case .moved:
             viewer = context
             SoundEffectService.shared.play(.focus)
+        case .retry:
+            viewer = context
         case .close:
             closeViewer()
         case .ignored:
@@ -267,14 +269,15 @@ extension GameDetailView {
             return nil
         }
         if viewer != nil {
-            // The viewer owns the keyboard: arrows page, Esc closes, the rest is swallowed.
+            // The viewer owns the keyboard: arrows page, Return/Space retry a failed image, Esc closes.
             switch event.keyCode {
             case 123: handle(.navigateLeft)
             case 124: handle(.navigateRight)
             case 53: handle(.cancel)
             case 12: handle(.tabPrevious)
             case 14: handle(.tabNext)
-            case 36, 49, 125, 126, 7, 16, 48: break
+            case 36, 49: handle(.confirm)
+            case 125, 126, 7, 16, 48: break
             default: return event
             }
             return nil

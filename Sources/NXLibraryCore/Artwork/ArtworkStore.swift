@@ -215,13 +215,15 @@ public final class ArtworkStore: ObservableObject {
     }
 
     /// Cached title screenshot (`screen-<index>.jpg`, max 1600 px). Cache hit needs no network.
-    public func screenshot(titleID: String, index: Int, remoteURL: URL) async -> URL? {
+    /// A deliberate retry may bypass a corrupt cache entry; only a validated new image replaces it.
+    public func screenshot(titleID: String, index: Int, remoteURL: URL, forceRefresh: Bool = false) async -> URL? {
         let safe = titleID.map {
             $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "_"
         }.reduce(into: "") { $0.append($1) }
         let dir = cacheDirectory.appendingPathComponent(safe.isEmpty ? "unknown" : safe)
         let target = dir.appendingPathComponent("screen-\(index).jpg")
-        if fileManager.fileExists(atPath: target.path) { return target }
+        guard !Task.isCancelled else { return nil }
+        if !forceRefresh, fileManager.fileExists(atPath: target.path) { return target }
 
         var request = URLRequest(url: remoteURL)
         request.timeoutInterval = 15
@@ -232,7 +234,7 @@ public final class ArtworkStore: ObservableObject {
             let jpeg = await Task.detached(priority: .utility) {
                 Self.downsample(data, maxPixelSize: 1600)
             }.value
-            guard let jpeg else { return nil }
+            guard let jpeg, !Task.isCancelled else { return nil }
             try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
             try jpeg.write(to: target, options: .atomic)
             return target

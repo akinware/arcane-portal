@@ -20,27 +20,36 @@ struct ScreenshotViewer: View {
     @State private var images: [Int: NSImage] = [:]
     /// The index on screen: stays on the last ready image until the new one lands.
     @State private var shown: Int?
-    @State private var failed: Set<Int> = []
+    @State private var loads = ScreenshotLoadTracker()
+    @State private var retryRound: UInt64 = 0
+    @State private var refreshIndex: Int?
 
-    enum Outcome { case ignored, moved, close }
+    private struct LoadKey: Hashable {
+        let index: Int
+        let retryRound: UInt64
+    }
 
-    /// Left/Right (and L/R) page, B closes; everything else is swallowed by the host.
+    enum Outcome { case ignored, moved, retry, close }
+
+    /// Left/Right (and L/R) page, A requests retry of a failed image, B closes.
     static func handle(_ action: GamepadAction, state: inout ScreenshotViewerState) -> Outcome {
         switch action {
         case .navigateLeft, .tabPrevious: return state.previous() ? .moved : .ignored
         case .navigateRight, .tabNext: return state.next() ? .moved : .ignored
+        case .confirm: state.requestRetry(); return .retry
         case .cancel: return .close
         default: return .ignored
         }
     }
 
     var body: some View {
+        let presentation = loads.presentation(index: state.index, shown: shown)
         ZStack {
             Color.black.opacity(0.92)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onClose)
 
-            if let shown, let image = images[shown] {
+            if presentation != .failed, let shown, let image = images[shown] {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -50,7 +59,40 @@ struct ScreenshotViewer: View {
                     .padding(.horizontal, canvas.u(64))
                     .padding(.vertical, canvas.u(96))
                     .id(shown)
+                    .accessibilityHidden(shown != state.index)
                     .transition(.opacity)
+            }
+
+            if presentation == .failed {
+                VStack(spacing: canvas.u(16)) {
+                    Text(L10n.text("Screenshot could not be loaded."))
+                        .seleneFont(19, .medium)
+                        .foregroundStyle(SeleneTheme.ink)
+                    SeleneActionButton(accessibilityLabel: L10n.text("Try again"), action: retrySelected) {
+                        HStack(spacing: canvas.u(10)) {
+                            SelenePromptBadge(button: .a, height: 22)
+                            Text(L10n.text("Try again")).seleneFont(18, .semibold)
+                        }
+                        .foregroundStyle(SeleneTheme.onFocus)
+                        .padding(.horizontal, canvas.u(24))
+                        .frame(minHeight: canvas.u(44))
+                        .background(Capsule().fill(SeleneTheme.focus))
+                    }
+                }
+                .padding(canvas.u(24))
+                .background(RoundedRectangle(cornerRadius: canvas.u(16)).fill(SeleneTheme.glassSolid))
+            } else if case .loading(let previous) = presentation {
+                // The old image may remain briefly, but is labelled as the previous image while loading.
+                VStack(spacing: canvas.u(8)) {
+                    Text(L10n.text("Loading…")).seleneFont(19, .medium)
+                    if previous != nil {
+                        Text(L10n.text("Showing previous screenshot")).seleneFont(15)
+                    }
+                }
+                .foregroundStyle(SeleneTheme.ink)
+                .padding(canvas.u(24))
+                .background(RoundedRectangle(cornerRadius: canvas.u(16)).fill(SeleneTheme.glassSolid))
+                .allowsHitTesting(false)
             }
 
             VStack(spacing: 0) {
@@ -72,25 +114,41 @@ struct ScreenshotViewer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Opacity animations always run, reduce motion or not.
         .animation(.easeOut(duration: 0.2), value: shown)
-        .task(id: state.index) {
+        .onChange(of: state.retryRevision) { retrySelected() }
+        .task(id: LoadKey(index: state.index, retryRound: retryRound)) {
             let current = state.index
-            await load(current)
-            if images[current] != nil { shown = current } else if failed.contains(current) { shown = nil }
-            for neighbour in [current + 1, current - 1] { await load(neighbour) }
+            let refresh = refreshIndex == current
+            refreshIndex = nil
+            let request = loads.begin(index: current)
+            await load(current, for: request, forceRefresh: refresh)
+            guard loads.accepts(request, cancelled: Task.isCancelled) else { return }
+            if images[current] != nil { shown = current } else if loads.failed.contains(current) { shown = nil }
+            for neighbour in [current + 1, current - 1] {
+                guard loads.accepts(request, cancelled: Task.isCancelled) else { return }
+                await load(neighbour, for: request)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.format("Screenshot %@", [String(describing: state.label)]))
     }
 
+    private func retrySelected() {
+        guard loads.retry(index: state.index) else { return }
+        SoundEffectService.shared.play(.click)
+        refreshIndex = state.index
+        retryRound &+= 1
+    }
+
     @MainActor
-    private func load(_ index: Int) async {
-        guard images[index] == nil, !failed.contains(index), urls.indices.contains(index) else { return }
-        guard let file = await artwork.screenshot(titleID: titleID, index: index, remoteURL: urls[index]),
+    private func load(_ index: Int, for request: ScreenshotLoadTracker.Request, forceRefresh: Bool = false) async {
+        guard loads.accepts(request, for: index, cancelled: Task.isCancelled),
+              images[index] == nil, !loads.failed.contains(index), urls.indices.contains(index) else { return }
+        guard let file = await artwork.screenshot(titleID: titleID, index: index, remoteURL: urls[index], forceRefresh: forceRefresh),
               let decoded = await GameArtLoader.decode(at: file, maxPixelSize: 2560) else {
-            if !Task.isCancelled { failed.insert(index) }
+            loads.recordFailure(index: index, for: request, cancelled: Task.isCancelled)
             return
         }
-        guard !Task.isCancelled else { return }
+        guard loads.accepts(request, for: index, cancelled: Task.isCancelled) else { return }
         images[index] = decoded
         // Keep only the current image and its neighbours.
         for key in images.keys where abs(key - state.index) > 1 && key != shown { images[key] = nil }
