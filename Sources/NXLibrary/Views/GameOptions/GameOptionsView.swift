@@ -83,7 +83,6 @@ struct GameOptionsView: View {
     @State var confirmFocus: SeleneConfirmButton = .cancel
     /// The row whose explanation is open beside its info button (a click on it, or Y on the focused row).
     @State var infoRow: GameOptionsRow?
-    @State var keyMonitor: Any?
     /// Row frames in the list's viewport, written while scrolling without redrawing.
     @State var scrollBox = OptionsScrollBox()
 
@@ -231,10 +230,10 @@ struct GameOptionsView: View {
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirm)
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: panelOpen)
         .onAppear {
-            installKeyMonitor()
             setup.prepareBuildEnvironmentIfNeeded()
         }
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(isEnabled: { canHandleOptionsInput }, perform: handleOptionsKeyDown)
+        .onLocalScrollWheel(isEnabled: { canHandleOptionsInput }, perform: scroll(with:))
         .task {
             guard cheatsValue == nil else { return }
             await viewModel.cheats.prepare(for: current)

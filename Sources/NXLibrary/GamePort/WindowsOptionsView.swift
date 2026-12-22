@@ -10,7 +10,7 @@ import SwiftUI
 /// B (or Esc) steps back from submenus then closes, X and Menu close. Mouse clicks and tooltips remain active.
 struct WindowsOptionsView: View {
     @ObservedObject var viewModel: AppViewModel
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let game: UnifiedHubGame
     let origin: GameOptionsOrigin
     let onClose: () -> Void
@@ -94,7 +94,6 @@ struct WindowsOptionsView: View {
 
     @State private var level: Level = .main
     @State private var pickedRow: RowID?
-    @State private var keyMonitor: Any?
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -213,9 +212,23 @@ struct WindowsOptionsView: View {
         }
         .onAppear {
             if pickedRow == nil { pickedRow = items.first?.id }
-            installKeyMonitor()
         }
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(isEnabled: {
+            viewModel.optionsGameID == game.id &&
+            viewModel.allowsScreenInput
+        }) { event in
+            guard let action = KeyDownActionMapper.action(for: event) else { return event }
+            switch action {
+            case .navigateUp: moveFocus(by: -1)
+            case .navigateDown: moveFocus(by: 1)
+            case .navigateLeft: cycleFocused(by: -1)
+            case .navigateRight: cycleFocused(by: 1)
+            case .confirm: if let item = focusedItem { activate(item) }
+            case .cancel: back()
+            default: return event
+            }
+            return nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
@@ -1136,33 +1149,6 @@ struct WindowsOptionsView: View {
         case .secondaryAction, .menu: onClose()
         default: break
         }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.optionsGameID == game.id,
-                  viewModel.allowsScreenInput,
-                  !NativeMenuCommands.shared.isTracking,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 126: moveFocus(by: -1)
-            case 125: moveFocus(by: 1)
-            case 123: cycleFocused(by: -1)
-            case 124: cycleFocused(by: 1)
-            case 36, 76, 49: if let item = focusedItem { activate(item) }
-            case 53: back()
-            default: return event
-            }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }
 

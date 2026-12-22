@@ -11,7 +11,6 @@ struct SavesPanel: View {
     @State private var target: SaveSlot = .account
     @State private var focus = 0
     @State private var confirmFocus: SeleneConfirmButton = .cancel
-    @State private var keyMonitor: Any?
     @State private var cloudPrompt = false
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -75,13 +74,19 @@ struct SavesPanel: View {
             .animation(reduceMotion ? nil : SeleneTheme.standard, value: model.importSuccess)
             .zIndex(2)
         }
-        .onAppear { model.refresh(); installKeyMonitor() }
+        .onAppear { model.refresh() }
         .onDisappear {
-            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-            keyMonitor = nil
             model.close()
             SeleneAnnouncer.shared.reset(key: "saves.status")
             SeleneAnnouncer.shared.reset(key: "saves.issue")
+        }
+        .onLocalKeyDown(isEnabled: {
+            viewModel.gameForSettingsSheet?.id == game.id &&
+            viewModel.allowsScreenInput
+        }) { event in
+            guard let action = KeyDownActionMapper.action(for: event) else { return event }
+            handle(action)
+            return nil
         }
         .onChange(of: model.message) { _, message in
             if let message, !message.isEmpty {
@@ -294,26 +299,6 @@ struct SavesPanel: View {
         case .confirm: if rows.indices.contains(focus) { activate(rows[focus]) }
         case .cancel, .secondaryAction, .menu: close()
         default: break
-        }
-    }
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.gameForSettingsSheet?.id == game.id, let window = event.window,
-                  viewModel.allowsScreenInput,
-                  !window.isSheet, window.attachedSheet == nil, NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 126: action = .navigateUp
-            case 125: action = .navigateDown
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 76, 49: action = .confirm
-            case 53: action = .cancel
-            default: return event
-            }
-            handle(action); return nil
         }
     }
 }

@@ -27,9 +27,9 @@ struct DetailsBackground: View {
                 SeleneBackdrop()
                 art(size: geo.size)
                 // GameDetails.xaml's three Borders, in order.
-                Rectangle().fill(SeleneTheme.scrim).mask(sideMask)
-                Rectangle().fill(SeleneTheme.scrim).mask(bottomMask)
-                Rectangle().fill(SeleneTheme.scrim).mask(vignetteMask(size: geo.size))
+                Rectangle().fill(SeleneTheme.scrim).mask { sideMask }
+                Rectangle().fill(SeleneTheme.scrim).mask { bottomMask }
+                Rectangle().fill(SeleneTheme.scrim).mask { vignetteMask(size: geo.size) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()

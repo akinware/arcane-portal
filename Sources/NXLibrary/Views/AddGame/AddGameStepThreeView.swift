@@ -546,11 +546,7 @@ struct PortingLogBox: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: canvas.u(3)) {
                     ForEach(recent) { entry in
-                        Text(entry.message)
-                            .seleneFont(12, .regular, design: .monospaced)
-                            .foregroundColor(color(entry.level))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        SeleneLogRow(entry: entry, showsTimestamp: false, fontSize: 12, muted: true)
                             .id(entry.id)
                     }
                 }
@@ -559,27 +555,18 @@ struct PortingLogBox: View {
                 .padding(.bottom, canvas.u(12))
             }
             .scrollIndicators(.hidden)
-            .mask(
+            .mask {
                 VStack(spacing: 0) {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: canvas.u(36))
                     Color.black
                 }
-            )
+            }
             .onAppear { if let last = recent.last { proxy.scrollTo(last.id, anchor: .bottom) } }
             .onChange(of: logs.count) {
                 guard let last = logs.last else { return }
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
-        }
-    }
-
-    private func color(_ level: LogLevel) -> Color {
-        switch level {
-        case .error: return PortingPillCopy.softRed
-        case .success: return Self.softGreen
-        case .warning: return SeleneTheme.untested.opacity(0.85)
-        case .info, .step: return SeleneTheme.ink60
         }
     }
 }

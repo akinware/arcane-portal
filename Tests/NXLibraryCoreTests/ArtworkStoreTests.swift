@@ -213,4 +213,34 @@ final class ArtworkStoreTests: XCTestCase {
         let image = NSImage(contentsOf: saved!)!
         XCTAssertLessThanOrEqual(max(image.size.width, image.size.height), 1400)
     }
+
+    func testIsValidImageChecksHeaderFileTypeAndByteLimit() throws {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let valid = imageData(width: 64, height: 64)
+        XCTAssertTrue(ArtworkStore.isValidImage(valid))
+        XCTAssertFalse(ArtworkStore.isValidImage(Data()))
+        XCTAssertFalse(ArtworkStore.isValidImage(Data("not an image".utf8)))
+
+        let validFile = dir.appendingPathComponent("valid.jpg")
+        try valid.write(to: validFile, options: .atomic)
+        XCTAssertTrue(ArtworkStore.isValidImage(at: validFile, maximumBytes: valid.count))
+        XCTAssertFalse(ArtworkStore.isValidImage(at: validFile, maximumBytes: valid.count - 1))
+        XCTAssertFalse(ArtworkStore.isValidImage(at: validFile, maximumBytes: 0))
+
+        let emptyFile = dir.appendingPathComponent("empty.jpg")
+        try Data().write(to: emptyFile, options: .atomic)
+        XCTAssertFalse(ArtworkStore.isValidImage(at: emptyFile, maximumBytes: 1024))
+
+        let corruptFile = dir.appendingPathComponent("corrupt.jpg")
+        try Data("<html>not an image</html>".utf8).write(to: corruptFile, options: .atomic)
+        XCTAssertFalse(ArtworkStore.isValidImage(at: corruptFile, maximumBytes: 1024))
+
+        let symlink = dir.appendingPathComponent("link.jpg")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: validFile)
+        XCTAssertFalse(ArtworkStore.isValidImage(at: symlink, maximumBytes: valid.count + 1024))
+
+        XCTAssertFalse(ArtworkStore.isValidImage(at: dir, maximumBytes: valid.count + 1024))
+    }
 }

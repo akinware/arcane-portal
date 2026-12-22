@@ -15,7 +15,6 @@ struct LocalePicker: View {
     @Environment(\.seleneReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var focus = 0
-    @State private var keyMonitor: Any?
     @FocusState private var searchFocused: Bool
 
     private struct Choice { let id: String; let name: String }
@@ -110,8 +109,11 @@ struct LocalePicker: View {
             .overlay(RoundedRectangle(cornerRadius: canvas.u(24)).strokeBorder(SeleneTheme.ink15, lineWidth: 1))
         }
         .onChange(of: query) { focus = 0 }
-        .onAppear(perform: installKeys)
-        .onDisappear { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) } }
+        .onLocalKeyDown(
+            isEnabled: canHandleInput,
+            textFieldPolicy: .allowCustomHandler,
+            perform: handleKeyDown
+        )
         .onReceive(NotificationCenter.default.publisher(for: .nxLocalePickerGamepadAction)) { note in
             guard canHandleInput(), let action = note.object as? GamepadAction else { return }
             switch action {
@@ -141,18 +143,21 @@ struct LocalePicker: View {
         onClose()
     }
 
-    private func installKeys() {
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard canHandleInput() else { return event }
-            switch event.keyCode {
-            case 53: onClose()
-            case 125: move(1)
-            case 126: move(-1)
-            case 36, 76: choose()
-            case 49 where !searchFocused: choose()
-            default: return event
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard let action = KeyDownActionMapper.action(for: event, override: { keyCode, mapped in
+            if keyCode == 49, searchFocused { return nil }
+            switch mapped {
+            case .cancel, .navigateDown, .navigateUp, .confirm: return mapped
+            default: return nil
             }
-            return nil
+        }) else { return event }
+        switch action {
+        case .cancel: onClose()
+        case .navigateDown: move(1)
+        case .navigateUp: move(-1)
+        case .confirm: choose()
+        default: return event
         }
+        return nil
     }
 }

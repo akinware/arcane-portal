@@ -75,7 +75,7 @@ struct SteamDownloadSession: Identifiable, Equatable {
 /// download reports progress, not the whole app shell.
 struct SpotlightSteamDownloadOverlay: View {
     let viewModel: AppViewModel
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
 
     static func isShowing(_ gp: GamePortConsoleModel) -> Bool {
         gp.steamDownloadPresented && gp.steamDownload?.origin == .spotlight
@@ -93,12 +93,11 @@ struct SpotlightSteamDownloadOverlay: View {
 /// Selene glass overlay dialog: Steam Mobile QR sign-in, then a live download progress bar.
 struct SteamQRDownloadSheet: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     var gamepad: Notification.Name = .nxSteamDownloadGamepadAction
     var canHandleInput: () -> Bool = { true }
 
     @State private var focus: SeleneConfirmButton = .confirm
-    @State private var keyMonitor: Any?
 
     var body: some View {
         ZStack {
@@ -125,8 +124,16 @@ struct SteamQRDownloadSheet: View {
                     .environment(\.seleneMinimumFont, 12)
             }
         }
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(isEnabled: canHandleInput) { event in
+            guard let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
+                switch mapped {
+                case .navigateLeft, .navigateRight, .confirm, .cancel: return mapped
+                default: return nil
+                }
+            }) else { return event }
+            handleGamepad(action)
+            return nil
+        }
         .onExitCommand { cancelOrDismiss() }
         .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
             guard let action = note.object as? GamepadAction else { return }
@@ -388,30 +395,6 @@ struct SteamQRDownloadSheet: View {
             break
         }
     }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard canHandleInput(),
-                  !NativeMenuCommands.shared.isTracking,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 123: handleGamepad(.navigateLeft)
-            case 124: handleGamepad(.navigateRight)
-            case 36, 76, 49: handleGamepad(.confirm)
-            case 53: handleGamepad(.cancel)
-            default: return event
-            }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
-    }
 }
 
 /// Crisp QR code: regenerated natively by Core Image from the decoded Steam URL, or drawn
@@ -476,7 +459,7 @@ struct GlassProgressBar: View {
 /// Compact row shown under Spotlight / in the Console while a hidden download keeps running.
 struct SteamDownloadMiniStatus: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let origin: SteamDownloadSession.Origin
 
     var body: some View {

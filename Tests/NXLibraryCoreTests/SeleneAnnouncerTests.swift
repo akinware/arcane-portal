@@ -4,9 +4,11 @@ import XCTest
 @MainActor
 private final class RecordingAnnouncementSink: SeleneAnnouncementSink {
     private(set) var delivered: [SeleneAnnouncement] = []
+    var onDeliver: ((SeleneAnnouncement) -> Void)?
 
     func deliver(_ announcement: SeleneAnnouncement) {
         delivered.append(announcement)
+        onDeliver?(announcement)
     }
 }
 
@@ -65,19 +67,10 @@ final class SeleneAnnouncerTests: XCTestCase {
         XCTAssertEqual(sink.delivered.count, 3)
     }
 
-    private func waitUntil(
-        timeout: TimeInterval = 2.0,
-        pollNanoseconds: UInt64 = 10_000_000,
-        condition: () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline {
-            try? await Task.sleep(nanoseconds: pollNanoseconds)
-        }
-    }
-
     func testDebouncedAnnouncementsCoalesceRapidUpdates() async {
         let sink = RecordingAnnouncementSink()
+        let delivered = expectation(description: "debounced announcement delivered")
+        sink.onDeliver = { _ in delivered.fulfill() }
         let dispatcher = SeleneAnnouncementDispatcher(sink: sink)
 
         dispatcher.announce("12 games found.", priority: .low, key: "search.findGame", debounce: 0.05)
@@ -85,11 +78,12 @@ final class SeleneAnnouncerTests: XCTestCase {
         dispatcher.announce("No games match.", priority: .low, key: "search.findGame", debounce: 0.05)
 
         XCTAssertTrue(sink.delivered.isEmpty)
-        await waitUntil { !sink.delivered.isEmpty }
+        await fulfillment(of: [delivered], timeout: 2)
 
         XCTAssertEqual(sink.delivered, [
             SeleneAnnouncement(message: "No games match.", priority: .low, key: "search.findGame"),
         ])
+        dispatcher.cancelAllPending()
     }
 
     func testCancelPreventsPendingDebouncedAnnouncementFromDelivering() async {
