@@ -333,6 +333,11 @@ final class GameBananaBandModelTests: XCTestCase {
 
         XCTAssertEqual(find.failure, .offline)
         XCTAssertEqual(find.results.map(\.id), [6376], "previous results are preserved on failure")
+        XCTAssertEqual(find.lastSuccessfulQuery, "Hollow Knight")
+        XCTAssertEqual(find.submittedQuery, "Silksong")
+        XCTAssertFalse(find.resultsMatchSubmittedQuery)
+        XCTAssertTrue(find.resultsAreStale)
+        XCTAssertFalse(find.canSelectResult)
         XCTAssertEqual(find.focus, 0, "Retry row takes focus after failure")
         XCTAssertEqual(find.rows.first, .retry)
         XCTAssertEqual(find.rows.last, .noneOfThese)
@@ -341,6 +346,109 @@ final class GameBananaBandModelTests: XCTestCase {
         find.activate(find.rows.count - 1, using: model)
         XCTAssertNil(matches.choice(titleID: gameB))
         XCTAssertTrue(find.isOpen)
+    }
+
+    func testFindBlocksStalePreviousQueryResultActivationUntilRetrySucceeds() async throws {
+        let initialChoice = GameBananaChoice.game(id: 5000, name: "Original Mapping",
+                                                  profileURL: URL(string: "https://gamebanana.com/games/5000")!)
+        try matches.set(initialChoice, titleID: gameB)
+
+        http.serve("Hollow", #"{"_aRecords": [{"_idRow": 6376, "_sName": "Hollow Knight", "_sProfileUrl": "https://gamebanana.com/games/6376"}]}"#)
+        let model = band()
+        model.attach(store: store(gameB))
+        let find = GameBananaFindModel()
+        find.open(name: "Hollow Knight", using: model)
+        await waitUntil { !find.searching }
+
+        XCTAssertEqual(find.results.map(\.id), [6376])
+        XCTAssertEqual(find.lastSuccessfulQuery, "Hollow Knight")
+        XCTAssertTrue(find.resultsMatchSubmittedQuery)
+        XCTAssertFalse(find.resultsAreStale)
+        XCTAssertTrue(find.canSelectResult)
+
+        // Start a different-query search that will fail: old game 6376 stays visible as stale and cannot be activated
+        // either while the new request is in flight or after it fails (via tap activate or controller confirm).
+        http.delayNanoseconds = 150_000_000
+        http.fail("Silksong", URLError(.notConnectedToInternet))
+        find.query = "Silksong"
+        find.search(using: model)
+        XCTAssertTrue(find.searching)
+        XCTAssertTrue(find.resultsAreStale)
+        XCTAssertFalse(find.resultsMatchSubmittedQuery)
+        XCTAssertFalse(find.canSelectResult)
+
+        // Attempt activation during the in-flight different-query search (controller and direct activate).
+        find.activate(0, using: model)
+        find.confirm(using: model)
+        XCTAssertEqual(matches.choice(titleID: gameB), initialChoice)
+        XCTAssertTrue(find.isOpen)
+
+        await waitUntil { !find.searching }
+        XCTAssertEqual(find.failure, .offline)
+        XCTAssertEqual(find.rows.count, 3)
+        XCTAssertEqual(find.rows[0], .retry)
+        XCTAssertEqual(find.focus, 0)
+        XCTAssertTrue(find.resultsAreStale)
+        XCTAssertFalse(find.canSelectResult)
+
+        // Move controller focus to the stale previous-query game row and try both confirm and activate.
+        XCTAssertTrue(find.move(by: 1))
+        XCTAssertEqual(find.focus, 1)
+        find.confirm(using: model)
+        find.activate(1, using: model)
+        XCTAssertEqual(matches.choice(titleID: gameB), initialChoice)
+        XCTAssertTrue(find.isOpen)
+
+        // Recover and retry the failed "Silksong" query, then confirm the new mapping.
+        http.delayNanoseconds = 0
+        http.clearFailures()
+        http.serve("Silksong", #"{"_aRecords": [{"_idRow": 9001, "_sName": "Hollow Knight: Silksong", "_sProfileUrl": "https://gamebanana.com/games/9001"}]}"#)
+        XCTAssertTrue(find.move(by: -1))
+        XCTAssertEqual(find.focus, 0)
+        find.confirm(using: model)
+        await waitUntil { !find.searching }
+
+        XCTAssertNil(find.failure)
+        XCTAssertEqual(find.results.map(\.id), [9001])
+        XCTAssertEqual(find.lastSuccessfulQuery, "Silksong")
+        XCTAssertTrue(find.resultsMatchSubmittedQuery)
+        XCTAssertFalse(find.resultsAreStale)
+        XCTAssertTrue(find.canSelectResult)
+        XCTAssertEqual(find.focus, 0)
+
+        find.confirm(using: model)
+        XCTAssertEqual(matches.choice(titleID: gameB),
+                       .game(id: 9001, name: "Hollow Knight: Silksong",
+                             profileURL: URL(string: "https://gamebanana.com/games/9001")!))
+        XCTAssertFalse(find.isOpen)
+    }
+
+    func testFindSameQueryRetryPreservesSelectableResultsWithStaleIndication() async {
+        http.serve("Hollow", #"{"_aRecords": [{"_idRow": 6376, "_sName": "Hollow Knight", "_sProfileUrl": "https://gamebanana.com/games/6376"}]}"#)
+        let model = band()
+        model.attach(store: store(gameB))
+        let find = GameBananaFindModel()
+        find.open(name: "Hollow Knight", using: model)
+        await waitUntil { !find.searching }
+
+        // Retrying the same query when offline preserves previously valid results with stale indication.
+        http.fail("Hollow", URLError(.notConnectedToInternet))
+        find.search(using: model)
+        await waitUntil { !find.searching }
+
+        XCTAssertEqual(find.failure, .offline)
+        XCTAssertEqual(find.results.map(\.id), [6376])
+        XCTAssertTrue(find.resultsMatchSubmittedQuery)
+        XCTAssertTrue(find.resultsAreStale)
+        XCTAssertTrue(find.canSelectResult)
+        XCTAssertFalse(find.canSelectNoneOfThese)
+
+        // Previously valid result for the same query remains selectable.
+        find.activate(1, using: model)
+        XCTAssertEqual(matches.choice(titleID: gameB),
+                       .game(id: 6376, name: "Hollow Knight",
+                             profileURL: URL(string: "https://gamebanana.com/games/6376")!))
+        XCTAssertFalse(find.isOpen)
     }
 
     func testFindIgnoresStaleAndCancelledResponses() async {

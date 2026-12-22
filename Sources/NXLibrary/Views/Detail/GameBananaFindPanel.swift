@@ -59,18 +59,24 @@ struct GameBananaFindPanel: View {
                 } else if model.searched && model.results.isEmpty {
                     Text(L10n.text("No games found. Try another name.")).seleneFont(16).foregroundColor(SeleneTheme.ink60)
                 }
+                if model.resultsAreStale {
+                    Text(staleResultsLabel)
+                        .seleneFont(14, .medium)
+                        .foregroundColor(SeleneTheme.ink60)
+                }
                 VStack(alignment: .leading, spacing: canvas.u(8)) {
                     ForEach(Array(model.rows.enumerated()), id: \.offset) { index, item in
                         switch item {
                         case .retry:
                             row(index: index, title: L10n.text("Try again"), icon: nil, symbol: .sync,
-                                showsConfirmBadge: true, enabled: true)
+                                detail: nil, showsConfirmBadge: true, enabled: true)
                         case .game(let game):
                             row(index: index, title: game.name, icon: game.iconURL, symbol: nil,
-                                showsConfirmBadge: false, enabled: true)
+                                detail: model.resultsAreStale ? L10n.text("Previous result") : nil,
+                                showsConfirmBadge: false, enabled: model.canSelectResult)
                         case .noneOfThese:
                             row(index: index, title: L10n.text("None of these"), icon: nil, symbol: .close,
-                                showsConfirmBadge: false, enabled: model.canSelectNoneOfThese)
+                                detail: nil, showsConfirmBadge: false, enabled: model.canSelectNoneOfThese)
                         }
                     }
                 }
@@ -84,7 +90,14 @@ struct GameBananaFindPanel: View {
         }
     }
 
-    private func row(index: Int, title: String, icon: URL?, symbol: MaterialIcon?,
+    private var staleResultsLabel: String {
+        if !model.resultsMatchSubmittedQuery, let previous = model.lastSuccessfulQuery, !previous.isEmpty {
+            return L10n.format("Showing previous results for %@", [previous])
+        }
+        return L10n.text("Showing previous results")
+    }
+
+    private func row(index: Int, title: String, icon: URL?, symbol: MaterialIcon?, detail: String?,
                      showsConfirmBadge: Bool, enabled: Bool) -> some View {
         let focused = model.focus == index && !model.editing
         return HStack(spacing: canvas.u(14)) {
@@ -102,6 +115,12 @@ struct GameBananaFindPanel: View {
                 .foregroundColor(SeleneTheme.ink)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            if let detail {
+                Text(detail)
+                    .seleneFont(14, .medium)
+                    .foregroundColor(SeleneTheme.ink60)
+                    .lineLimit(1)
+            }
             if showsConfirmBadge && focused {
                 SelenePromptBadge(button: .a, height: 22)
             }
@@ -122,7 +141,7 @@ struct GameBananaFindPanel: View {
             model.activate(index, using: band)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
 

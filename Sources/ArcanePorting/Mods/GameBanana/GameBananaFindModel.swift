@@ -18,6 +18,8 @@ public final class GameBananaFindModel: ObservableObject {
     @Published public private(set) var searching = false
     @Published public private(set) var searched = false
     @Published public private(set) var failure: GameBananaError?
+    @Published public private(set) var submittedQuery: String?
+    @Published public private(set) var lastSuccessfulQuery: String?
     /// The focused row: Retry when the last search failed, then results, then None of these.
     @Published public var focus = 0
 
@@ -39,14 +41,36 @@ public final class GameBananaFindModel: ObservableObject {
 
     public var rowCount: Int { rows.count }
 
+    /// Whether the currently visible results answer the most recently submitted query.
+    public var resultsMatchSubmittedQuery: Bool {
+        guard let submitted = submittedQuery, let successful = lastSuccessfulQuery else { return false }
+        return submitted.caseInsensitiveCompare(successful) == .orderedSame
+    }
+
+    /// Retained results are stale while a search is running, after a failure, or when they answer a different query.
+    public var resultsAreStale: Bool {
+        !results.isEmpty && (!resultsMatchSubmittedQuery || searching || failure != nil)
+    }
+
+    /// Game results are selectable only when they answer the current submitted query.
+    public var canSelectResult: Bool {
+        !results.isEmpty && resultsMatchSubmittedQuery
+    }
+
     /// None of these is selectable only after a successful search completes without an active error.
     public var canSelectNoneOfThese: Bool { searched && !searching && failure == nil }
+
+    private static func normalizedQuery(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     public func open(name: String, using band: GameBananaBandModel) {
         query = name
         results = []
         searched = false
         failure = nil
+        submittedQuery = nil
+        lastSuccessfulQuery = nil
         focus = 0
         editing = false
         isOpen = true
@@ -66,6 +90,8 @@ public final class GameBananaFindModel: ObservableObject {
         let generation = UUID()
         searchGeneration = generation
         let text = query
+        let normalized = Self.normalizedQuery(text)
+        submittedQuery = normalized
         searching = true
         failure = nil
         focus = min(focus, max(rowCount - 1, 0))
@@ -74,6 +100,7 @@ public final class GameBananaFindModel: ObservableObject {
                 let found = try await band.search(text)
                 guard !Task.isCancelled, let self, self.searchGeneration == generation else { return }
                 self.results = Array(found.prefix(8))
+                self.lastSuccessfulQuery = normalized
                 self.failure = nil
                 self.searching = false
                 self.searched = true
@@ -118,7 +145,8 @@ public final class GameBananaFindModel: ObservableObject {
         }
     }
 
-    /// Runs a row. Retry re-runs the search in place; None of these waits until a successful search has answered.
+    /// Runs a row. Retry re-runs the search in place; stale previous-query results and None of these wait until the
+    /// current submitted query has answered.
     public func activate(_ index: Int, using band: GameBananaBandModel) {
         let rows = self.rows
         guard rows.indices.contains(index) else { return }
@@ -126,6 +154,7 @@ public final class GameBananaFindModel: ObservableObject {
         case .retry:
             retry(using: band)
         case .game(let game):
+            guard canSelectResult else { return }
             band.confirm(game)
             close()
         case .noneOfThese:
