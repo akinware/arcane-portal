@@ -86,6 +86,10 @@ struct ThemePickerView: View {
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: removal)
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: placing)
         .onAppear(perform: open)
+        .onDisappear {
+            browser.close()
+            transfer.cancel()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxThemePickerGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handle(action)
@@ -106,9 +110,15 @@ struct ThemePickerView: View {
         case .background:
             if let browse = browser.state {
                 guard transfer.itemID == nil else { return [] }
+                if browser.failed && browse.focusedItem == nil {
+                    return [HintItem(.a, L10n.text("Retry"), action: retryBrowse)]
+                }
                 if let item = browse.focusedItem {
                     let have = theme.wallpapers.contains { $0.id == OnlineDownload.wallpaperID(for: item) }
-                    return [HintItem(.x, L10n.text("Open page"), action: { openPage(item.pageURL) }),
+                    let secondaryHint = browser.failed
+                        ? HintItem(.x, L10n.text("Retry"), action: retryBrowse)
+                        : HintItem(.x, L10n.text("Open page"), action: { openPage(item.pageURL) })
+                    return [secondaryHint,
                             HintItem(.a, have ? L10n.text("Done") : L10n.text("Download"), action: accept)]
                 }
                 return browse.category.isSearch ? [HintItem(.a, L10n.text("Search"), action: accept)] : []
