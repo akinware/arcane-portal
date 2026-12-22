@@ -184,6 +184,56 @@ enum LaunchCoverTrace { static func event(_ message: String) {} }
     }
 }
 
+@MainActor final class PlayFastPathHost {
+    struct NSRunningApplication {
+        static var byPID: [Int32: NSRunningApplication] = [:]
+        let isTerminated: Bool
+        let bundleURL: URL?
+        let executableURL: URL?
+
+        init(isTerminated: Bool = false, bundleURL: URL?, executableURL: URL?) {
+            self.isTerminated = isTerminated
+            self.bundleURL = bundleURL
+            self.executableURL = executableURL
+        }
+
+        init?(processIdentifier pid: Int32) {
+            guard let app = Self.byPID[pid] else { return nil }
+            self = app
+        }
+    }
+    struct SessionSummary {
+        let gameID: UUID
+        init?(session: Int, game: CatalogGame, total: TimeInterval) { self.gameID = game.id }
+    }
+    final class PlaySessionStore {
+        var endedGameIDs: [UUID] = []
+        func end(gameID: UUID) -> [Int] { endedGameIDs.append(gameID); return [1] }
+        func totalDuration(for gameID: UUID) -> TimeInterval { 60 }
+    }
+    @MainActor final class SteamPlaytimeCoordinator {
+        static let shared = SteamPlaytimeCoordinator()
+        var endedCount = 0
+        func sessionEnded() { endedCount += 1 }
+    }
+    var states: [UUID: SteamPlayState] = [:]
+    var resolutionCache = SteamPlayResolutionCache()
+    var sessions: PlaySessionStore? = PlaySessionStore()
+    var endedSession: SessionSummary?
+    var endedGameIDs: [UUID] = []
+    var followBackgroundCount = 0
+    private func gameEnded(_ id: UUID) { endedGameIDs.append(id) }
+    private func followBackground() { followBackgroundCount += 1 }
+    // ACTUAL_RECONCILE_BEFORE_PLAY
+    func playDecision(for game: CatalogGame, target: CatalogLaunchTarget, now: Date) -> SteamPlayState.Request {
+        reconcileRunningPIDBeforePlay(for: game)
+        var state = states[game.id] ?? SteamPlayState()
+        let request = state.requestPlay(target: target, clientAvailable: true, now: now)
+        states[game.id] = state
+        return request
+    }
+}
+
 final class Router {
     var route = AppRoute.library
     var isScreenshotViewerOpen = false
@@ -331,6 +381,68 @@ final class NativeMenus { var isTracking = false }
         handoff.observe(at: start.addingTimeInterval(16))
         require(handoff.late.contains(pending) && !steam.isHidden,
                 "A stalled launch must still show Steam after the wait")
+
+        let fastPath = PlayFastPathHost()
+        let steamGame = CatalogGame(steam: .init(appID: 570, name: "Fixture Steam Game"))
+        let gameBundle = root.appendingPathComponent("Game.app")
+        let gameExec = gameBundle.appendingPathComponent("Contents/MacOS/Game")
+        let helperExec = gameBundle.appendingPathComponent("Contents/MacOS/CrashReporter")
+        let safariBundle = root.appendingPathComponent("Safari.app")
+        let safariExec = safariBundle.appendingPathComponent("Contents/MacOS/Safari")
+        let gameProc = NativeProcessObservation(pid: 42, bundleURL: gameBundle, executableURL: gameExec)
+        let rawTarget = SteamPlayRawTarget(gameID: steamGame.id, bundleURL: gameBundle, executableURL: gameExec)
+        let initialSnapshot = SteamPlayResolutionCache().resolve(
+            rawProcesses: [gameProc],
+            rawTargets: [steamGame.id: rawTarget]
+        )
+        fastPath.resolutionCache = initialSnapshot.cache
+        var runningState = SteamPlayState()
+        require(runningState.observe(initialSnapshot.processIndex, target: initialSnapshot.targets[steamGame.id], now: start) == .started(pid: 42),
+                "Steam game must enter running state before Play fast-path checks")
+        fastPath.states[steamGame.id] = runningState
+
+        // Live matching app at PID 42 resumes without ending the session.
+        PlayFastPathHost.NSRunningApplication.byPID = [
+            42: .init(isTerminated: false, bundleURL: gameBundle, executableURL: gameExec)
+        ]
+        require(fastPath.playDecision(for: steamGame, target: .steam(appID: 570), now: start.addingTimeInterval(5)) == .resume(pid: 42),
+                "Play must resume when the active PID still matches the running game's bundle and executable")
+        require(fastPath.sessions?.endedGameIDs.isEmpty == true && fastPath.endedGameIDs.isEmpty,
+                "Matching live PID must keep the running Steam session alive")
+
+        // Recycled PID 42 now belongs to a live unrelated app: Play must end the stale session and hand off, never .resume.
+        PlayFastPathHost.NSRunningApplication.byPID = [
+            42: .init(isTerminated: false, bundleURL: safariBundle, executableURL: safariExec)
+        ]
+        require(fastPath.playDecision(for: steamGame, target: .steam(appID: 570), now: start.addingTimeInterval(10)) == .handOff(URL(string: "steam://run/570")!, generation: 1),
+                "Play must not resume an unrelated live app that reused the old game's PID")
+        require(fastPath.sessions?.endedGameIDs == [steamGame.id]
+                && fastPath.endedSession?.gameID == steamGame.id
+                && fastPath.endedGameIDs == [steamGame.id]
+                && PlayFastPathHost.SteamPlaytimeCoordinator.shared.endedCount == 1
+                && fastPath.followBackgroundCount == 1,
+                "Recycled PID on Play must end the stale Steam session immediately")
+
+        // Recycled PID 42 belonging to a different executable in the same bundle must also end the session, never .resume.
+        fastPath.states[steamGame.id] = runningState
+        PlayFastPathHost.NSRunningApplication.byPID = [
+            42: .init(isTerminated: false, bundleURL: gameBundle, executableURL: helperExec)
+        ]
+        require(fastPath.playDecision(for: steamGame, target: .steam(appID: 570), now: start.addingTimeInterval(20)) == .handOff(URL(string: "steam://run/570")!, generation: 1),
+                "Play must not resume a same-bundle helper executable that reused the old game's PID")
+        require(fastPath.sessions?.endedGameIDs.count == 2,
+                "Same-bundle helper reusing the PID must end the stale Steam session")
+
+        // Terminated PID 42 must end the session and hand off a fresh launch.
+        fastPath.states[steamGame.id] = runningState
+        PlayFastPathHost.NSRunningApplication.byPID = [
+            42: .init(isTerminated: true, bundleURL: gameBundle, executableURL: gameExec)
+        ]
+        require(fastPath.playDecision(for: steamGame, target: .steam(appID: 570), now: start.addingTimeInterval(30)) == .handOff(URL(string: "steam://run/570")!, generation: 1),
+                "Terminated PID on Play must end the stale session and hand off a new launch")
+        require(fastPath.sessions?.endedGameIDs.count == 3,
+                "Terminated PID must record the ended Steam session")
+        PlayFastPathHost.NSRunningApplication.byPID = [:]
         let overlays: [(MenuHost, Bool) -> Void] = [
             { $0.router.isSearchPresented = $1 }, { $0.router.isScreenshotViewerOpen = $1 },
             { $0.viewModel.isGameOptionsOpen = $1 }, { $0.router.isMenuPresented = $1 },
@@ -435,6 +547,7 @@ for marker, signature in (
     ('// ACTUAL_COVER_PREPARED', '    func launchCoverPrepared('),
     ('// ACTUAL_SUBMIT_HANDOFF', '    private func submitHandOff('),
     ('// ACTUAL_FOLLOW_BACKGROUND', '    private func followBackground('),
+    ('// ACTUAL_RECONCILE_BEFORE_PLAY', '    private func reconcileRunningPIDBeforePlay('),
 ):
     host = host.replace(marker, declaration(coordinator, signature))
 host = host.replace('// ACTUAL_AVAILABILITY_TYPE', declaration(

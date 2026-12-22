@@ -309,6 +309,98 @@ final class SteamPlayStateTests: XCTestCase {
         ])
         XCTAssertEqual(state.observe(reusedWithNilBundle, target: target, now: t0.addingTimeInterval(30)), .ended(pid: 42))
         XCTAssertEqual(state.phase, .idle)
+
+        // Same-bundle helper executable reusing the PID must also end the session
+        XCTAssertEqual(state.observe(index, target: target, now: t0.addingTimeInterval(40)), .started(pid: 42))
+        let reusedByHelper = SteamProcessIndex(canonicalProcesses: [
+            NativeProcessObservation(
+                pid: 42,
+                bundleURL: app.url,
+                executableURL: app.url.appendingPathComponent("Contents/MacOS/CrashReporter")
+            ),
+        ])
+        XCTAssertEqual(state.observe(reusedByHelper, target: target, now: t0.addingTimeInterval(50)), .ended(pid: 42))
+        XCTAssertEqual(state.phase, .idle)
+    }
+
+    func testPlayFastPathRejectsRecycledPIDAndResumesOnlyMatchingIdentity() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = root.appendingPathComponent("Drive/common/Game")
+        try FileManager.default.createDirectory(at: real.appendingPathComponent("Game.app/Contents/MacOS"), withIntermediateDirectories: true)
+        try Data().write(to: real.appendingPathComponent("Game.app/Contents/MacOS/Game"))
+        try Data().write(to: real.appendingPathComponent("Game.app/Contents/MacOS/CrashReporter"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("steamapps"), withDestinationURL: root.appendingPathComponent("Drive"))
+
+        let gameID = UUID()
+        let linkedBundle = root.appendingPathComponent("steamapps/common/Game/Game.app")
+        let linkedExec = linkedBundle.appendingPathComponent("Contents/MacOS/Game")
+        let realBundle = real.appendingPathComponent("Game.app")
+        let realExec = realBundle.appendingPathComponent("Contents/MacOS/Game")
+        let rawGameProc = NativeProcessObservation(pid: 42, bundleURL: realBundle, executableURL: realExec)
+        let rawTarget = SteamPlayRawTarget(gameID: gameID, bundleURL: linkedBundle, executableURL: linkedExec)
+
+        let snapshot = SteamPlayResolutionCache().resolve(
+            rawProcesses: [steamClient, rawGameProc],
+            rawTargets: [gameID: rawTarget]
+        )
+        let cache = snapshot.cache
+        let target = try XCTUnwrap(snapshot.targets[gameID])
+        let launchTarget = CatalogLaunchTarget.steam(appID: 570)
+
+        var state = SteamPlayState()
+        XCTAssertEqual(state.observe(snapshot.processIndex, target: target, now: t0), .started(pid: 42))
+
+        // 1. Matching live process: cache hit (0 canonicalizations) keeps session alive and Play resumes PID 42.
+        var canonicalCalls = 0
+        let countingCanonical: (URL) -> URL = { url in
+            canonicalCalls += 1
+            return SteamPlayState.canonical(url)
+        }
+        let sameProcess = cache.canonicalProcess(for: rawGameProc, canonicalize: countingCanonical)
+        XCTAssertEqual(canonicalCalls, 0, "unchanged running PID must reuse cached canonical paths on Play")
+        XCTAssertNil(state.reconcileRunningProcess(sameProcess, now: t0.addingTimeInterval(5)))
+        XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(5)),
+                       .resume(pid: 42))
+
+        // 2. Recycled PID belonging to a live unrelated app: must end session and hand off a fresh launch, NOT .resume.
+        canonicalCalls = 0
+        let recycledUnrelated = NativeProcessObservation(
+            pid: 42,
+            bundleURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+            executableURL: URL(fileURLWithPath: "/Applications/Safari.app/Contents/MacOS/Safari")
+        )
+        let canonicalUnrelated = cache.canonicalProcess(for: recycledUnrelated, canonicalize: countingCanonical)
+        XCTAssertGreaterThan(canonicalCalls, 0, "recycled PID with different raw URLs must canonicalize that single process")
+        XCTAssertEqual(state.reconcileRunningProcess(canonicalUnrelated, now: t0.addingTimeInterval(10)), .ended(pid: 42))
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(10)),
+                       .handOff(URL(string: "steam://run/570")!, generation: 1))
+
+        // 3. Recycled PID belonging to a different executable inside the same bundle: must also end session, NOT .resume.
+        XCTAssertEqual(state.observe(snapshot.processIndex, target: target, now: t0.addingTimeInterval(20)), .started(pid: 42))
+        let recycledHelper = NativeProcessObservation(
+            pid: 42,
+            bundleURL: realBundle,
+            executableURL: realBundle.appendingPathComponent("Contents/MacOS/CrashReporter")
+        )
+        let canonicalHelper = cache.canonicalProcess(for: recycledHelper)
+        XCTAssertEqual(state.reconcileRunningProcess(canonicalHelper, now: t0.addingTimeInterval(25)), .ended(pid: 42))
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(25)),
+                       .handOff(URL(string: "steam://run/570")!, generation: 2))
+
+        // 4. Recycled PID with nil bundleURL or terminated process (nil): must end session and hand off, NOT .resume.
+        XCTAssertEqual(state.observe(snapshot.processIndex, target: target, now: t0.addingTimeInterval(30)), .started(pid: 42))
+        let recycledNilBundle = cache.canonicalProcess(for: NativeProcessObservation(pid: 42, bundleURL: nil, executableURL: nil))
+        XCTAssertEqual(state.reconcileRunningProcess(recycledNilBundle, now: t0.addingTimeInterval(35)), .ended(pid: 42))
+        XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(35)),
+                       .handOff(URL(string: "steam://run/570")!, generation: 3))
+
+        XCTAssertEqual(state.observe(snapshot.processIndex, target: target, now: t0.addingTimeInterval(40)), .started(pid: 42))
+        XCTAssertEqual(state.reconcileRunningProcess(nil, now: t0.addingTimeInterval(45)), .ended(pid: 42))
+        XCTAssertEqual(state.requestPlay(target: launchTarget, clientAvailable: true, now: t0.addingTimeInterval(45)),
+                       .handOff(URL(string: "steam://run/570")!, generation: 4))
     }
 
     func testResolutionCachePreservesUnchangedEntriesAndPrunesExitedAndRemoved() {

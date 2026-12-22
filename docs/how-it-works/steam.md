@@ -174,8 +174,9 @@ Favorite, Hidden, Show in Finder.
   esecuzione ne apre una nuova. La risoluzione canonica dei percorsi (symlink e `..`) dei processi in esecuzione e
   delle app del catalogo gira fuori dal thread principale in snapshot coalescenti (`CoalescedSnapshotRefresh`), con
   cache incrementale per PID e per gioco (`SteamPlayResolutionCache`) e indici O(1) per PID e bundle (`SteamProcessIndex`,
-  `SteamPlayTarget`); gli heartbeat a 30 s restano preservati tra notifiche coalescenti e `play(_:)` verifica solo il
-  singolo PID attivo senza scansioni sincrone su disco.
+  `SteamPlayTarget`); gli heartbeat a 30 s restano preservati tra notifiche coalescenti e `play(_:)` verifica il
+  singolo PID attivo contro l’identità canonica di bundle ed eseguibile (riutilizzando la cache quando invariato)
+  prima di tornare `.resume`, senza scansioni dell’intero catalogo.
 - La schermata di lancio dei giochi Switch copre l’attesa in una finestra propria. Se ne va quando la finestra del
   gioco è visibile, quando Play finisce o fallisce, quando il log dice che Steam aspetta una risposta del giocatore
   (`SteamLaunchQuestions`: una riga `LaunchApp waiting for user response…` non seguita entro 1 s), o passata la

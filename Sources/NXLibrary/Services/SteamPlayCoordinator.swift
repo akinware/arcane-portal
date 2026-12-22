@@ -258,7 +258,8 @@ final class SteamPlayCoordinator: ObservableObject {
     }
 
     func play(_ game: CatalogGame) {
-        // A game that quit since the last notification is not resumed: verify its PID directly without a disk scan.
+        // A game that quit (or whose PID was recycled) since the last notification is not resumed:
+        // verify the single active PID's bundle/executable identity directly without a full-catalog scan.
         reconcileRunningPIDBeforePlay(for: game)
         let presentation = CatalogGamePresentation(game: game, sourceEnabled: steamEnabled)
         let client = Self.steamClientURL
@@ -352,8 +353,18 @@ final class SteamPlayCoordinator: ObservableObject {
 
     private func reconcileRunningPIDBeforePlay(for game: CatalogGame) {
         guard var state = states[game.id], case .running(let pid) = state.phase else { return }
-        guard NSRunningApplication(processIdentifier: pid)?.isTerminated != false else { return }
-        let change = state.observe(SteamProcessIndex(canonicalProcesses: []), target: nil, now: Date())
+        let canonical: NativeProcessObservation?
+        if let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated {
+            let observed = NativeProcessObservation(
+                pid: pid,
+                bundleURL: app.bundleURL,
+                executableURL: app.executableURL
+            )
+            canonical = resolutionCache.canonicalProcess(for: observed)
+        } else {
+            canonical = nil
+        }
+        let change = state.reconcileRunningProcess(canonical, now: Date())
         states[game.id] = state
         if case .ended = change {
             for session in sessions?.end(gameID: game.id) ?? [] {

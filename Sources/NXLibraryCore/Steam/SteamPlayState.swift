@@ -164,6 +164,22 @@ public struct SteamPlayResolutionCache: Equatable, Sendable {
         self.targets = targets
     }
 
+    /// Returns the canonical observation for a single live process, reusing the cached entry when
+    /// its raw `(pid, bundleURL, executableURL)` is unchanged and canonicalizing only on a cache miss.
+    public func canonicalProcess(
+        for observed: NativeProcessObservation,
+        canonicalize: (URL) -> URL = SteamPlayState.canonical
+    ) -> NativeProcessObservation {
+        if let cached = processes[observed.pid], cached.observed == observed {
+            return cached.canonical
+        }
+        return NativeProcessObservation(
+            pid: observed.pid,
+            bundleURL: observed.bundleURL.map(canonicalize),
+            executableURL: observed.executableURL.map(canonicalize)
+        )
+    }
+
     /// Resolves only uncached PIDs and uncached `(gameID, bundleURL, executableURL)` targets,
     /// preserving cache entries for unchanged live PIDs and catalog apps while pruning exited
     /// PIDs and removed games.
@@ -294,9 +310,10 @@ public struct SteamPlayState: Equatable, Sendable {
 
     public private(set) var phase: Phase = .idle
     public private(set) var generation = 0
-    /// Canonical bundle path of the app the running session saw start: it lasts while that process lives,
-    /// whatever the catalog says about the installation since (removed in a refresh, or now named at another path).
+    /// Canonical bundle and executable paths of the app the running session saw start: it lasts while that process
+    /// lives, whatever the catalog says about the installation since (removed in a refresh, or now named at another path).
     private var runningBundlePath: String?
+    private var runningExecutablePath: String?
 
     public init() {}
 
@@ -337,29 +354,54 @@ public struct SteamPlayState: Equatable, Sendable {
         }
     }
 
+    /// Verifies a single running process before Play handles `.resume`: if the process is gone or
+    /// its canonical bundle/executable identity no longer matches the running session (for example
+    /// when the OS recycled the PID for another app), ends the session and returns `.ended(pid:)`.
+    public mutating func reconcileRunningProcess(
+        _ canonicalProcess: NativeProcessObservation?,
+        now: Date
+    ) -> Change? {
+        guard case .running = phase else { return nil }
+        let processes = canonicalProcess.map { [$0] } ?? []
+        return observe(SteamProcessIndex(canonicalProcesses: processes), target: nil, now: now)
+    }
+
     /// Reads an indexed process snapshot and an already-canonicalized target with zero filesystem I/O.
-    /// A running session ends when its process is gone or its PID is reused by another bundle;
+    /// A running session ends when its process is gone or its PID is reused by another bundle or executable;
     /// otherwise the installation's own app, once seen, starts one. Waiting too long fails without a session.
     public mutating func observe(_ index: SteamProcessIndex, target: SteamPlayTarget?, now: Date) -> Change? {
         if case .running(let pid) = phase {
             // Same pid and still the app it started as: a pid the system reused for another program is not the game.
-            if let process = index.entry(forPID: pid),
-               runningBundlePath.map({ bundlePath in process.bundlePath == bundlePath }) ?? true {
+            if let process = index.entry(forPID: pid), matchesRunningIdentity(process) {
                 return nil
             }
             phase = .idle
             runningBundlePath = nil
+            runningExecutablePath = nil
             return .ended(pid: pid)
         }
         if let target, let match = index.firstMatchEntry(for: target) {
             phase = .running(pid: match.observation.pid)
             runningBundlePath = match.bundlePath
+            runningExecutablePath = match.executablePath
             return .started(pid: match.observation.pid)
         }
         if case .starting(let since) = phase, now.timeIntervalSince(since) > Self.startDeadline {
             phase = .failed(.notStarted)
         }
         return nil
+    }
+
+    private func matchesRunningIdentity(_ process: SteamProcessIndex.Entry) -> Bool {
+        if let runningBundlePath, process.bundlePath != runningBundlePath {
+            return false
+        }
+        if let runningExecutablePath,
+           let processExecutablePath = process.executablePath,
+           processExecutablePath != runningExecutablePath {
+            return false
+        }
+        return true
     }
 
     /// Reads the process list, given in `canonical()` form. A running session ends when its process is
