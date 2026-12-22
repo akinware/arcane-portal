@@ -194,7 +194,7 @@ extension SpotlightView {
     /// Opens on All, and reads Steam's files again for unlocks made since the page opened.
     func openAchievements() {
         guard let summary = selectedAchievements, achievementsScreen == nil else { return }
-        achievementsScreen = AchievementsScreenModel(ids: summary.rows(.all).map(\.id))
+        achievementsScreen = AchievementsScreenModel(ids: summary.screenProjection(.all).rows.map(\.id))
         SoundEffectService.shared.play(.click)
         loadAchievements()
     }

@@ -122,4 +122,89 @@ final class AchievementSummaryTests: XCTestCase {
         let summary = AchievementSummary(achievements: [a("A"), a("B")], percents: [:])
         XCTAssertTrue(summary.recentUnlockedIcons(limit: 12).isEmpty, "locked gray icons are not 'recently unlocked'")
     }
+    func testScreenProjectionMatchesEveryFilterOrderAndPresentation() {
+        let list = (0..<50).map { a("A\($0)", at: $0 % 2 == 0 ? TimeInterval($0 / 4) : nil, hidden: $0 % 7 == 0) }
+        let percents: [String: Double] = Dictionary(uniqueKeysWithValues:
+            (0..<50).filter { $0 % 5 != 0 }.map { ("A\($0)", Double($0 % 4) * 10) })
+        let summary = AchievementSummary(achievements: list, percents: percents)
+        for filter in AchievementFilter.allCases {
+            for order in AchievementOrder.allCases {
+                let projection = summary.screenProjection(filter, order: order)
+                XCTAssertEqual(projection.rows, summary.rows(filter, order: order))
+                XCTAssertEqual(projection.recent, summary.recentUnlockedIcons(limit: 12))
+                XCTAssertEqual(projection.tierCounts, summary.tierCounts)
+                XCTAssertEqual(projection.hasRarity, summary.hasRarity)
+                XCTAssertEqual(summary.count(filter), summary.rows(filter).count)
+                for _ in 0..<20 {
+                    XCTAssertTrue(projection === summary.screenProjection(filter, order: order))
+                }
+            }
+        }
+        let empty = AchievementSummary(achievements: [], percents: [:])
+        XCTAssertTrue(empty.screenProjection(.all).rows.isEmpty)
+        XCTAssertTrue(empty.screenProjection(.all).recent.isEmpty)
+        XCTAssertFalse(empty.screenProjection(.all).hasRarity)
+        XCTAssertEqual(empty.count(.locked), 0)
+    }
+
+    func testScreenProjectionCacheRetainsOnlyActiveFilterOrder() {
+        let summary = AchievementSummary(achievements: [a("A", at: 1), a("B")], percents: ["A": 30, "B": 4])
+        let first = summary.screenProjection(.all, order: .rarest)
+        let copy = summary
+        XCTAssertTrue(first === copy.screenProjection(.all, order: .rarest))
+        var previous: AchievementScreenProjection? = summary.screenProjection(.locked, order: .rarest)
+        weak var retired = previous
+        XCTAssertFalse(first === previous)
+        previous = nil
+        _ = summary.screenProjection(.locked, order: .commonest)
+        XCTAssertNil(retired, "only the active entry is retained by the cache")
+        let revisit = summary.screenProjection(.all, order: .rarest)
+        XCTAssertFalse(first === revisit)
+        XCTAssertEqual(first.rows, revisit.rows)
+    }
+
+    func testNewSummaryWithSameIDsCannotReuseOldProjectionOrMask() {
+        let original = AchievementSummary(achievements: [a("A", at: 1), a("H", hidden: true)], percents: [:])
+        let old = original.screenProjection(.all, order: .rarest)
+        let equal = AchievementSummary(achievements: [a("A", at: 1), a("H", hidden: true)], percents: [:])
+        XCTAssertEqual(original, equal, "cache activity is not a value change")
+        XCTAssertFalse(old === equal.screenProjection(.all, order: .rarest))
+        XCTAssertEqual(original, equal)
+        XCTAssertTrue(old.rows.last!.isMasked)
+        XCTAssertFalse(old.hasRarity)
+        let changed = SteamAchievement(apiName: "H", name: "Localized H", description: "New localized description",
+                                       hidden: true, icon: "new.jpg", grayIcon: "gray.jpg", unlockedAt: Date(timeIntervalSince1970: 2))
+        let refreshed = AchievementSummary(achievements: [a("A", at: 1), changed], percents: ["A": 90, "H": 1])
+        let new = refreshed.screenProjection(.all, order: .rarest)
+        XCTAssertNotEqual(original, refreshed)
+        XCTAssertFalse(old === new)
+        XCTAssertEqual(new.rows.map(\.id), ["H", "A"])
+        XCTAssertEqual(new.rows.first?.name, "Localized H")
+        XCTAssertEqual(new.rows.first?.description, "New localized description")
+        XCTAssertEqual(new.rows.first?.isMasked, false)
+        XCTAssertEqual(new.rows.first?.icon, "new.jpg")
+        XCTAssertTrue(new.hasRarity)
+        XCTAssertEqual(new.recent.first, "new.jpg")
+        XCTAssertEqual(new.tierCounts, refreshed.tierCounts)
+        XCTAssertEqual(refreshed.count(.unlocked), 2)
+        XCTAssertTrue(old.rows.last!.isMasked, "the older immutable projection never changes")
+    }
+
+    func testScreenProjectionCacheSynchronizesConcurrentReaders() {
+        let summary = AchievementSummary(achievements: (0..<50).map {
+            a("A\($0)", at: $0 % 2 == 0 ? TimeInterval($0) : nil, hidden: $0 % 7 == 0)
+        }, percents: Dictionary(uniqueKeysWithValues: (0..<50).map { ("A\($0)", Double($0 % 7)) }))
+        let first = summary.screenProjection(.all, order: .rarest)
+        DispatchQueue.concurrentPerform(iterations: 128) { _ in
+            XCTAssertTrue(summary.screenProjection(.all, order: .rarest) === first)
+        }
+        DispatchQueue.concurrentPerform(iterations: 128) { index in
+            let filter = AchievementFilter.allCases[index % 3]
+            let order = AchievementOrder.allCases[(index / 3) % 3]
+            let projection = summary.screenProjection(filter, order: order)
+            XCTAssertEqual(projection.rows, summary.rows(filter, order: order))
+            XCTAssertEqual(projection.tierCounts, summary.tierCounts)
+        }
+    }
+
 }

@@ -56,20 +56,23 @@ struct AchievementsScreenRow: View {
     let focused: Bool
     var body: some View { Text(row.name).frame(width: 1700, height: 96) }
 }
-let summary = AchievementSummary(achievements: (0..<41).map {
+let initialSummary = AchievementSummary(achievements: (0..<41).map {
     SteamAchievement(apiName: "generated-\($0)", name: "Row \($0)", description: "Generated fixture",
                      hidden: false, icon: nil, grayIcon: nil, unlockedAt: nil)
 }, percents: [:])
-let rows = summary.rows(.all)
+let rows = initialSummary.screenProjection(.all).rows
 
 @MainActor final class Owner: ObservableObject {
     @Published var model: AchievementsScreenModel? = AchievementsScreenModel(ids: rows.map(\.id))
+    @Published var summary = initialSummary
     @Published var reducedMotion = false
     @Published var height: CGFloat = 400
 }
 struct ScreenHost: View {
     @ObservedObject var model: AchievementsScreenModel
+    let summary: AchievementSummary
     var body: some View {
+        let rows = summary.screenProjection(model.state.filter, order: model.state.order).rows
         ZStack {
             AchievementsList(scroll: model.scroll, model: model, rows: rows, focused: model.state.index,
                              appID: 42, onFocus: { model.focus($0) })
@@ -82,7 +85,7 @@ struct Probe: View {
     @ObservedObject var owner: Owner
     var body: some View {
         ZStack {
-            if let model = owner.model { ScreenHost(model: model).transition(.opacity) }
+            if let model = owner.model { ScreenHost(model: model, summary: owner.summary).transition(.opacity) }
         }
         .frame(width: 1712, height: owner.height)
         .environment(\.seleneReduceMotion, owner.reducedMotion)
@@ -111,7 +114,7 @@ struct Probe: View {
             }
             func walk(_ label: String) {
                 let model = owner.model!
-                for _ in 0..<12 { _ = model.handle(.navigateDown, summary: summary) }
+                for _ in 0..<12 { _ = model.handle(.navigateDown, summary: owner.summary) }
                 settle()
                 require(model.state.index == 12, label + ": selection reaches row 12")
                 require(model.scroll.state.content > 4000 && model.scroll.state.visible == owner.height,
@@ -123,9 +126,9 @@ struct Probe: View {
 
             owner.model!.focus(0)
             for _ in 0..<5 {
-                _ = owner.model!.handle(.confirm, summary: summary)
+                _ = owner.model!.handle(.confirm, summary: owner.summary)
                 settle(1)
-                _ = owner.model!.handle(.cancel, summary: summary)
+                _ = owner.model!.handle(.cancel, summary: owner.summary)
                 settle(1)
             }
             walk("Repeated first-row details")
@@ -148,10 +151,37 @@ struct Probe: View {
             host.frame.size.height = 320
             settle()
             require(owner.model!.scroll.state.visible == 320, "Resizing reports the new viewport")
+            // The same game's rarity/name/description can arrive after the initial projection.
+            let model = owner.model!
+            let before = owner.summary.screenProjection(model.state.filter, order: model.state.order)
+            let selectedID = model.state.focusedID
+            require(model.openDetail(), "Open detail on selected achievement before reread")
+            let refreshed = AchievementSummary(achievements: (0..<41).map {
+                SteamAchievement(apiName: "generated-\($0)", name: "Refreshed \($0)", description: "Updated fixture",
+                                 hidden: false, icon: nil, grayIcon: nil, unlockedAt: $0 == 40 ? Date(timeIntervalSince1970: 1) : nil)
+            }, percents: Dictionary(uniqueKeysWithValues: (0..<41).map { ("generated-\($0)", Double($0)) }))
+            owner.summary = refreshed
+            let after = refreshed.screenProjection(model.state.filter, order: model.state.order)
+            model.setIDs(after.rows.map(\.id))
+            settle()
+            require(before !== after, "Refreshed same IDs cannot retain old projection")
+            require(model.state.focusedID == selectedID && model.state.isDetailOpen,
+                    "Reread retains detail on selected ID after reorder")
+            require(after.rows.first?.id == "generated-40" && after.rows.first?.name == "Refreshed 40",
+                    "Updated rows contain fresh unlock and title")
+            model.closeDetail()
+            model.cycleOrder(summary: refreshed)
+            settle()
+            require(model.state.ids == refreshed.screenProjection(.all, order: .rarest).rows.map(\.id),
+                    "Order change uses matching active projection IDs")
+            model.setFilter(.locked, summary: refreshed)
+            settle()
+            require(model.state.ids == refreshed.screenProjection(.locked, order: .rarest).rows.map(\.id)
+                    && model.state.index == 0, "Filter change preserves order and resets focus")
             require(host.window == nil, "Probe must never display a window")
         }
         if failures > 0 { exit(1) }
-        print("Achievement scroll checks passed: first-row details, rapid/settled reopening, resize and reduced motion. No windows displayed.")
+        print("Achievement scroll checks passed: first-row details, rapid/settled reopening, resize, reduced motion, refresh identity and filter/order projections. No windows displayed.")
     }
 }
 ''' + source[start:end]
