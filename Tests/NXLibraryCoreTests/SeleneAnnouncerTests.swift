@@ -4,9 +4,11 @@ import XCTest
 @MainActor
 private final class RecordingAnnouncementSink: SeleneAnnouncementSink {
     private(set) var delivered: [SeleneAnnouncement] = []
+    var onDeliver: ((SeleneAnnouncement) -> Void)?
 
     func deliver(_ announcement: SeleneAnnouncement) {
         delivered.append(announcement)
+        onDeliver?(announcement)
     }
 }
 
@@ -67,6 +69,8 @@ final class SeleneAnnouncerTests: XCTestCase {
 
     func testDebouncedAnnouncementsCoalesceRapidUpdates() async {
         let sink = RecordingAnnouncementSink()
+        let delivered = expectation(description: "debounced announcement delivered")
+        sink.onDeliver = { _ in delivered.fulfill() }
         let dispatcher = SeleneAnnouncementDispatcher(sink: sink)
 
         dispatcher.announce("12 games found.", priority: .low, key: "search.findGame", debounce: 0.05)
@@ -74,11 +78,12 @@ final class SeleneAnnouncerTests: XCTestCase {
         dispatcher.announce("No games match.", priority: .low, key: "search.findGame", debounce: 0.05)
 
         XCTAssertTrue(sink.delivered.isEmpty)
-        try? await Task.sleep(nanoseconds: 120_000_000)
+        await fulfillment(of: [delivered], timeout: 2)
 
         XCTAssertEqual(sink.delivered, [
             SeleneAnnouncement(message: "No games match.", priority: .low, key: "search.findGame"),
         ])
+        dispatcher.cancelAllPending()
     }
 
     func testCancelPreventsPendingDebouncedAnnouncementFromDelivering() async {

@@ -31,6 +31,10 @@ extension FoundGamesSetupView {
         case .steamToggle where steamCount != nil:
             viewModel.chooseSteamOnFound(!steamOn)
             SoundEffectService.shared.play(.key)
+        case .windowsCard:
+            reader.cancel()
+            SoundEffectService.shared.play(.click)
+            onOpenWindowsGames(portedCount > 0)
         case .portingCard:
             SoundEffectService.shared.play(.click)
             viewModel.openPortingFromFound()

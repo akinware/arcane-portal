@@ -149,7 +149,7 @@ struct GameDetailView: View {
                 .clipped()
                 .offset(x: canvas.stageOrigin.x, y: canvas.stageOrigin.y)
                 .frame(width: canvas.size.width, height: canvas.size.height, alignment: .topLeading)
-                .mask(pageMask)
+                .mask { pageMask }
                 .contentShape(Path(CGRect(x: 0, y: 0, width: canvas.size.width,
                                           height: max(0, canvas.size.height - canvas.u(SeleneBottomScrim.contentClearance)))))
             // Anchor to the window, like Settings and Home, rather than the centred 16:9 stage.
