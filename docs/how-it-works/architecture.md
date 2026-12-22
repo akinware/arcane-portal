@@ -687,8 +687,8 @@ Prove e misure di queste scelte: [docs/history/reviews/2026-11-16-ratings-metada
 ## Interfaccia Selene e input
 
 **Canvas, temi e componenti.**
-- `SeleneCanvas` scala il canvas 1920×1080 nello spazio disponibile, e `seleneCanvas` (in `SeleneCanvasEnvironment.swift`) espone unità e font alle viste. `SeleneTheme` ricava colori e curve di animazione dalla palette. `MaterialIcon` elenca i glifi; `SeleneFonts` registra il font e li rende in SwiftUI.
-- I componenti condivisi in `Views/Components` disegnano righe, switch, pill, focus, suggerimenti dei tasti, dialoghi e conferme. Quando usarli è in [conventions.md](../working-on-it/conventions.md#3-una-schermata-o-un-pannello-selene).
+- `SeleneCanvas` scala il canvas 1920×1080 nello spazio disponibile e calcola i font scalati con Dynamic Type (fino al 200%, con soglia minima predefinita di 11 pt); `seleneCanvas` (in `SeleneCanvasEnvironment.swift`) espone unità e font alle viste. `SeleneTheme` ricava colori, curve di animazione e gli helper `seleneAnimation` / `withSeleneAnimation` (basati su `SeleneMotion.resolve`) dalla palette e da `seleneReduceMotion`. `MaterialIcon` elenca i glifi; `SeleneFonts` registra il font, allinea `IconOnCaps` alla stessa scala Dynamic Type e li rende in SwiftUI.
+- I componenti condivisi in `Views/Components` disegnano righe, switch, pill, focus, suggerimenti dei tasti, dialoghi e conferme, garantendo un’area interattiva minima di 24×24 pt sui controlli condivisi (`SeleneInfoTip`, frecce di `SeleneCycleRow`, `SeleneSwitch` e tab `FilterTab`). Quando usarli è in [conventions.md](../working-on-it/conventions.md#3-una-schermata-o-un-pannello-selene).
 
 **Suggerimenti dei tasti.**
 - Le barre `SeleneHintsBar` stanno a 32 unità Selene dal fondo (`SeleneBottomScrim.hintsBottom`). I simboli sono da 30 unità; solo Q/E e i corrispondenti LB/RB accanto ai filtri Achievements sono da 22, con area cliccabile di 30×36. Il margine sinistro aggiuntivo è 18.

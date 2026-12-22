@@ -25,4 +25,38 @@ final class SeleneCanvasTests: XCTestCase {
         XCTAssertEqual(SeleneCanvas(size: CGSize(width: 1100, height: 700)).scale, 1100.0 / 1920.0, accuracy: 0.0001)
         XCTAssertEqual(SeleneCanvas(size: .zero).scale, 0)
     }
+
+    func testFontSizePreservesDesignAtDefaultDynamicType() {
+        let canvas = SeleneCanvas(size: SeleneCanvas.design)
+        XCTAssertEqual(canvas.fontSize(15, dynamicTypeScale: 1.0), 15, accuracy: 0.0001)
+        XCTAssertEqual(canvas.fontSize(24, dynamicTypeScale: 1.0), 24, accuracy: 0.0001)
+    }
+
+    func testFontSizeScalesUpTo200PercentAndClamps() {
+        let canvas = SeleneCanvas(size: SeleneCanvas.design)
+        XCTAssertEqual(canvas.fontSize(15, dynamicTypeScale: 2.0), 30, accuracy: 0.0001)
+        XCTAssertEqual(canvas.fontSize(15, dynamicTypeScale: 3.5), 30, accuracy: 0.0001)
+        XCTAssertEqual(canvas.fontSize(15, dynamicTypeScale: 0.1), 15 * SeleneCanvas.minDynamicTypeScale, accuracy: 0.0001)
+        XCTAssertEqual(canvas.fontSize(15, dynamicTypeScale: .nan), 15, accuracy: 0.0001)
+    }
+
+    func testFontSizeRespectsDefault11ptFloorOnSmallWindow() {
+        let small = SeleneCanvas(size: CGSize(width: 1100, height: 700))
+        XCTAssertEqual(SeleneCanvas.defaultMinimumFontSize, 11)
+        XCTAssertEqual(small.fontSize(15, dynamicTypeScale: 1.0), 11, accuracy: 0.0001)
+        XCTAssertEqual(SeleneCanvas(size: .zero).fontSize(15, dynamicTypeScale: 1.0), 11, accuracy: 0.0001)
+        XCTAssertEqual(small.fontSize(15, dynamicTypeScale: 1.0, minimum: 12), 12, accuracy: 0.0001)
+        // At 200% Dynamic Type on a small window, scaled size rises above the floor.
+        XCTAssertGreaterThan(small.fontSize(15, dynamicTypeScale: 2.0), 11)
+    }
+
+    func testMinimumHitTargetIs24Points() {
+        XCTAssertEqual(SeleneCanvas.minimumHitTarget, 24)
+    }
+
+    func testSeleneMotionResolvesNilWhenReduceMotionEnabled() {
+        XCTAssertEqual(SeleneMotion.resolve("quick", reduceMotion: false), "quick")
+        XCTAssertNil(SeleneMotion.resolve("quick", reduceMotion: true))
+        XCTAssertNil(SeleneMotion.resolve(String?.none, reduceMotion: false))
+    }
 }
