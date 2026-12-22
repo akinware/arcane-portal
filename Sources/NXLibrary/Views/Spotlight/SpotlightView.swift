@@ -320,6 +320,9 @@ struct SpotlightView: View {
             selectionChanged()
         }
         .onChange(of: viewModel.spotlight.focus) { _, focus in
+            if focus == .row, router.pendingSpotlightDetails == nil {
+                router.spotlightDetailsReturnsToPreviousRoute = false
+            }
             syncPage()
             startModsOnline(focus)
         }
@@ -333,6 +336,7 @@ struct SpotlightView: View {
         // The viewer and the Achievements screen both keep the shell's own buttons away.
         .onChange(of: viewer != nil || achievementsScreen != nil) { router.isScreenshotViewerOpen = $1 }
         .onChange(of: router.pendingSpotlightMove) { consumePendingMove() }
+        .onChange(of: router.pendingSpotlightDetails) { consumePendingDetails() }
     }
 
     /// Find a game and the controller.
