@@ -203,7 +203,7 @@ struct PortingArtLook: ViewModifier {
                 LinearGradient(colors: stops,
                                startPoint: UnitPoint(x: -0.5 + shift, y: 0.3),
                                endPoint: UnitPoint(x: 1.5 + shift, y: 0.7))
-                    .mask(text)
+                    .mask { text }
                     .opacity(0.55)
             )
             .padding(.horizontal, side * 0.05)
