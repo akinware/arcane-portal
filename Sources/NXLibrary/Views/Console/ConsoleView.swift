@@ -223,14 +223,18 @@ struct ConsoleView: View {
             }
             .background(Capsule().fill(SeleneTheme.glassLight))
             pill(.follow) {
-                HStack(spacing: canvas.u(8)) {
-                    Circle()
-                        .fill(follow ? PortingLogBox.softGreen : SeleneTheme.ink25)
-                        .frame(width: canvas.u(7), height: canvas.u(7))
-                    Text(L10n.text("Follow"))
-                        .seleneFont(15)
-                        .foregroundColor(follow ? SeleneTheme.ink : SeleneTheme.ink60)
-                }
+                SeleneStatusIndicator(
+                    symbol: follow ? "arrow.down.circle.fill" : "pause.circle",
+                    label: L10n.text("Follow"),
+                    stateText: follow ? L10n.text("On") : L10n.text("Off"),
+                    tone: follow ? .success : .muted,
+                    labelColor: follow ? SeleneTheme.ink : SeleneTheme.ink60,
+                    labelWeight: follow ? .semibold : .regular,
+                    fontSize: 15,
+                    iconSize: 14,
+                    spacing: 7,
+                    accessibilityMode: .value
+                )
             }
             pill(.copy) {
                 Text(didCopy ? L10n.text("Copied") : L10n.text("Copy log"))
@@ -286,7 +290,7 @@ struct ConsoleView: View {
                 .padding(.vertical, canvas.u(16))
             }
             .scrollIndicators(.hidden)
-            .mask(
+            .mask {
                 VStack(spacing: 0) {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: canvas.u(14))
@@ -294,7 +298,7 @@ struct ConsoleView: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                         .frame(height: canvas.u(14))
                 }
-            )
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(SeleneTheme.glassLight))
             .onAppear { scrollToEnd(proxy, animated: false) }
@@ -316,22 +320,9 @@ struct ConsoleView: View {
     }
 
     private func logRow(_ entry: LogEntry) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: canvas.u(16)) {
-            Text(entry.formattedTimestamp)
-                .seleneFont(12, .regular, design: .monospaced)
-                .foregroundColor(SeleneTheme.ink60)
-                .frame(width: canvas.u(64), alignment: .leading)
-            Text(entry.message)
-                .seleneFont(13, entry.level == .step ? .medium : .regular, design: .monospaced)
-                .foregroundColor(color(for: entry.level))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, canvas.u(24))
-        .padding(.vertical, canvas.u(3))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(entry.formattedTimestamp), \(levelName(entry.level)): \(entry.message)")
+        SeleneLogRow(entry: entry, showsTimestamp: true, fontSize: 13)
+            .padding(.horizontal, canvas.u(24))
+            .padding(.vertical, canvas.u(3))
     }
 
     private var emptyState: some View {
@@ -348,27 +339,6 @@ struct ConsoleView: View {
                 .foregroundColor(SeleneTheme.ink60)
         }
         .frame(maxWidth: .infinity, minHeight: canvas.u(360))
-    }
-
-    private func levelName(_ level: LogLevel) -> String {
-        switch level {
-        case .info: return "info"
-        case .step: return "step"
-        case .success: return "success"
-        case .warning: return "warning"
-        case .error: return "error"
-        }
-    }
-
-    /// Soft, never vivid: the porting log's colours.
-    private func color(for level: LogLevel) -> Color {
-        switch level {
-        case .info: return SeleneTheme.ink75
-        case .step: return SeleneTheme.ink
-        case .success: return PortingLogBox.softGreen
-        case .warning: return Color(hex: 0xF0D29A)
-        case .error: return PortingPillCopy.softRed
-        }
     }
 
     // MARK: - Scrolling

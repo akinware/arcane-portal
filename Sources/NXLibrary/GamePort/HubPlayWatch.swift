@@ -285,7 +285,7 @@ enum HubWindowProbe {
         ps.standardOutput = pipe
         ps.standardError = FileHandle.nullDevice
         guard (try? ps.run()) != nil else { return [] }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
         ps.waitUntilExit()
         return processIDs(inProcessList: String(decoding: data, as: UTF8.self), markers: markers)
     }

@@ -8,8 +8,8 @@ public enum SettingsReset {
         switch section {
         case .startUp, .navigation, .spotlight, .soundMusic, .look, .controllers, .libraryGames, .library, .games:
             return true
-        case .search, .changed, .apiServices, .sources, .storage, .gamePort, .engine, .keys, .cloudSaves, .portingStorage,
-             .about, .console:
+        case .search, .changed, .apiServices, .sources, .storage, .gamePort, .gamePortStorefronts, .gamePortStorage,
+             .engine, .keys, .cloudSaves, .portingStorage, .about, .console:
             return false
         }
     }
@@ -62,8 +62,8 @@ public enum SettingsReset {
         case .library:
             next.refreshLibraryAtLaunch = defaults.refreshLibraryAtLaunch
             next.notifyPortingEnds = defaults.notifyPortingEnds
-        case .games, .controllers, .search, .changed, .apiServices, .sources, .storage, .gamePort, .engine, .keys, .cloudSaves,
-             .portingStorage, .about, .console:
+        case .games, .controllers, .search, .changed, .apiServices, .sources, .storage, .gamePort, .gamePortStorefronts,
+             .gamePortStorage, .engine, .keys, .cloudSaves, .portingStorage, .about, .console:
             break
         }
         return next

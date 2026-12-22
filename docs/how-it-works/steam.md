@@ -251,7 +251,9 @@ d'installazione negli stati non disponibili.
 
 - `SteamMetadataService`: dati pubblici dello store per AppID e lingua, separati da installazioni e scelte personali.
   Solo HTTPS, niente redirect, al massimo sei trasferimenti insieme (gli altri aspettano in coda e si annullano se
-  la loro vista sparisce), 20 s per richiesta, ripiego sui dati validi già in cache.
+  la loro vista sparisce), 20 s per richiesta, ripiego sui dati validi già in cache. Le immagini e le icone achievement
+  in cache si convalidano leggendo l’intestazione ImageIO (`ArtworkStore.isValidImage`) e il ridimensionamento sui miss
+  gira in task utility staccati, così le chiamate concorrenti sui metadati non restano bloccate sull’attore.
 - Sfondo automatico (`SteamBackdropChoice`): immagini in formato schermo (Xbox, GOG, TheGamesDB, poi la fan art
   LaunchBox), poi il primo screenshot, per ultimo il banner della libreria Steam ritagliato. I candidati vengono
   sondati in parallelo (al massimo tre alla volta) mantenendo l'ordine di priorità, annullando le sonde residue appena

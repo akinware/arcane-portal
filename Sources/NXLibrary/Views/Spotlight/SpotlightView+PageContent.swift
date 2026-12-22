@@ -205,16 +205,18 @@ extension SpotlightView {
         // Gradient stops do not animate, so the fade lifts by a solid layer
         // fading in over it, along with the glide. The mask reaches past the
         // strip's edges so the focus ring outside a tile shows.
-        .mask(ZStack {
-            LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black, location: 0.3),
-                .init(color: .black.opacity(0.35), location: 0.62),
-                .init(color: .black.opacity(0), location: 0.86)
-            ], startPoint: .top, endPoint: .bottom)
-            Color.black.opacity(stripFull ? 1 : 0)
+        .mask {
+            ZStack {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.3),
+                    .init(color: .black.opacity(0.35), location: 0.62),
+                    .init(color: .black.opacity(0), location: 0.86)
+                ], startPoint: .top, endPoint: .bottom)
+                Color.black.opacity(stripFull ? 1 : 0)
+            }
+            .padding(-canvas.u(16))
         }
-        .padding(-canvas.u(16)))
         // They arrive after the logo, not before it.
         .seleneReveal(delay: 0.6)
         .id(id)

@@ -26,19 +26,19 @@ struct IGDBCredentialsDialog: View {
                 VStack(alignment: .leading, spacing: canvas.u(14)) {
                     setupSteps
                     VStack(alignment: .leading, spacing: canvas.u(6)) {
-                        Text(L10n.text("Client ID")).seleneFont(14).foregroundColor(SeleneTheme.ink60)
+                        Text(L10n.text("Client ID")).seleneFont(14).foregroundStyle(SeleneTheme.ink60)
                         TextField(L10n.text("Client ID"), text: $clientID)
                             .focused($field, equals: .client).onSubmit { field = .secret }
                     }
                     .disabled(checking)
                     VStack(alignment: .leading, spacing: canvas.u(6)) {
-                        Text(L10n.text("Client Secret")).seleneFont(14).foregroundColor(SeleneTheme.ink60)
+                        Text(L10n.text("Client Secret")).seleneFont(14).foregroundStyle(SeleneTheme.ink60)
                         SecureField(L10n.text("Client Secret"), text: $secret)
                             .focused($field, equals: .secret).onSubmit(save)
                     }
                     .disabled(checking)
                     if let message {
-                        Text(message).seleneFont(14).foregroundColor(SeleneTheme.danger)
+                        Text(message).seleneFont(14).foregroundStyle(SeleneTheme.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
@@ -50,11 +50,11 @@ struct IGDBCredentialsDialog: View {
                             NSWorkspace.shared.open(URL(string: "https://api-docs.igdb.com/#account-creation")!)
                         }
                     }
-                    .buttonStyle(.plain).seleneFont(14).foregroundColor(SeleneTheme.focus)
+                    .buttonStyle(.plain).seleneFont(14).foregroundStyle(SeleneTheme.focus)
                 }
                 .textFieldStyle(.plain)
                 .font(.system(size: max(13, canvas.u(17)), design: .monospaced))
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .padding(canvas.u(16))
                 .background(RoundedRectangle(cornerRadius: canvas.u(12)).fill(SeleneTheme.glassLight))
                 .padding(.top, canvas.u(24))
@@ -91,13 +91,13 @@ struct IGDBCredentialsDialog: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, text in
                 HStack(alignment: .top, spacing: canvas.u(9)) {
                     Text("\(index + 1).")
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .frame(width: canvas.u(18), alignment: .leading)
-                    Text(text).foregroundColor(SeleneTheme.ink90)
+                    Text(text).foregroundStyle(SeleneTheme.ink90)
                 }
             }
             Text(L10n.text("Twitch requires a verified email and two-factor authentication."))
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .padding(.top, canvas.u(3))
         }
         .seleneFont(14)

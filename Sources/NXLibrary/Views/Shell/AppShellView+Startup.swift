@@ -179,11 +179,14 @@ extension AppShellView {
         if settings.settings.lastHome != home { settings.settings.lastHome = home }
     }
 
-    /// Open library on the first launch's `found` page; the Steam switch applies with the finish.
-    func finishFromFound(importPorted: Bool) {
+    /// Open library or Windows games on the first launch's `found` page; the Steam switch applies with the finish.
+    func finishFromFound(importPorted: Bool, openWindowsGames: Bool = false) {
         guard viewModel.showSetupCheck, viewModel.firstRunSetup.page == .found else { return }
         viewModel.finishFromFound(importPorted: importPorted)
         router.navigate(to: .library)
+        if openWindowsGames {
+            router.openWindowsGames()
+        }
     }
 
     func chooseFirstGame(usingFolder: Bool) {

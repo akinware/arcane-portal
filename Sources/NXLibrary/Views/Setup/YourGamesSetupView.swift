@@ -152,7 +152,7 @@ struct YourGamesSetupView: View {
         case .folder: onChooseFolder()
         case .back: viewModel.returnToSetupRequirements()
         case .finish: onFinish()
-        case .steamToggle, .portingCard, .openLibrary: break
+        case .steamToggle, .windowsCard, .portingCard, .openLibrary: break
         }
     }
 }
