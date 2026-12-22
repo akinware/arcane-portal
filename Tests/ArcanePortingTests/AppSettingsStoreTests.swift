@@ -322,8 +322,10 @@ final class SettingsSectionTests: XCTestCase {
     func testAllSectionsArePresent() {
         XCTAssertEqual(SettingsSection.allCases.map(\.title), [
             "Search", "Changed", "Start-up", "Navigation", "Spotlight", "Sound & music", "Look", "Controllers",
-            "Online services", "Sources", "Games", "Storage", "Windows & Engines", "Setup and engine", "Keys", "Library", "New games",
-            "Cloud saves", "Storage", "About", "Console"
+            "Online services", "Sources", "Games", "Storage",
+            "Engines & tools", "Storefronts & bridge", "Windows storage",
+            "Setup and engine", "Keys", "Folders & scans", "New games",
+            "Cloud saves", "Build caches", "About", "Console"
         ])
         XCTAssertTrue(SettingsSection.allCases.allSatisfy { !$0.icon.rawValue.isEmpty })
     }
@@ -336,9 +338,12 @@ final class SettingsSectionTests: XCTestCase {
     }
 
     func testPortingSectionsAreNamedWithTheirGroupWhereSearchListsThem() {
-        XCTAssertEqual(SettingsSection.library.place, "Porting · Library")
+        XCTAssertEqual(SettingsSection.gamePort.place, "Windows (GamePort) · Engines & tools")
+        XCTAssertEqual(SettingsSection.gamePortStorefronts.place, "Windows (GamePort) · Storefronts & bridge")
+        XCTAssertEqual(SettingsSection.gamePortStorage.place, "Windows (GamePort) · Windows storage")
+        XCTAssertEqual(SettingsSection.library.place, "Porting · Folders & scans")
         XCTAssertEqual(SettingsSection.games.place, "Porting · New games")
-        XCTAssertEqual(SettingsSection.portingStorage.place, "Porting · Storage")
+        XCTAssertEqual(SettingsSection.portingStorage.place, "Porting · Build caches")
         XCTAssertEqual(SettingsSection.sources.place, "Sources")
         XCTAssertEqual(SettingsSection.look.place, "Look")
         XCTAssertEqual(SettingsSection.storage.place, "Storage")

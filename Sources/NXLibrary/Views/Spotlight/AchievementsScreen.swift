@@ -529,7 +529,7 @@ private struct AchievementsList: View {
         .clipped()
         // The rows fade out above the hints bar, gone before its buttons, and at the top once the list has
         // scrolled: no row sits under a button. No chevrons (maintainer's choice): the fades alone say there is more.
-        .mask(mask(atTop: scroll.state.atTop))
+        .mask { mask(atTop: scroll.state.atTop) }
         .contentShape(Path(CGRect(x: 0, y: 0, width: width,
                                   height: max(0, height - canvas.u(Screen.hintsBand)))))
     }

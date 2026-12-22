@@ -206,4 +206,86 @@ final class SteamMetadataTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), original)
     }
 
+    private func pngData(width: Int = 4, height: Int = 4) -> Data {
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        return image.representation(using: .png, properties: [:])!
+    }
+
+    func testCorruptCachedImageTriggersRedownloadAndReplacesFile() async throws {
+        actor Calls { var count = 0; func bump() { count += 1 } }
+        let calls = Calls(), png = pngData(width: 16, height: 16)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("10/images/cover.png")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("corrupt image bytes".utf8).write(to: file, options: .atomic)
+        let service = SteamMetadataService(directory: root, transport: { _ in
+            await calls.bump()
+            return png
+        })
+        let first = await service.image(appID: 10, slot: .cover)
+        XCTAssertEqual(first, file)
+        let afterFirst = await calls.count
+        XCTAssertEqual(afterFirst, 1)
+        XCTAssertTrue(ArtworkStore.isValidImage(at: file, maximumBytes: 12_582_912))
+        let second = await service.image(appID: 10, slot: .cover)
+        XCTAssertEqual(second, file)
+        let afterSecond = await calls.count
+        XCTAssertEqual(afterSecond, 1)
+    }
+
+    func testValidCachedImageHitDoesNotBlockConcurrentMetadataCalls() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let body = payload()
+        let seeder = SteamMetadataService(directory: root, transport: { _ in body })
+        _ = await seeder.metadata(appID: 10, language: "english")
+        let file = root.appendingPathComponent("10/images/background.png")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let cachedBytes = pngData(width: 1920, height: 1080)
+        try cachedBytes.write(to: file, options: .atomic)
+        let service = SteamMetadataService(directory: root, transport: { _ in
+            XCTFail("Valid cache hits must not hit the network")
+            throw URLError(.notConnectedToInternet)
+        })
+        enum Outcome { case image(URL?), metadata(SteamMetadata?) }
+        let outcomes = await withTaskGroup(of: Outcome.self) { group in
+            for _ in 0..<8 {
+                group.addTask { .image(await service.image(appID: 10, slot: .background)) }
+                group.addTask { .metadata(await service.metadata(appID: 10, language: "english")) }
+            }
+            return await group.reduce(into: [Outcome]()) { $0.append($1) }
+        }
+        let imageURLs = outcomes.compactMap { if case let .image(url) = $0 { return url }; return nil }
+        let metadataItems = outcomes.compactMap { if case let .metadata(item) = $0 { return item }; return nil }
+        XCTAssertEqual(imageURLs.count, 8)
+        XCTAssertTrue(imageURLs.allSatisfy { $0 == file })
+        XCTAssertEqual(metadataItems.count, 8)
+        XCTAssertTrue(metadataItems.allSatisfy { $0.description == "A & B" })
+        XCTAssertEqual(try Data(contentsOf: file), cachedBytes)
+    }
+
+    func testWarmImageCacheHitBenchmark() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("10/images/background.png")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try pngData(width: 1920, height: 1080).write(to: file, options: .atomic)
+        let service = SteamMetadataService(directory: root, transport: { _ in
+            XCTFail("Warm cache hit must not hit the network")
+            throw URLError(.notConnectedToInternet)
+        })
+        measure(metrics: [XCTClockMetric()]) {
+            let done = DispatchSemaphore(value: 0)
+            Task {
+                for _ in 0..<20 {
+                    let url = await service.image(appID: 10, slot: .background)
+                    XCTAssertEqual(url, file)
+                }
+                done.signal()
+            }
+            done.wait()
+        }
+    }
+
 }

@@ -29,6 +29,88 @@ final class BuildServiceTests: XCTestCase {
         XCTAssertLessThan(openFiles() - before, 5, "each failed start must close its log file and both pipes")
     }
 
+    /// Completed builds flush stdout/stderr to the log file and close the log handle and both pipes.
+    func testCompletedBuildWritesLogAndLeavesNoFilesOpen() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("NXLogClose-\(UUID())")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        func openFiles() -> Int { (try? fm.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let service = BuildService()
+        let log = root.appendingPathComponent("build.log")
+        let tempApp = root.appendingPathComponent("t.app")
+        let finalApp = root.appendingPathComponent("f.app")
+        let script = root.appendingPathComponent("build.sh")
+        try """
+        #!/bin/sh
+        printf 'out-line\\n'
+        printf 'err-line\\n' >&2
+        mkdir -p "$1/Contents"
+        printf '<plist><dict/></plist>' > "$1/Contents/Info.plist"
+        exit 0
+        """.write(to: script, atomically: true, encoding: .utf8)
+        func runOnce() throws -> BuildResult? {
+            let done = expectation(description: "build finished")
+            var result: BuildResult?
+            service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                arguments: [script.path, tempApp.path],
+                                                environment: [:], workingDirectory: root),
+                          logURL: log, tempApp: tempApp, finalApp: finalApp, eventHandler: { _ in },
+                          completion: { result = $0; done.fulfill() })
+            wait(for: [done], timeout: 10)
+            return result
+        }
+        XCTAssertEqual(try runOnce()?.success, true)
+        let text = try String(contentsOf: log, encoding: .utf8)
+        XCTAssertTrue(text.contains("out-line"))
+        XCTAssertTrue(text.contains("err-line"))
+        let before = openFiles()
+        for _ in 0..<20 { XCTAssertEqual(try runOnce()?.success, true) }
+        XCTAssertLessThan(openFiles() - before, 5, "each completed build must close its log file and both pipes")
+    }
+
+    /// Cancelled builds close their log file and both output pipes before signaling completion.
+    func testCancelledBuildLeavesNoFilesOpen() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("NXCancelClose-\(UUID())")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        func openFiles() -> Int { (try? fm.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let service = BuildService()
+        let log = root.appendingPathComponent("build.log")
+        let readyFile = root.appendingPathComponent("ready")
+        let script = root.appendingPathComponent("cancel-fd.sh")
+        try """
+        #!/bin/sh
+        printf 'started\\n'
+        : > "$1"
+        exec /bin/sleep 30
+        """.write(to: script, atomically: true, encoding: .utf8)
+        func cancelOnce() throws -> BuildResult? {
+            try? fm.removeItem(at: readyFile)
+            let done = expectation(description: "cancelled build finished")
+            var result: BuildResult?
+            service.start(command: BuildCommand(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                arguments: [script.path, readyFile.path],
+                                                environment: [:], workingDirectory: root),
+                          logURL: log, tempApp: root.appendingPathComponent("t.app"),
+                          finalApp: root.appendingPathComponent("f.app"), eventHandler: { _ in },
+                          completion: { result = $0; done.fulfill() })
+            let deadline = Date().addingTimeInterval(5)
+            while !fm.fileExists(atPath: readyFile.path), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            XCTAssertTrue(fm.fileExists(atPath: readyFile.path), "build script did not start in time")
+            service.cancel()
+            wait(for: [done], timeout: 10)
+            return result
+        }
+        XCTAssertEqual(try cancelOnce()?.cancelled, true)
+        let before = openFiles()
+        for _ in 0..<20 { XCTAssertEqual(try cancelOnce()?.cancelled, true) }
+        XCTAssertLessThan(openFiles() - before, 5, "each cancelled build must close its log file and both pipes")
+    }
+
     func testDestinationDisconnectedDuringBuildKeepsTheReadyAppWithoutRecreatingTheFolder() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("NXDisconnected-\(UUID())")

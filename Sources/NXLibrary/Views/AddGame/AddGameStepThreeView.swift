@@ -529,13 +529,13 @@ struct PortingLogBox: View {
                 .padding(.bottom, canvas.u(12))
             }
             .scrollIndicators(.hidden)
-            .mask(
+            .mask {
                 VStack(spacing: 0) {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: canvas.u(36))
                     Color.black
                 }
-            )
+            }
             .onAppear { if let last = recent.last { proxy.scrollTo(last.id, anchor: .bottom) } }
             .onChange(of: logs.count) {
                 guard let last = logs.last else { return }

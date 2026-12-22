@@ -78,18 +78,20 @@ struct SessionCardView: View {
                     .clipped()
                     .opacity(0.42)
                     // Faint on the right, gone under the words on the left.
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0.15),
-                                                 .init(color: .black, location: 0.85)],
-                                         startPoint: .leading, endPoint: .trailing))
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0.15),
+                                               .init(color: .black, location: 0.85)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
             }
             HStack(spacing: canvas.u(16)) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L10n.text("Session ended"))
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink.opacity(0.62))
+                        .foregroundStyle(SeleneTheme.ink.opacity(0.62))
                     Text(summary.gameName)
                         .seleneFont(22, .semibold)
-                        .foregroundColor(SeleneTheme.ink)
+                        .foregroundStyle(SeleneTheme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.top, canvas.u(2))
@@ -98,7 +100,7 @@ struct SessionCardView: View {
                         figure(summary.thisSession, L10n.text("this session"))
                         Text("·")
                             .seleneFont(18)
-                            .foregroundColor(SeleneTheme.ink.opacity(0.45))
+                            .foregroundStyle(SeleneTheme.ink.opacity(0.45))
                         figure(summary.total, L10n.text("total"))
                     }
                 }
@@ -143,10 +145,10 @@ struct SessionCardView: View {
         HStack(alignment: .lastTextBaseline, spacing: canvas.u(7)) {
             Text(value)
                 .seleneFont(20, .semibold)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
             Text(L10n.text(label))
                 .seleneFont(15)
-                .foregroundColor(SeleneTheme.ink.opacity(0.6))
+                .foregroundStyle(SeleneTheme.ink.opacity(0.6))
         }
         .lineLimit(1)
         .fixedSize()

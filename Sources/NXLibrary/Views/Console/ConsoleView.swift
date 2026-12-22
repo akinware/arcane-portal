@@ -283,7 +283,7 @@ struct ConsoleView: View {
                 .padding(.vertical, canvas.u(16))
             }
             .scrollIndicators(.hidden)
-            .mask(
+            .mask {
                 VStack(spacing: 0) {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: canvas.u(14))
@@ -291,7 +291,7 @@ struct ConsoleView: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                         .frame(height: canvas.u(14))
                 }
-            )
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(SeleneTheme.glassLight))
             .onAppear { scrollToEnd(proxy, animated: false) }
