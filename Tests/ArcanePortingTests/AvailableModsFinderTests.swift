@@ -100,8 +100,7 @@ final class AvailableModsFinderTests: XCTestCase {
         profile(1, files: [(11, ["romfs/a.bin"])])
         profile(2, files: [(21, ["romfs/a.bin"])])
         let mods = try await collect(finder(want: 1, installed: [1, 2]))
-        XCTAssertEqual(mods.count, 2)
-        XCTAssertEqual(Set(mods.map(\.id)), [1, 2])
+        XCTAssertEqual(mods.map(\.id), [1, 2])
     }
 
     /// An installed mod that no longer works or is gone from GameBanana stays out, and the others still come.
@@ -117,10 +116,9 @@ final class AvailableModsFinderTests: XCTestCase {
     func testStopsAtWant() async throws {
         page([1, 2, 3, 4, 5], complete: false)
         for id in 1...5 { profile(id, files: [(id * 10, ["romfs/a"])]) }
-        let mods = try await collect(finder(want: 2))
-        XCTAssertEqual(mods.count, 2)
-        XCTAssertEqual(Set(mods.map(\.id)).count, 2)
-        XCTAssertTrue(Set(mods.map(\.id)).isSubset(of: Set(1...5)))
+        let mods = try await collect(finder(want: 2)).sorted { $0.rank < $1.rank }
+        XCTAssertEqual(mods.map(\.id), [1, 2])
+        XCTAssertEqual(mods.map(\.rank), [0, 1])
         XCTAssertEqual(http.count("_nPage=2&"), 0)
     }
 
@@ -160,17 +158,103 @@ final class AvailableModsFinderTests: XCTestCase {
         XCTAssertEqual(Set(arrived.prefix(2)), [2, 3])
     }
 
-    func testWantCancelsRemainingSlowModsOnCurrentPage() async throws {
+    func testWantCancelsRemainingSlowLowerRankedModsOnCurrentPage() async throws {
         page([1, 2, 3], complete: false)
         profile(1, files: [(11, ["romfs/a.bin"])])
         profile(2, files: [(21, ["romfs/b.bin"])])
         profile(3, files: [(31, ["romfs/c.bin"])])
-        http.delay("itemid=11&", nanoseconds: 500_000_000)
+        http.delay("itemid=31&", nanoseconds: 500_000_000)
         let start = Date()
-        let mods = try await collect(finder(want: 2))
+        let mods = try await collect(finder(want: 2)).sorted { $0.rank < $1.rank }
         let elapsed = Date().timeIntervalSince(start)
-        XCTAssertEqual(Set(mods.map(\.id)), [2, 3])
-        XCTAssertLessThan(elapsed, 0.35, "reaching want should cancel remaining slow tasks on the page")
+        XCTAssertEqual(mods.map(\.id), [1, 2])
+        XCTAssertEqual(mods.map(\.rank), [0, 1])
+        XCTAssertLessThan(elapsed, 0.35, "reaching want should cancel remaining lower-ranked slow tasks on the page")
+        XCTAssertEqual(http.count("_nPage=2&"), 0)
+    }
+
+    func testSlowHigherRankedValidModIsNotDisplacedByFasterLowerRankedMods() async throws {
+        defer { http.releaseAll() }
+        page([1, 2, 3], complete: false)
+        profile(1, files: [(11, ["romfs/a.bin"])])
+        profile(2, files: [(21, ["romfs/b.bin"])])
+        profile(3, files: [(31, ["romfs/c.bin"])])
+        http.hold("itemid=11&")
+        http.hold("itemid=21&")
+        http.hold("itemid=31&")
+        let finder = self.finder(want: 2)
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("Core/Item/Data", count: 3)
+        http.release("itemid=21&")
+        http.release("itemid=31&")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(http.cancelled.contains(where: { $0.contains("itemid=11&") }),
+                       "rank 0 probe must not be cancelled while it can still displace rank 2")
+        http.release("itemid=11&")
+        let mods = try await task.value.sorted { $0.rank < $1.rank }
+        XCTAssertEqual(mods.map(\.id), [1, 2])
+        XCTAssertEqual(mods.map(\.rank), [0, 1])
+        XCTAssertEqual(http.count("_nPage=2&"), 0)
+    }
+
+    func testInvalidSlowHigherRankedModAllowsLowerRankedModToFinalize() async throws {
+        defer { http.releaseAll() }
+        page([1, 2, 3], complete: false)
+        profile(1, files: [(11, ["exefs/main.npdm"])])
+        profile(2, files: [(21, ["romfs/b.bin"])])
+        profile(3, files: [(31, ["romfs/c.bin"])])
+        http.hold("itemid=11&")
+        http.hold("itemid=21&")
+        http.hold("itemid=31&")
+        let finder = self.finder(want: 2)
+        let task = Task { try await self.collect(finder) }
+        await http.waitForRequests("Core/Item/Data", count: 3)
+        http.release("itemid=21&")
+        http.release("itemid=31&")
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        http.release("itemid=11&")
+        let mods = try await task.value.sorted { $0.rank < $1.rank }
+        XCTAssertEqual(mods.map(\.id), [2, 3])
+        XCTAssertEqual(mods.map(\.rank), [1, 2])
+        XCTAssertEqual(http.count("_nPage=2&"), 0)
+    }
+
+    func testSlowHighRankedValidModWithCandidatesExceedingWantStreamsNonDisplaceableAndStopsPastCutoff() async throws {
+        defer { http.releaseAll() }
+        page([1, 2, 3, 4, 5, 6, 7], complete: false)
+        for id in 1...7 { profile(id, files: [(id * 10 + 1, ["romfs/a.bin"])]) }
+        for fileID in [11, 21, 31, 41, 51, 61] { http.hold("itemid=\(fileID)&") }
+        let finder = self.finder(want: 3)
+        let arrivalTask = Task { () -> ([Int], [AvailableMod]) in
+            var firstTwo: [Int] = []
+            var all: [AvailableMod] = []
+            for try await mod in finder.stream(gameID: 6376) {
+                all.append(mod)
+                if all.count <= 2 { firstTwo.append(mod.id) }
+            }
+            return (firstTwo, all)
+        }
+        await http.waitForRequests("Core/Item/Data", count: 4)
+        XCTAssertEqual(http.count("Mod/5/ProfilePage"), 0, "bounded probing should start at most 4 candidates initially")
+        http.release("itemid=21&")
+        http.release("itemid=31&")
+        await http.waitForRequests("itemid=51&")
+        await http.waitForRequests("itemid=61&")
+        http.release("itemid=41&")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(http.cancelled.contains(where: { $0.contains("itemid=11&") }),
+                       "rank 0 probe must not be cancelled even after 3 lower-ranked valid mods resolve")
+        XCTAssertEqual(http.count("Mod/7/ProfilePage"), 0,
+                       "candidates past the cutoff must not start once enough valid mods are resolved")
+        http.release("itemid=11&")
+        await http.waitForCancelled("itemid=51&")
+        await http.waitForCancelled("itemid=61&")
+        let (firstTwo, all) = try await arrivalTask.value
+        XCTAssertEqual(Set(firstTwo), [2, 3], "ranks 1 and 2 cannot be displaced from top 3 and should stream before rank 0 resolves")
+        let ordered = all.sorted { $0.rank < $1.rank }
+        XCTAssertEqual(ordered.map(\.id), [1, 2, 3])
+        XCTAssertEqual(ordered.map(\.rank), [0, 1, 2])
+        XCTAssertEqual(http.count("Mod/7/ProfilePage"), 0)
         XCTAssertEqual(http.count("_nPage=2&"), 0)
     }
 
@@ -288,21 +372,21 @@ final class AvailableModsFinderTests: XCTestCase {
         profile(1, files: [(11, ["romfs/a.bin"])])
         profile(2, files: [(21, ["romfs/b.bin"])])
         profile(3, files: [(31, ["romfs/c.bin"])])
-        http.hold("itemid=11&", releaseOnCancel: false)
+        http.hold("itemid=11&")
         http.hold("itemid=21&")
-        http.hold("itemid=31&")
+        http.hold("itemid=31&", releaseOnCancel: false)
         let finder = self.finder(want: 2)
         let task = Task { try await self.collect(finder) }
-        await http.waitForRequests("itemid=11&")
-        http.release("itemid=21&")
-        http.release("itemid=31&")
-        await http.waitForCancelled("itemid=11&")
+        await http.waitForRequests("itemid=31&")
         http.release("itemid=11&")
-        let mods = try await task.value
-        XCTAssertEqual(mods.count, 2)
-        XCTAssertEqual(Set(mods.map(\.id)), [2, 3])
+        http.release("itemid=21&")
+        await http.waitForCancelled("itemid=31&")
+        http.release("itemid=31&")
+        let mods = try await task.value.sorted { $0.rank < $1.rank }
+        XCTAssertEqual(mods.map(\.id), [1, 2])
+        XCTAssertEqual(mods.map(\.rank), [0, 1])
         XCTAssertEqual(http.count("_nPage=2&"), 0)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cache/listing/11.json").path),
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cache/listing/31.json").path),
                        "a stale archive probe completing after cancellation must not populate the cache")
     }
 

@@ -127,27 +127,69 @@ public struct AvailableModsFinder: Sendable {
 
     /// The list, most downloaded first; returns the rank after the last mod it read.
     private func scan(gameID: Int, yield: (AvailableMod) -> Void) async throws -> Int {
+        enum ProbeState {
+            case pending
+            case valid(AvailableMod)
+            case yielded
+            case invalid
+        }
         var found = 0, scanned = 0, page = 1
+        let limit = 4
         while found < want, scanned < maxScanned, !Task.isCancelled {
             let result = try await client.modPage(gameID: gameID, page: page, perPage: perPage)
             let batch = Array(result.records.prefix(maxScanned - scanned))
             let start = scanned
             scanned += batch.count
-            try await withThrowingTaskGroup(of: AvailableMod?.self) { group in
-                for (offset, summary) in batch.enumerated() where ModSupport.isVisible(summary) {
-                    group.addTask { try await check(summary, rank: start + offset) }
-                }
-                for try await mod in group {
-                    if Task.isCancelled {
-                        group.cancelAll()
-                        break
+            let candidates: [(rank: Int, summary: GameBananaModSummary)] = batch.enumerated().compactMap { offset, summary in
+                ModSupport.isVisible(summary) ? (start + offset, summary) : nil
+            }
+            if !candidates.isEmpty {
+                let pageTarget = want - found
+                var states = Array(repeating: ProbeState.pending, count: candidates.count)
+                var resolvedValid = 0
+                try await withThrowingTaskGroup(of: (Int, AvailableMod?).self) { group in
+                    var next = 0
+                    func addNext() {
+                        guard next < candidates.count, resolvedValid < pageTarget, !Task.isCancelled else { return }
+                        let index = next
+                        let candidate = candidates[index]
+                        next += 1
+                        group.addTask { (index, try await check(candidate.summary, rank: candidate.rank)) }
                     }
-                    guard let mod else { continue }
-                    yield(mod)
-                    found += 1
-                    if found >= want {
-                        group.cancelAll()
-                        break
+                    for _ in 0..<min(limit, candidates.count) { addNext() }
+                    for try await (index, mod) in group {
+                        if Task.isCancelled {
+                            group.cancelAll()
+                            break
+                        }
+                        if let mod {
+                            states[index] = .valid(mod)
+                            resolvedValid += 1
+                        } else {
+                            states[index] = .invalid
+                        }
+                        var possibleBefore = 0
+                        for i in 0..<states.count {
+                            switch states[i] {
+                            case .yielded, .pending:
+                                possibleBefore += 1
+                            case .valid(let verified):
+                                if possibleBefore < pageTarget {
+                                    states[i] = .yielded
+                                    yield(verified)
+                                    found += 1
+                                }
+                                possibleBefore += 1
+                            case .invalid:
+                                break
+                            }
+                            if possibleBefore >= pageTarget { break }
+                        }
+                        if found >= want {
+                            group.cancelAll()
+                            break
+                        }
+                        addNext()
                     }
                 }
             }
