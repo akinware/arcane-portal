@@ -7,44 +7,37 @@ extension GameOptionsView {
     // MARK: - Input
 
     /// Nothing in the panel takes key focus, so `onMoveCommand` cannot be relied on:
-    /// a monitor maps arrows, Return/Space and Esc, and turns the wheel into steps.
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
-            guard viewModel.gameForSettingsSheet?.id == game.id,
-                  viewModel.allowsScreenInput,
-                  !NativeMenuCommands.shared.isTracking,
-                  !panelOpen,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            if event.type == .scrollWheel { return scroll(with: event) }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            switch event.keyCode {
-            case 126: navigate(by: -1)
-            case 125: navigate(by: 1)
-            case 123: horizontal(by: -1)
-            case 124: horizontal(by: 1)
-            case 36, 76, 49: activateFocused()
-            case 53: back()
-            case 16: toggleInfo()   // Y
-            default: return event
-            }
-            return nil
-        }
+    /// shared local monitors map arrows, Return/Space and Esc, and turn the wheel into steps.
+    var canHandleOptionsInput: Bool {
+        viewModel.gameForSettingsSheet?.id == game.id &&
+        viewModel.allowsScreenInput &&
+        !panelOpen
     }
 
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+    func handleOptionsKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeSecondaryShortcuts: true,
+            override: { _, mapped in
+                mapped == .secondaryAction ? nil : mapped
+            }
+        ) else { return event }
+        switch action {
+        case .navigateUp: navigate(by: -1)
+        case .navigateDown: navigate(by: 1)
+        case .navigateLeft: horizontal(by: -1)
+        case .navigateRight: horizontal(by: 1)
+        case .confirm: activateFocused()
+        case .cancel: back()
+        case .contextAction: toggleInfo()   // Y
+        default: return event
+        }
+        return nil
     }
 
     /// The list scrolls natively; 0.3 s after the last wheel or trackpad event
     /// (momentum included) the focus settles on a row in view.
-    private func scroll(with event: NSEvent) -> NSEvent? {
+    func scroll(with event: NSEvent) -> NSEvent? {
         guard confirm == nil else { return nil }
         scrollBox.settle?.cancel()
         scrollBox.window = event.window

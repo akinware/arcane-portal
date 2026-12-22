@@ -29,7 +29,7 @@ struct SelenePromptBadge: View {
             let label = ButtonPrompts.label(button, style: style, connected: pad)
             Text(label)
                 .font(.system(size: canvas.u(height * 0.43), weight: .bold))
-                .foregroundColor(SeleneTheme.scrim)
+                .foregroundStyle(SeleneTheme.scrim)
                 .padding(.horizontal, canvas.u(height * 0.27))
                 .frame(minWidth: canvas.u(height), minHeight: canvas.u(height))
                 .background(RoundedRectangle(cornerRadius: canvas.u(height / 2), style: .continuous)
@@ -49,7 +49,7 @@ struct SelenePromptBadge: View {
         } else {
             Image(systemName: cleanGlyph(symbol))
                 .font(.system(size: canvas.u(height * 0.5), weight: .bold))
-                .foregroundColor(SeleneTheme.scrim)
+                .foregroundStyle(SeleneTheme.scrim)
                 .frame(minWidth: canvas.u(height), minHeight: canvas.u(height))
                 .background(Circle().fill(SeleneTheme.ink))
                 .accessibilityLabel(ButtonPrompts.label(button, style: style, connected: pad))
@@ -76,7 +76,7 @@ struct SelenePromptBadge: View {
                     .font(.system(size: canvas.u(height * (text.count > 2 ? 0.4 : 0.47)), weight: .semibold))
             }
         }
-        .foregroundColor(SeleneTheme.scrim)
+        .foregroundStyle(SeleneTheme.scrim)
         .padding(.horizontal, canvas.u(height * 0.24))
         .frame(minWidth: canvas.u(height), minHeight: canvas.u(height))
         .background(RoundedRectangle(cornerRadius: canvas.u(height * 0.24), style: .continuous)

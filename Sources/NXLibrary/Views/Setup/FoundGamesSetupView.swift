@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 import NXLibraryCore
 
-/// The first launch's first page: what is already on the Mac (Steam, ported apps), the Porting card and
-/// Open library. It reads without changing anything; the switches apply only on Open library.
+/// The first launch's first page: what is already on the Mac (Steam, Windows games, ported apps), the Porting card and
+/// Open library. It reads without changing anything; the switches apply only on Open library or Windows games.
 struct FoundGamesSetupView: View {
     @Environment(\.seleneCanvas) var canvas
     @Environment(\.seleneReduceMotion) var reduceMotion
@@ -11,6 +11,7 @@ struct FoundGamesSetupView: View {
     let steamRoot: URL
     /// The Steam switch lives in `FirstRunSetup`, so it survives the Porting path; the shell applies it.
     let onOpenLibrary: (_ importPorted: Bool) -> Void
+    let onOpenWindowsGames: (_ importPorted: Bool) -> Void
 
     @StateObject var reader = FirstRunFindingsReader()
     @State var focus: FirstRunSetup.Focus = .initialOnFound
@@ -30,8 +31,15 @@ struct FoundGamesSetupView: View {
     private var subtitle: String {
         if isReading { return L10n.text("Arcane Portal reads Steam, CrossOver and your Game apps folder without changing anything. You can open the library now and add sources later in Settings.") }
         return findings?.isEmpty == true
-            ? L10n.text("Steam, Windows and ported games aren't here yet. Add them later from Settings → Sources, Windows & Engines or with Porting.")
+            ? L10n.text("No games are here yet. Start with Windows games or Porting below, or open the library now.")
             : L10n.text("Arcane Portal looked without changing anything. Choose what goes in your library.")
+    }
+
+    private var windowsDetail: String {
+        if let windows = findings?.windowsGameCount, windows > 0 {
+            return L10n.count("%lld found in CrossOver, Mac Steam, Highball or GamePort. They're in your library.", windows)
+        }
+        return L10n.text("Set up GamePort, Steam and PC stores to play Windows games on your Mac.")
     }
 
     var body: some View {
@@ -60,12 +68,11 @@ struct FoundGamesSetupView: View {
                                      focused: focus == .steamToggle,
                                      onHover: { move(to: .steamToggle) }) { activate(.steamToggle) }
                     }
-                    if let windows = findings?.windowsGameCount, windows > 0 {
-                        SetupCardRow(title: L10n.text("Windows games"),
-                                     detail: L10n.count("%lld found in CrossOver, Mac Steam, Highball or GamePort. They're in your library.", windows),
-                                     icon: .gamepad, trailing: .none, height: 84, focused: false) {}
-                            .allowsHitTesting(false)
-                    }
+                    SetupCardRow(title: L10n.text("Windows games"),
+                                 detail: windowsDetail,
+                                 icon: .gamepad,
+                                 focused: focus == .windowsCard,
+                                 onHover: { move(to: .windowsCard) }) { activate(.windowsCard) }
                     if portedCount > 0 {
                         SetupCardRow(title: L10n.format("Already ported: %@", [String(portedCount)]),
                                      detail: L10n.text("They're in your library."),

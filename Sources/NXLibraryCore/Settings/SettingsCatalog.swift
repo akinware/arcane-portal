@@ -151,9 +151,46 @@ public enum SettingsCatalog {
         action("artworkCache", .storage, "Artwork cache", "Clear downloaded images; manual picks are kept."),
         action("saveBackups", .storage, "Save backups", "Open the folder of verified per-game backups."),
 
-        // Windows (GamePort)
-        action("gamePort", .gamePort, "Windows games",
-               "Engines, CrossOver, Steam Bridge, in-app Steam downloads with QR sign-in, and Epic and GOG."),
+        // Windows (GamePort) · Engines & tools
+        action("gp-setup", .gamePort, "1-Click Guided Setup",
+               "Installs the default Windows engine and prepares the shared Steam base."),
+        action("gp-engines", .gamePort, "Windows engines",
+               "Install, reinstall, or choose the default SHA-256 verified Windows engine."),
+        action("gp-import-engine", .gamePort, "Import engine manifest…",
+               "Install a custom CrossOver, WineHQ, or ARM64/FEX JSON manifest."),
+        action("gp-d3dmetal", .gamePort, "Apple D3DMetal Licence (DirectX 12)",
+               "Required to use Apple's Game Porting Toolkit D3DMetal renderer for DirectX 12 games."),
+        action("gp-x87", .gamePort, "x87sidecar",
+               "Rosetta x87 JIT — accelerates 32-bit and DirectX 9 games under Rosetta."),
+        action("gp-aarchx", .gamePort, "AArchX",
+               "Experimental macOS 26+ No-Rosetta runner."),
+        action("gp-telemetry", .gamePort, "Share anonymous RAM-tier FPS results",
+               "Anonymous compatibility telemetry: sends chip, RAM tier, renderer, and FPS verdicts — never Steam ID, username, or paths."),
+
+        // Windows (GamePort) · Storefronts & bridge
+        action("gp-epic", .gamePortStorefronts, "Epic Games",
+               "Native arm64 Epic Games (legendary) downloader and launcher — zero Epic Launcher in RAM."),
+        action("gp-gog", .gamePortStorefronts, "GOG",
+               "Native arm64 DRM-free GOG (gogdl) downloader — launches directly with zero GOG Galaxy."),
+        action("gp-bridge", .gamePortStorefronts, "Clean-Room Mac Steam Bridge",
+               "GamePort Steam Bridge connecting Windows games to Mac Steam without Windows Steam."),
+        action("gp-stop-all", .gamePortStorefronts, "Stop All Windows Apps",
+               "Quits Windows Steam, games and any Wine processes still running in the background, in every profile and CrossOver bottle."),
+        action("gp-steam-downloads", .gamePortStorefronts, "In-App Steam Downloads",
+               "Downloads Windows Steam games inside Arcane Portal with Steam Mobile App QR sign-in."),
+        action("gp-obelisk", .gamePortStorefronts, "Obelisk",
+               "Optional Linux anti-cheat runner (Rocket League, Elden Ring online)."),
+        action("gp-siliconium", .gamePortStorefronts, "Siliconium",
+               "Optional dedicated classic Call of Duty / Plutonium / IW4X app."),
+        action("gp-crossover", .gamePortStorefronts, "CrossOver (0 MB System Engine)",
+               "Optional: if installed in /Applications, GamePort uses CrossOver directly with 0 MB engine download."),
+
+        // Windows (GamePort) · Windows storage
+        action("gp-storage-move", .gamePortStorage, "GamePort data folder",
+               "Move GamePort games, engines and Windows data to an external APFS SSD or another drive."),
+        action("gp-storage", .gamePortStorage, "Use Another Folder…",
+               "Switches to another GamePort data folder on an internal or external APFS drive without moving anything."),
+
         action("console", .console, "Console", "View, search and copy logs."),
 
         // About
@@ -161,6 +198,19 @@ public enum SettingsCatalog {
         action("appUpdates", .about, "App updates", "Check now, update or read release notes."),
         action("projectDocs", .about, "Open project docs", "Open the project documentation."),
     ]
+
+    /// External change IDs for Windows (GamePort) preferences stored outside `AppSettings`.
+    public static func windowsExternalChanges(
+        hasCustomStorage: Bool,
+        gptkAccepted: Bool,
+        telemetryEnabled: Bool
+    ) -> Set<String> {
+        var changes = Set<String>()
+        if hasCustomStorage { changes.insert("gp-storage-move") }
+        if gptkAccepted { changes.insert("gp-d3dmetal") }
+        if !telemetryEnabled { changes.insert("gp-telemetry") }
+        return changes
+    }
 
     public static func changed(in settings: AppSettings, externalChanges: Set<String> = [],
                                rows: [SettingDescriptor]) -> [SettingDescriptor] {

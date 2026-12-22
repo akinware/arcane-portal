@@ -171,6 +171,76 @@ final class SteamAchievementRarityTests: XCTestCase {
         XCTAssertNil(icon)
     }
 
+    func testCorruptCachedIconTriggersRedownload() async throws {
+        let calls = Calls(), png = try Self.png()
+        let file = root.appendingPathComponent("7/achievements/ab.jpg")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("corrupt icon bytes".utf8).write(to: file, options: .atomic)
+        let service = SteamMetadataService(directory: root, transport: { _ in
+            await calls.bump()
+            return png
+        })
+        let first = await service.achievementIcon(appID: 7, file: "ab.jpg")
+        XCTAssertEqual(first, file)
+        let afterFirst = await calls.count
+        XCTAssertEqual(afterFirst, 1)
+        XCTAssertTrue(ArtworkStore.isValidImage(at: file, maximumBytes: 2_097_152))
+        let second = await service.achievementIcon(appID: 7, file: "ab.jpg")
+        XCTAssertEqual(second, file)
+        let afterSecond = await calls.count
+        XCTAssertEqual(afterSecond, 1)
+    }
+
+    func testValidCachedIconSkipsReencodingAndAllowsConcurrentMetadata() async throws {
+        let png = try Self.png()
+        let metadataBody = Data(#"{"7":{"success":true,"data":{"steam_appid":7,"short_description":"Cached"}}}"#.utf8)
+        _ = await SteamMetadataService(directory: root, transport: { _ in metadataBody }).metadata(appID: 7, language: "english")
+        let file = root.appendingPathComponent("7/achievements/ab.jpg")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try png.write(to: file, options: .atomic)
+        let service = SteamMetadataService(directory: root, transport: { _ in
+            XCTFail("Valid cache hits must not hit the network")
+            throw URLError(.notConnectedToInternet)
+        })
+        enum Outcome { case icon(URL?), metadata(SteamMetadata?) }
+        let outcomes = await withTaskGroup(of: Outcome.self) { group in
+            for _ in 0..<8 {
+                group.addTask { .icon(await service.achievementIcon(appID: 7, file: "ab.jpg")) }
+                group.addTask { .metadata(await service.metadata(appID: 7, language: "english")) }
+            }
+            return await group.reduce(into: [Outcome]()) { $0.append($1) }
+        }
+        let iconURLs = outcomes.compactMap { if case let .icon(url) = $0 { return url }; return nil }
+        let metadataItems = outcomes.compactMap { if case let .metadata(item) = $0 { return item }; return nil }
+        XCTAssertEqual(iconURLs.count, 8)
+        XCTAssertTrue(iconURLs.allSatisfy { $0 == file })
+        XCTAssertEqual(metadataItems.count, 8)
+        XCTAssertTrue(metadataItems.allSatisfy { $0.description == "Cached" })
+        XCTAssertEqual(try Data(contentsOf: file), png)
+    }
+
+    func testWarmAchievementIconCacheHitBenchmark() throws {
+        let png = try Self.png()
+        let file = root.appendingPathComponent("7/achievements/ab.jpg")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try png.write(to: file, options: .atomic)
+        let service = SteamMetadataService(directory: root, transport: { _ in
+            XCTFail("Warm cache hit must not hit the network")
+            throw URLError(.notConnectedToInternet)
+        })
+        measure(metrics: [XCTClockMetric()]) {
+            let done = DispatchSemaphore(value: 0)
+            Task {
+                for _ in 0..<20 {
+                    let url = await service.achievementIcon(appID: 7, file: "ab.jpg")
+                    XCTAssertEqual(url, file)
+                }
+                done.signal()
+            }
+            done.wait()
+        }
+    }
+
     private static func png() throws -> Data {
         let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

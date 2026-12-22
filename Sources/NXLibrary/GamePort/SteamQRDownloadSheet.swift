@@ -41,7 +41,6 @@ struct SteamQRDownloadSheet: View {
 
     @State private var selectedEntryID: UUID?
     @State private var focusedButtonIndex = 0
-    @State private var keyMonitor: Any?
 
     private var selectedEntry: DownloadQueueEntry? {
         if let id = selectedEntryID, let match = queue.entries.first(where: { $0.id == id }) {
@@ -184,9 +183,7 @@ struct SteamQRDownloadSheet: View {
         }
         .onAppear {
             syncSelection()
-            installKeyMonitor()
         }
-        .onDisappear(perform: removeKeyMonitor)
         .onChange(of: queue.entries.map(\.id)) { _, _ in
             syncSelection()
         }
@@ -194,6 +191,11 @@ struct SteamQRDownloadSheet: View {
             if focusedButtonIndex >= count {
                 focusedButtonIndex = max(0, count - 1)
             }
+        }
+        .onLocalKeyDown(isEnabled: canHandleInput) { event in
+            guard let action = KeyDownActionMapper.action(for: event) else { return event }
+            handleGamepad(action)
+            return nil
         }
         .onExitCommand { hideOverlay() }
         .onReceive(NotificationCenter.default.publisher(for: gamepad)) { note in
@@ -662,32 +664,6 @@ struct SteamQRDownloadSheet: View {
         default:
             break
         }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard canHandleInput(),
-                  !NativeMenuCommands.shared.isTracking,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 126: handleGamepad(.navigateUp)
-            case 125: handleGamepad(.navigateDown)
-            case 123: handleGamepad(.navigateLeft)
-            case 124: handleGamepad(.navigateRight)
-            case 36, 76, 49: handleGamepad(.confirm)
-            case 53: handleGamepad(.cancel)
-            default: return event
-            }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }
 

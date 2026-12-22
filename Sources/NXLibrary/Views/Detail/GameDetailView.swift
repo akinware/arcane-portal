@@ -40,7 +40,6 @@ struct GameDetailView: View {
     @State var expanded = false
     /// Wikipedia's introduction when the store text is in another language (`WikipediaAbout`).
     @State var wikipediaAbout: WikipediaAbout?
-    @State var keyMonitor: Any?
     @State var wheel = DetailsWheel()
     @State var cache = DetailsModelCache()
     /// "Cheats on" under the title, read from the app's files where they can change (`reloadCheats`), never per draw.
@@ -149,7 +148,7 @@ struct GameDetailView: View {
                 .clipped()
                 .offset(x: canvas.stageOrigin.x, y: canvas.stageOrigin.y)
                 .frame(width: canvas.size.width, height: canvas.size.height, alignment: .topLeading)
-                .mask(pageMask)
+                .mask { pageMask }
                 .contentShape(Path(CGRect(x: 0, y: 0, width: canvas.size.width,
                                           height: max(0, canvas.size.height - canvas.u(SeleneBottomScrim.contentClearance)))))
             // Anchor to the window, like Settings and Home, rather than the centred 16:9 stage.
@@ -171,9 +170,10 @@ struct GameDetailView: View {
         .onChange(of: viewModel.portingPills(game).count) { focus.setPillLimit($1) }
         .onDisappear {
             modsHost.stop()
-            removeKeyMonitor()
             router.isScreenshotViewerOpen = false
         }
+        .onLocalKeyDown(isEnabled: { canHandleDetailInput }, perform: handleDetailKeyDown)
+        .onLocalScrollWheel(isEnabled: { canHandleDetailInput }, perform: handleWheel)
         .onChange(of: viewer != nil) { router.isScreenshotViewerOpen = $1 }
         .onChange(of: model.bands) { settleFocus(model.bands) }
         // Game options (its Mods or Cheats panel) closing, or Arcane coming back from Finder, re-reads mods and cheats.
@@ -182,10 +182,7 @@ struct GameDetailView: View {
             reloadMods()
             reloadCheats()
         }
-        // The key monitor captures this view's value: reinstall it when the game changes.
         .onChange(of: game) {
-            removeKeyMonitor()
-            installKeyMonitor()
             reloadMods()
             reloadCheats()
             startGameBanana()
@@ -371,7 +368,6 @@ struct GameDetailView: View {
     // MARK: - Lifecycle
 
     private func appear() {
-        installKeyMonitor()
         router.isSearchPresented = false
         store.loadStoreMetadata(for: game)
         reloadMods()

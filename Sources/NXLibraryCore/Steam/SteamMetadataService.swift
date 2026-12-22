@@ -164,10 +164,18 @@ public actor SteamMetadataService {
         guard appID > 0, !Task.isCancelled, let url = SteamAchievementRarity.iconURL(appID: appID, file: name) else { return nil }
         let file = directory.appendingPathComponent("\(appID)/achievements/\(name)")
         let limit = 2_097_152
-        if let data = try? InstallationFileSnapshot.read(at: file, maximumBytes: limit).data,
-           ArtworkStore.downsample(data, maxPixelSize: 256) != nil { return file }
+        let validCache = await Task.detached(priority: .utility) {
+            ArtworkStore.isValidImage(at: file, maximumBytes: limit)
+        }.value
+        guard !Task.isCancelled else { return nil }
+        if validCache { return file }
         guard let data = try? await fetch(url), !Task.isCancelled else { return nil }
-        guard data.count <= limit, ArtworkStore.downsample(data, maxPixelSize: 256) != nil else { failedAt[url] = Date(); return nil }
+        guard data.count <= limit else { failedAt[url] = Date(); return nil }
+        let validDownload = await Task.detached(priority: .utility) {
+            ArtworkStore.isValidImage(data)
+        }.value
+        guard !Task.isCancelled else { return nil }
+        guard validDownload else { failedAt[url] = Date(); return nil }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)
@@ -180,10 +188,15 @@ public actor SteamMetadataService {
         // Screenshots use their full URL in the cache key; no basename collisions.
         let token = remote.map { SHA256.hash(data: Data($0.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() }
         let file = directory.appendingPathComponent("\(appID)/images/\(token ?? slot.rawValue).png")
-        let cached = try? InstallationFileSnapshot.read(at: file, maximumBytes: 12_582_912).data
-        let validCache = cached.flatMap { ArtworkStore.downsample($0, maxPixelSize: slot.kind.maxPixelSize, png: true) } != nil
-        let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let limit = 12_582_912
+        let (validCache, modified) = await Task.detached(priority: .utility) { () -> (Bool, Date?) in
+            let valid = ArtworkStore.isValidImage(at: file, maximumBytes: limit)
+            let modified = valid ? (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) : nil
+            return (valid, modified)
+        }.value
+        guard !Task.isCancelled else { return validCache ? file : nil }
         if validCache, let modified, Date().timeIntervalSince(modified) < 604800 { return file }
+        let maxPixelSize = slot.kind.maxPixelSize
         let candidates = remote.map { [ArtworkCandidate(slot: slot, source: "Steam", url: $0)] }
             ?? SteamStoreArt.candidates(appID: Int(appID), slot: slot)
         for candidate in candidates {
@@ -191,8 +204,12 @@ public actor SteamMetadataService {
                 guard !Task.isCancelled else { return validCache ? file : nil }
                 guard let data = try? await fetch(url) else { continue }
                 guard !Task.isCancelled else { return validCache ? file : nil }
-                guard data.count <= 12_582_912,
-                      let image = ArtworkStore.downsample(data, maxPixelSize: slot.kind.maxPixelSize, png: true) else { failedAt[url] = Date(); continue }
+                guard data.count <= limit else { failedAt[url] = Date(); continue }
+                let image = await Task.detached(priority: .utility) {
+                    ArtworkStore.downsample(data, maxPixelSize: maxPixelSize, png: true)
+                }.value
+                guard !Task.isCancelled else { return validCache ? file : nil }
+                guard let image else { failedAt[url] = Date(); continue }
                 do {
                     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try image.write(to: file, options: .atomic); return file

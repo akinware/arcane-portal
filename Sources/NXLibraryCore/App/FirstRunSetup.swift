@@ -69,15 +69,17 @@ public struct FirstRunSetup: Equatable {
 
     public enum Focus: Equatable {
         case apps, file, folder, back, finish
-        /// The `found` page: the Steam switch (only when Steam is there), the Porting card, Open library.
-        case steamToggle, portingCard, openLibrary
+        /// The `found` page: the Steam switch (only when Steam is there), Windows games, the Porting card, Open library.
+        case steamToggle, windowsCard, portingCard, openLibrary
 
         public static let initialOnFound: Self = .openLibrary
 
         public func movedOnFound(_ direction: MoveDirection, hasSteam: Bool) -> Self {
             switch (self, direction) {
-            case (.steamToggle, .down): return .portingCard
-            case (.portingCard, .up): return hasSteam ? .steamToggle : .portingCard
+            case (.steamToggle, .down): return .windowsCard
+            case (.windowsCard, .up): return hasSteam ? .steamToggle : .windowsCard
+            case (.windowsCard, .down): return .portingCard
+            case (.portingCard, .up): return .windowsCard
             case (.portingCard, .down): return .openLibrary
             case (.openLibrary, .up): return .portingCard
             default: return self

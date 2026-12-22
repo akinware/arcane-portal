@@ -26,7 +26,7 @@ flowchart TD
     D --> E["AppShellState prepara coordinatore, router, tema"]
     E --> F["AppShellView: AppViewModel, store, monitor, updater"]
     F --> G{"Primo avvio completato?<br/>(FirstRunSetup)"}
-    G -->|"no"| H["Setup: found (Steam, app portate) → Open library<br/>oppure Porting → Get ready → Your games"]
+    G -->|"no"| H["Setup: found (Steam, Windows games, app portate) → Open library o Windows games<br/>oppure Porting → Get ready → Your games"]
     G -->|"sì"| I["Benvenuto in Arcane Portal una volta, per chi aggiorna<br/>altrimenti home scelta"]
     H --> K["Prima home Spotlight: moonlight condiviso → entrata<br/>Entrance animation; niente volo con Riduci movimento"]
     I --> K

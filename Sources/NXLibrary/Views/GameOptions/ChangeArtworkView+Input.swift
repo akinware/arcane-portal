@@ -99,41 +99,42 @@ extension ChangeArtworkView {
     }
 
     /// Arrows, Return/Space, Esc, Q/E for the tabs (L and R on the keyboard) and X for the source's page.
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.optionsGameID == subject.id, viewModel.allowsScreenInput, !viewModel.isEditingSteamGridDBKey,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            if askAppIcon {
-                switch event.keyCode {
-                case 123: handleGamepad(.navigateLeft)
-                case 124: handleGamepad(.navigateRight)
-                case 36, 76, 49: handleGamepad(.confirm)
-                case 53: handleGamepad(.cancel)
-                default: break
+    func handleArtworkKeyDown(_ event: NSEvent) -> NSEvent? {
+        if askAppIcon {
+            if let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
+                switch mapped {
+                case .navigateLeft, .navigateRight, .confirm, .cancel: return mapped
+                default: return nil
                 }
-                return nil
-            }
-            switch event.keyCode {
-            case 126: move(.up)
-            case 125: move(.down)
-            case 123: move(.left)
-            case 124: move(.right)
-            case 12: select(ArtworkPickerFocus.slot(after: slot, by: -1))
-            case 14: select(ArtworkPickerFocus.slot(after: slot, by: 1))
-            case 7 where browsing != nil: openPage()
-            case 36, 76, 49: chooseFocused()
-            case 53: back()
-            default: return event
+            }) {
+                handleGamepad(action)
             }
             return nil
         }
-    }
-
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeSecondaryShortcuts: true,
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                switch mapped {
+                case .contextAction: return nil
+                case .secondaryAction: return browsing != nil ? .secondaryAction : nil
+                default: return mapped
+                }
+            }
+        ) else { return event }
+        switch action {
+        case .navigateUp: move(.up)
+        case .navigateDown: move(.down)
+        case .navigateLeft: move(.left)
+        case .navigateRight: move(.right)
+        case .tabPrevious: select(ArtworkPickerFocus.slot(after: slot, by: -1))
+        case .tabNext: select(ArtworkPickerFocus.slot(after: slot, by: 1))
+        case .secondaryAction: openPage()
+        case .confirm: chooseFocused()
+        case .cancel: back()
+        default: return event
+        }
+        return nil
     }
 }
