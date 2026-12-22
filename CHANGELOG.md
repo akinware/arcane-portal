@@ -20,6 +20,8 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Fixed
 
+- **Find a game blank queries.** Spaces and newlines alone leave search idle instead of showing an unrelated library or a false no-match message; existing search text, ranking, focus and announcements for real queries are preserved.
+
 - **Screenshot viewer loading and recovery.** The selected screenshot shows an explicit loading or failure message and Try again restores only the failed screenshot without losing neighboring images. PC keyboard, controller and focus restoration are preserved; late or cancelled loads cannot replace the selected image.
 
 - **Inline loading, empty, and retry states for online wallpapers and Windows game discovery.** Online wallpaper browsing (`OnlineBrowsePanel` / `ThemePickerView+Online`) and the Windows Games Console (`WindowsGamesConsoleView` / `WindowsAddSteamOverlay`) now share `AsyncBrowsePhase` and `SeleneAsyncStateView` to display Reduce-Motion-aware loading placeholders, clear empty states, plain-language network/add errors, and working mouse, keyboard, and gamepad Retry / Clear Search recovery actions without layout shift.

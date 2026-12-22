@@ -60,7 +60,7 @@ struct FindGameView: View {
     }
 
     private var results: [Result] {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        guard !FindGameSearchState.isBlank(query) else { return [] }
         let catalog = viewModel.filteredCatalogGames(
             query: LibraryQuery(filter: .all, searchText: query),
             playSessions: playSessions
@@ -151,7 +151,7 @@ struct FindGameView: View {
 
     @ViewBuilder private var grid: some View {
         let games = results
-        if !query.isEmpty && games.isEmpty {
+        if FindGameSearchState.presentation(query: query, resultCount: games.count) == .noMatches {
             Text(L10n.text("No games match."))
                 .seleneFont(19)
                 .foregroundColor(SeleneTheme.ink60)
@@ -249,14 +249,17 @@ struct FindGameView: View {
     }
 
     private func announceSearchResults() {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        let message: String
+        switch FindGameSearchState.presentation(query: query, resultCount: results.count) {
+        case .idle:
             SeleneAnnouncer.shared.cancel(key: "search.findGame")
             SeleneAnnouncer.shared.reset(key: "search.findGame")
             return
+        case .noMatches:
+            message = L10n.text("No games match.")
+        case .matches(let count):
+            message = L10n.count("%lld games found.", count)
         }
-        let count = results.count
-        let message = count == 0 ? L10n.text("No games match.") : L10n.count("%lld games found.", count)
         SeleneAnnouncer.shared.announce(
             message,
             priority: .low,
