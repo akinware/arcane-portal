@@ -46,6 +46,8 @@ def check_static_invariants():
         'playSessionCache',
         'refreshCoordinator',
         'playtimeCoordinator',
+        'gogLibraryCoordinator',
+        'activeGOGAuthSession',
         'storageResolver',
         'pendingStorageRevalidation',
         'jobContextGeneration',
@@ -64,11 +66,27 @@ def check_static_invariants():
 
     for storefront_prop in [
         'var authPrompt: StorefrontKind?',
+        'var gogAccount: String?',
         'var gogLibrary: [StorefrontGame] = []',
         'var gogLibraryLoading = false',
         'var gogLibraryError: String?',
     ]:
         assert storefront_prop in model_src, f'GamePortConsoleModel must store tracked property `{storefront_prop}`'
+
+    gog_refresh_start = model_src.index('func refreshGOGLibrary(')
+    gog_refresh_end = model_src.index('func refreshCommunityVerdicts()', gog_refresh_start)
+    gog_refresh_body = model_src[gog_refresh_start:gog_refresh_end]
+    assert 'Task.detached' not in gog_refresh_body, (
+        'refreshGOGLibrary() must not spawn untracked Task.detached tasks directly; route through gogLibraryCoordinator'
+    )
+    assert 'gogLibraryCoordinator.request(' in gog_refresh_body, (
+        'refreshGOGLibrary() must route through gogLibraryCoordinator'
+    )
+    assert 'func signOutGOG()' in model_src, 'GamePortConsoleModel must provide signOutGOG() to invalidate in-flight GOG refreshes'
+    assert 'gogLibraryCoordinator.cancel()' in model_src, 'cancelPendingRefreshes() must cancel gogLibraryCoordinator'
+    assert 'gogLibraryCoordinator.invalidateAndClear()' in model_src, (
+        'reloadStorage/signInGOG/signOutGOG must invalidate and clear gogLibraryCoordinator'
+    )
 
     refresh_start = model_src.index('func refresh()')
     refresh_end = model_src.index('func rebuildUnifiedGames()', refresh_start)

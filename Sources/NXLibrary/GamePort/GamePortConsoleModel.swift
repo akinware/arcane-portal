@@ -62,6 +62,7 @@ struct GamePortRefreshSnapshot: @unchecked Sendable {
     let epicSignedIn: Bool
     let gogInstalled: Bool
     let gogSignedIn: Bool
+    let gogAuthSession: GOGAuthSession?
     let storefrontGames: [StorefrontGame]
     let externalEnv: ExternalEnvironment
     let matchedOwnedSteamRecipes: [Recipe]
@@ -130,6 +131,7 @@ final class GamePortConsoleModel {
     var epicAccount: String?
     var gogInstalled = false
     var gogSignedIn = false
+    var gogAccount: String?
     var storefrontGames: [StorefrontGame] = []
     var epicLibrary: [StorefrontGame] = []
     var gogLibrary: [StorefrontGame] = []
@@ -188,6 +190,8 @@ final class GamePortConsoleModel {
     @ObservationIgnored private var needsCachedVerdictsLoad = true
     @ObservationIgnored private var refreshCoordinator: CoalescedSnapshotRefresh<RefreshInput, GamePortRefreshSnapshot>!
     @ObservationIgnored private var playtimeCoordinator: CoalescedSnapshotRefresh<PlaytimeInput, GamePortPlaytimeSnapshot>!
+    @ObservationIgnored private var gogLibraryCoordinator: GOGLibraryRefreshCoordinator<StorefrontGame>!
+    @ObservationIgnored private var activeGOGAuthSession: GOGAuthSession?
     @ObservationIgnored private var storageResolver = OrderedEventResolver<ResolvedStorage>(priority: .userInitiated)
     @ObservationIgnored private var pendingStorageRevalidation = false
     @ObservationIgnored private var jobContextGeneration: UInt64 = 0
@@ -302,6 +306,47 @@ final class GamePortConsoleModel {
                 self?.applyPlaytimeSnapshot(snapshot.output)
             }
         )
+        self.gogLibraryCoordinator = GOGLibraryRefreshCoordinator<StorefrontGame>(
+            priority: .utility,
+            fetch: { pass in
+                await Self.fetchOwnedGOGLibraryPass(pass)
+            },
+            isStillActive: { [weak self] scope, verifiedAccount in
+                guard let self else { return false }
+                guard self.currentRootPath == scope.rootKey,
+                      self.gogInstalled,
+                      self.gogSignedIn,
+                      let activeSession = self.activeGOGAuthSession,
+                      activeSession.sessionKey == scope.sessionKey else {
+                    return false
+                }
+                if let verifiedAccount, let expectedUserID = activeSession.userID {
+                    return verifiedAccount.userID == expectedUserID
+                }
+                return true
+            },
+            onLoadingChanged: { [weak self] loading in
+                self?.assignIfChanged(\.gogLibraryLoading, to: loading)
+            },
+            onPublish: { [weak self] account, games in
+                guard let self else { return }
+                self.assignIfChanged(\.gogAccount, to: account.username ?? account.userID)
+                self.assignIfChanged(\.gogLibrary, to: games)
+                self.assignIfChanged(\.gogLibraryError, to: nil)
+            },
+            onFailure: { [weak self] message, fallbackGames in
+                guard let self else { return }
+                self.assignIfChanged(\.gogLibrary, to: fallbackGames)
+                self.assignIfChanged(\.gogLibraryError, to: message)
+            },
+            onClear: { [weak self] in
+                guard let self else { return }
+                self.assignIfChanged(\.gogAccount, to: nil)
+                self.assignIfChanged(\.gogLibrary, to: [])
+                self.assignIfChanged(\.gogLibraryLoading, to: false)
+                self.assignIfChanged(\.gogLibraryError, to: nil)
+            }
+        )
         // DepotDownloader is a separate process: quitting Arcane must not leave it downloading
         // on its own (a later download of the same game would then fight it for the files).
         NotificationCenter.default.addObserver(
@@ -352,6 +397,8 @@ final class GamePortConsoleModel {
         assignIfChanged(\.communityVerdicts, to: [:])
         playSessionCache = [:]
         let newRoot = currentRootPath
+        activeGOGAuthSession = nil
+        gogLibraryCoordinator.invalidateAndClear()
         refreshCoordinator.invalidate(rootKey: newRoot)
         playtimeCoordinator.invalidate(rootKey: newRoot)
         refresh()
@@ -457,6 +504,7 @@ final class GamePortConsoleModel {
         storageResolver.cancel()
         refreshCoordinator.cancel()
         playtimeCoordinator.cancel()
+        gogLibraryCoordinator.cancel()
     }
 
     private func applyRefreshSnapshot(_ snapshot: GamePortRefreshSnapshot) {
@@ -512,9 +560,12 @@ final class GamePortConsoleModel {
             assignIfChanged(\.epicAccount, to: nil)
             assignIfChanged(\.epicLibrary, to: [])
         }
-        if gogInstalled && gogSignedIn {
-            refreshGOGLibrary()
+        activeGOGAuthSession = snapshot.gogAuthSession
+        if gogInstalled && gogSignedIn, let gogSession = snapshot.gogAuthSession {
+            refreshGOGLibrary(session: gogSession, force: false)
         } else {
+            gogLibraryCoordinator.invalidateAndClear()
+            assignIfChanged(\.gogAccount, to: nil)
             assignIfChanged(\.gogLibrary, to: [])
             assignIfChanged(\.gogLibraryLoading, to: false)
             assignIfChanged(\.gogLibraryError, to: nil)
@@ -577,6 +628,7 @@ final class GamePortConsoleModel {
         let epicSignedIn = kit.epic.isSignedIn
         let gogInstalled = kit.gog.isInstalled
         let gogSignedIn = kit.gog.isSignedIn
+        let gogAuthSession = (gogInstalled && gogSignedIn) ? Self.readGOGAuthSession(from: kit.gog.authConfigURL) : nil
         let storefrontGames = kit.discoverStorefrontGames(includeUninstalledEpic: false)
         let externalEnv = ExternalDiscovery.scan()
         let recipeByAppID = Dictionary(
@@ -628,6 +680,7 @@ final class GamePortConsoleModel {
             epicSignedIn: epicSignedIn,
             gogInstalled: gogInstalled,
             gogSignedIn: gogSignedIn,
+            gogAuthSession: gogAuthSession,
             storefrontGames: storefrontGames,
             externalEnv: externalEnv,
             matchedOwnedSteamRecipes: matchedOwnedSteamRecipes,
@@ -721,112 +774,81 @@ final class GamePortConsoleModel {
         }
     }
 
-    func refreshGOGLibrary() {
-        let gog = gameport.gog
-        let rootPath = currentRootPath
+    func refreshGOGLibrary(force: Bool = true) {
         guard gogInstalled, gogSignedIn else {
-            assignIfChanged(\.gogLibrary, to: [])
-            assignIfChanged(\.gogLibraryLoading, to: false)
-            assignIfChanged(\.gogLibraryError, to: nil)
+            activeGOGAuthSession = nil
+            gogLibraryCoordinator.invalidateAndClear()
             return
         }
-        assignIfChanged(\.gogLibraryLoading, to: true)
-        assignIfChanged(\.gogLibraryError, to: nil)
-        Task.detached(priority: .utility) {
-            let installed = gog.listInstalled()
-            let installedByID = Dictionary(installed.map { ($0.appID, $0) }, uniquingKeysWith: { first, _ in first })
-            let result = await Self.fetchOwnedGOGGames(gog: gog, installedByID: installedByID)
-            await MainActor.run {
-                guard self.currentRootPath == rootPath, self.gogInstalled, self.gogSignedIn else { return }
-                self.assignIfChanged(\.gogLibraryLoading, to: false)
-                switch result {
-                case .success(let games):
-                    self.assignIfChanged(\.gogLibrary, to: games)
-                    self.assignIfChanged(\.gogLibraryError, to: nil)
-                case .failure(let message):
-                    self.assignIfChanged(\.gogLibrary, to: installed)
-                    self.assignIfChanged(\.gogLibraryError, to: message)
-                }
-            }
+        guard let session = activeGOGAuthSession else {
+            refresh()
+            return
         }
+        refreshGOGLibrary(session: session, force: force)
     }
 
-    private enum GOGLibraryFetchResult: Sendable {
-        case success([StorefrontGame])
-        case failure(String)
+    private func refreshGOGLibrary(session: GOGAuthSession, force: Bool) {
+        gogLibraryCoordinator.request(
+            rootKey: currentRootPath,
+            isSignedIn: gogInstalled && gogSignedIn,
+            session: session,
+            force: force
+        )
     }
 
-    private static func fetchOwnedGOGGames(
-        gog: GOGStorefront,
-        installedByID: [String: StorefrontGame]
-    ) async -> GOGLibraryFetchResult {
-        guard let tokenData = try? Data(contentsOf: gog.authConfigURL),
-              let token = GOGAuthTokenReader.accessToken(from: tokenData) else {
-            return .failure(L10n.text("Sign in to GOG again to load your library."))
+    private nonisolated static func readGOGAuthSession(from url: URL) -> GOGAuthSession? {
+        guard let tokenData = try? Data(contentsOf: url) else { return nil }
+        return GOGAuthTokenReader.session(from: tokenData)
+    }
+
+    private nonisolated static func fetchOwnedGOGLibraryPass(
+        _ pass: GOGLibraryRefreshPass
+    ) async -> GOGLibraryRefreshResult<StorefrontGame> {
+        if Task.isCancelled { return .cancelled }
+        let gog = GamePort(paths: Paths(root: URL(fileURLWithPath: pass.scope.rootKey, isDirectory: true))).gog
+        guard Self.readGOGAuthSession(from: gog.authConfigURL)?.sessionKey == pass.scope.sessionKey else {
+            return .cancelled
         }
 
-        let session = URLSession(configuration: .ephemeral)
-        var allEntries: [GOGCatalogEntry] = []
-        var page = 1
-        var totalPages = 1
-        let maxPages = 25
+        let installed = gog.listInstalled()
+        let installedByID = Dictionary(installed.map { ($0.appID, $0) }, uniquingKeysWith: { first, _ in first })
+        let outcome = await GOGLibraryClient.fetchOwnedLibrary(session: pass.session)
 
-        while page <= totalPages && page <= maxPages {
-            guard let url = URL(string: "https://embed.gog.com/account/getFilteredProducts?mediaType=1&sortBy=title&page=\(page)") else {
-                break
-            }
-            var request = URLRequest(url: url)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.timeoutInterval = 15
+        if Task.isCancelled { return .cancelled }
+        guard Self.readGOGAuthSession(from: gog.authConfigURL)?.sessionKey == pass.scope.sessionKey else {
+            return .cancelled
+        }
 
-            do {
-                let (data, response) = try await session.data(for: request)
-                if let http = response as? HTTPURLResponse {
-                    if http.statusCode == 401 || http.statusCode == 403 {
-                        return .failure(L10n.text("Your GOG session expired. Sign in to GOG again to refresh your library."))
-                    }
-                    guard (200..<300).contains(http.statusCode) else {
-                        return .failure(L10n.text("Could not load your GOG library right now. Try refreshing again."))
-                    }
-                }
-                guard let parsed = GOGLibraryParser.parseFilteredProducts(data) else {
-                    return .failure(L10n.text("Could not read your GOG library response. Try refreshing again."))
-                }
-                allEntries.append(contentsOf: parsed.entries.filter(\.supportsWindows))
-                totalPages = parsed.totalPages
-                page += 1
-            } catch {
-                return .failure(GamePortErrorPresentation.message(
-                    for: error,
-                    fallback: L10n.text("Could not load your GOG library right now. Check your internet connection and try again.")
+        switch outcome {
+        case .success(let account, let allEntries):
+            var games: [StorefrontGame] = []
+            var seenIDs = Set<String>()
+            for entry in allEntries where seenIDs.insert(entry.id).inserted {
+                let inst = installedByID[entry.id]
+                games.append(StorefrontGame(
+                    store: .gog,
+                    appID: entry.id,
+                    title: entry.title,
+                    installPath: inst?.installPath,
+                    executableRelativePath: inst?.executableRelativePath,
+                    version: inst?.version,
+                    artworkURL: entry.artworkURL,
+                    sizeBytes: inst?.sizeBytes
                 ))
             }
+            for (id, inst) in installedByID where seenIDs.insert(id).inserted {
+                games.append(inst)
+            }
+            games.sort {
+                if $0.isInstalled != $1.isInstalled { return $0.isInstalled }
+                return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }
+            return .success(account: account, games: games)
+        case .sessionExpired(let message), .unverifiedAccount(let message), .failure(let message):
+            return .failure(message: message, fallbackGames: installed)
+        case .cancelled:
+            return .cancelled
         }
-
-        var games: [StorefrontGame] = []
-        var seenIDs = Set<String>()
-        for entry in allEntries where seenIDs.insert(entry.id).inserted {
-            let inst = installedByID[entry.id]
-            games.append(StorefrontGame(
-                store: .gog,
-                appID: entry.id,
-                title: entry.title,
-                installPath: inst?.installPath,
-                executableRelativePath: inst?.executableRelativePath,
-                version: inst?.version,
-                artworkURL: entry.artworkURL,
-                sizeBytes: inst?.sizeBytes
-            ))
-        }
-        for (id, inst) in installedByID where seenIDs.insert(id).inserted {
-            games.append(inst)
-        }
-        games.sort {
-            if $0.isInstalled != $1.isInstalled { return $0.isInstalled }
-            return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-        }
-        return .success(games)
     }
 
     func refreshCommunityVerdicts() {
@@ -977,10 +999,24 @@ final class GamePortConsoleModel {
     }
 
     func signInGOG(code: String, onError: (@MainActor (Error) -> Void)? = nil) {
+        activeGOGAuthSession = nil
+        gogLibraryCoordinator.invalidateAndClear()
         job("Signing in to GOG", onError: onError) { kit, _ in
             try kit.gog.authenticate(authorizationCode: code)
             return "Signed in to GOG"
         }
+    }
+
+    func signOutGOG() {
+        activeGOGAuthSession = nil
+        gogLibraryCoordinator.invalidateAndClear()
+        assignIfChanged(\.gogSignedIn, to: false)
+        assignIfChanged(\.gogAccount, to: nil)
+        assignIfChanged(\.gogLibrary, to: [])
+        assignIfChanged(\.gogLibraryLoading, to: false)
+        assignIfChanged(\.gogLibraryError, to: nil)
+        gameport.gog.signOut()
+        refresh()
     }
 
     func downloadEpicGame(_ game: StorefrontGame, hubGame: UnifiedHubGame? = nil) {
@@ -1007,14 +1043,18 @@ final class GamePortConsoleModel {
     }
 
     func downloadGOGGame(_ game: StorefrontGame) {
-        job("Downloading \(game.title) (GOG)") { kit, progress in
+        job("Downloading \(game.title) (GOG)", then: { [weak self] in
+            self?.refreshGOGLibrary(force: true)
+        }) { kit, progress in
             _ = try await kit.gog.download(gameID: game.appID, progress: progress)
             return "Downloaded \(game.title)"
         }
     }
 
     func downloadGOGGame(gameID: String) {
-        job("Downloading GOG \(gameID)") { kit, progress in
+        job("Downloading GOG \(gameID)", then: { [weak self] in
+            self?.refreshGOGLibrary(force: true)
+        }) { kit, progress in
             _ = try await kit.gog.download(gameID: gameID, progress: progress)
             return "Downloaded GOG game \(gameID)"
         }

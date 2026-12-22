@@ -321,8 +321,7 @@ struct SettingsGamePortSection: View {
             } else if !gp.gogSignedIn {
                 gp.authPrompt = .gog
             } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             }
         }
     }
@@ -579,8 +578,7 @@ struct SettingsGamePortSection: View {
             } else if !gp.gogSignedIn {
                 gp.authPrompt = .gog
             } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
+                gp.signOutGOG()
             }
         })
 
