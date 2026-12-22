@@ -23,7 +23,6 @@ struct ModsPanel: View {
     @State private var confirmFocus: SeleneConfirmButton = .cancel
     /// The last refusal or failed write, one sentence; cleared by the next action.
     @State private var message: String?
-    @State private var keyMonitor: Any?
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -98,14 +97,22 @@ struct ModsPanel: View {
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: confirmRemove)
         .onAppear {
             sync()
-            installKeyMonitor()
             announceInitialNotices()
         }
         .onDisappear {
-            removeKeyMonitor()
             SeleneAnnouncer.shared.reset(key: "mods.error")
             SeleneAnnouncer.shared.reset(key: "mods.conflicts")
             SeleneAnnouncer.shared.reset(key: "mods.running")
+        }
+        .onLocalKeyDown(isEnabled: {
+            viewModel.gameForSettingsSheet?.id == game.id &&
+            viewModel.allowsScreenInput
+        }) { event in
+            guard let action = KeyDownActionMapper.action(for: event, override: { keyCode, mapped in
+                (keyCode == 51 || keyCode == 117) ? .contextAction : mapped
+            }) else { return event }
+            handleGamepad(action)
+            return nil
         }
         .onChange(of: message) { _, next in
             if let next, !next.isEmpty {
@@ -390,35 +397,6 @@ struct ModsPanel: View {
         case .cancel, .secondaryAction, .menu: close()
         default: break
         }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.gameForSettingsSheet?.id == game.id,
-                  viewModel.allowsScreenInput,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 126: action = .navigateUp
-            case 125: action = .navigateDown
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 76, 49: action = .confirm
-            case 51, 117: action = .contextAction
-            case 53: action = .cancel
-            default: return event
-            }
-            handleGamepad(action)
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }
 

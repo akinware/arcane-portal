@@ -116,7 +116,11 @@ struct Image: View {
 
 enum SeleneTheme {
     static var success: Color { .green }
+    static var danger: Color { .red }
+    static var untested: Color { .orange }
     static var ink: Color { .white }
+    static var ink60: Color { .white.opacity(0.60) }
+    static var ink25: Color { .white.opacity(0.25) }
 }
 
 @MainActor enum AppViewModel {
@@ -292,6 +296,8 @@ struct UnifiedHubGame: Identifiable, Equatable {
                 str(host),
                 str(scratch / 'TileArtMemo.swift'),
                 str(ROOT / 'Sources/NXLibrary/Views/Components/BoundedRemoteImage.swift'),
+                str(ROOT / 'Sources/NXLibrary/Views/Theme/SeleneCanvasEnvironment.swift'),
+                str(ROOT / 'Sources/NXLibrary/Views/Components/SeleneStatusIndicator.swift'),
                 str(scratch / 'UnifiedHubTileArtwork.swift'),
                 str(scratch / 'SeleneHeroArt.swift'),
                 str(ROOT / 'Sources/NXLibrary/Views/Spotlight/GameArtLoader.swift'),

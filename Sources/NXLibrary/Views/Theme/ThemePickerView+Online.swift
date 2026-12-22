@@ -24,12 +24,33 @@ extension ThemePickerView {
         case .navigateRight: browseMove(.right)
         case .tabPrevious, .jumpToStart: stepCategory(-1)
         case .tabNext, .jumpToEnd: stepCategory(1)
-        case .confirm: accept()
+        case .confirm:
+            if browser.failed && browser.state?.focusedItem == nil {
+                retryBrowse()
+            } else {
+                accept()
+            }
         case .cancel: back()
         case .secondaryAction:
-            if let item = browser.state?.focusedItem { openPage(item.pageURL) }
+            if browser.failed {
+                retryBrowse()
+            } else if let item = browser.state?.focusedItem {
+                openPage(item.pageURL)
+            }
         default: break
         }
+    }
+
+    func retryBrowse() {
+        SoundEffectService.shared.play(.click)
+        browser.retry()
+    }
+
+    func clearBrowseSearch() {
+        searchText = ""
+        browser.update { $0.search(""); return true }
+        searchFocused = true
+        SoundEffectService.shared.play(.click)
     }
 
     private func browseMove(_ direction: GridDirection) {

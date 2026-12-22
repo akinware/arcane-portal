@@ -22,4 +22,31 @@ final class ShellOverlayInputTests: XCTestCase {
         XCTAssertFalse(files.isEmpty)
         XCTAssertEqual(missing.sorted(), [])
     }
+
+    func testLocalKeyDownMonitorsUseSharedModifier() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/NXLibrary")
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        var strayMonitors: [String] = []
+        var duplicateHelpers: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let name = file.lastPathComponent
+            if name != "LocalKeyDownMonitor.swift",
+               text.contains("addLocalMonitorForEvents"),
+               text.contains(".keyDown") {
+                strayMonitors.append(name)
+            }
+            if text.contains("func installKeyMonitor(") || text.contains("func removeKeyMonitor(") {
+                duplicateHelpers.append(name)
+            }
+        }
+        XCTAssertFalse(files.isEmpty)
+        XCTAssertEqual(strayMonitors.sorted(), [])
+        XCTAssertEqual(duplicateHelpers.sorted(), [])
+    }
 }
