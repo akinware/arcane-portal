@@ -101,11 +101,14 @@ struct GamePortStoreAuthDialog: View {
 /// Selene glass overlay for adding any Windows Steam game by search query, App ID, or Store URL.
 struct WindowsAddSteamOverlay: View {
     @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.seleneReduceMotion) private var reduceMotion
     @Binding var searchText: String
-    let isSearching: Bool
+    let phase: AsyncBrowsePhase
     let results: [SteamStore.SearchResult]
+    let addError: String?
     let gamepad: Notification.Name
     let onSearch: () -> Void
+    let onClearSearch: () -> Void
     let onAdd: (SteamStore.SearchResult) -> Void
     let onClose: () -> Void
 
@@ -147,37 +150,71 @@ struct WindowsAddSteamOverlay: View {
                         height: 44,
                         horizontalPadding: 20,
                         focused: false,
-                        enabled: !isSearching && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        enabled: !phase.isLoading && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ) {
                         SoundEffectService.shared.play(.click)
                         onSearch()
                     }
                 }
 
-                if isSearching {
+                if let addError, !addError.isEmpty {
                     HStack(spacing: canvas.u(10)) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.text("Searching Steam…"))
+                        MaterialIconView(.info, size: 18)
+                            .foregroundColor(SeleneTheme.danger)
+                            .accessibilityHidden(true)
+                        Text(addError)
                             .seleneFont(14, .medium)
-                            .foregroundColor(SeleneTheme.ink75)
+                            .foregroundColor(SeleneTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
+                    .padding(.horizontal, canvas.u(14))
+                    .padding(.vertical, canvas.u(10))
+                    .background(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .fill(SeleneTheme.danger.opacity(0.14))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                            .strokeBorder(SeleneTheme.danger.opacity(0.55), lineWidth: max(1, canvas.u(1)))
+                    )
                 }
 
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: canvas.u(8)) {
-                            ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
-                                resultRow(item, focused: !fieldFocused && focusedIndex == index)
-                                    .id(item.id)
+                Group {
+                    if phase.isLoaded && !results.isEmpty {
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: canvas.u(8)) {
+                                    ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
+                                        resultRow(item, focused: !fieldFocused && focusedIndex == index)
+                                            .id(item.id)
+                                    }
+                                }
+                            }
+                            .frame(height: canvas.u(280))
+                            .onChange(of: focusedIndex) { _, idx in
+                                guard results.indices.contains(idx) else { return }
+                                withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                                    proxy.scrollTo(results[idx].id, anchor: .center)
+                                }
                             }
                         }
-                    }
-                    .frame(height: canvas.u(280))
-                    .onChange(of: focusedIndex) { _, idx in
-                        guard results.indices.contains(idx) else { return }
-                        withAnimation(SeleneTheme.quick) {
-                            proxy.scrollTo(results[idx].id, anchor: .center)
-                        }
+                    } else {
+                        SeleneAsyncStateView(
+                            phase: phase,
+                            placeholderStyle: .list(rows: 3),
+                            idleIcon: .search,
+                            idleTitle: L10n.text("Search Steam Store"),
+                            idleMessage: L10n.text("Enter a game name, Steam App ID, or Store URL to find any Windows game."),
+                            loadingMessage: L10n.text("Searching Steam…"),
+                            emptyIcon: .search,
+                            emptyTitle: L10n.text("No Steam games found"),
+                            emptyMessage: L10n.text("Check the spelling, paste a Steam App ID, or try another search."),
+                            errorTitle: L10n.text("Couldn't search Steam Store"),
+                            primaryAction: recoveryPrimaryAction,
+                            secondaryAction: recoverySecondaryAction
+                        )
+                        .frame(height: canvas.u(280))
                     }
                 }
 
@@ -250,6 +287,33 @@ struct WindowsAddSteamOverlay: View {
         )
     }
 
+    private var recoveryPrimaryAction: SeleneAsyncStateAction? {
+        guard phase.isFailed || phase.isEmpty else { return nil }
+        return SeleneAsyncStateAction(
+            title: "Retry",
+            icon: .restartAlt,
+            focused: !fieldFocused,
+            action: {
+                SoundEffectService.shared.play(.click)
+                onSearch()
+            }
+        )
+    }
+
+    private var recoverySecondaryAction: SeleneAsyncStateAction? {
+        guard phase.isFailed || phase.isEmpty else { return nil }
+        return SeleneAsyncStateAction(
+            title: "Clear Search",
+            icon: .close,
+            focused: false,
+            action: {
+                SoundEffectService.shared.play(.click)
+                onClearSearch()
+                fieldFocused = true
+            }
+        )
+    }
+
     private func close() {
         SoundEffectService.shared.play(.back)
         onClose()
@@ -258,18 +322,21 @@ struct WindowsAddSteamOverlay: View {
     private func handleGamepad(_ action: GamepadAction) {
         switch action {
         case .navigateDown:
-            guard !results.isEmpty else { return }
-            if fieldFocused {
+            if !results.isEmpty {
+                if fieldFocused {
+                    fieldFocused = false
+                    focusedIndex = 0
+                } else {
+                    focusedIndex = min(focusedIndex + 1, results.count - 1)
+                }
+                SoundEffectService.shared.play(.focus)
+            } else if fieldFocused && (phase.isFailed || phase.isEmpty) {
                 fieldFocused = false
-                focusedIndex = 0
-            } else {
-                focusedIndex = min(focusedIndex + 1, results.count - 1)
+                SoundEffectService.shared.play(.focus)
             }
-            SoundEffectService.shared.play(.focus)
         case .navigateUp:
-            guard !results.isEmpty else { return }
             if !fieldFocused {
-                if focusedIndex > 0 {
+                if !results.isEmpty && focusedIndex > 0 {
                     focusedIndex -= 1
                 } else {
                     fieldFocused = true
@@ -278,6 +345,9 @@ struct WindowsAddSteamOverlay: View {
             }
         case .confirm:
             if fieldFocused {
+                SoundEffectService.shared.play(.click)
+                onSearch()
+            } else if phase.isFailed || phase.isEmpty {
                 SoundEffectService.shared.play(.click)
                 onSearch()
             } else if results.indices.contains(focusedIndex) {

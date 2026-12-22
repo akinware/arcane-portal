@@ -469,6 +469,7 @@ extension GamePortConsoleModel {
         if !set.insert(game.id).inserted { set.remove(game.id) }
         hubFavorites = set
         AppData.preferences.set(set.map(\.uuidString).sorted(), forKey: Self.hubFavoritesKey)
+        hubProjectionRevision &+= 1
     }
 
     // MARK: - Hidden
@@ -514,6 +515,7 @@ extension GamePortConsoleModel {
         if hidden { set.insert(game.id) } else { set.remove(game.id) }
         if set != hubHidden {
             hubHidden = set
+            hubProjectionRevision &+= 1
         }
         AppData.preferences.set(set.map(\.uuidString).sorted(), forKey: Self.hubHiddenKey)
     }
@@ -544,7 +546,7 @@ extension GamePortConsoleModel {
         switch filter {
         case .all: return base
         case .installed: return base.filter(\.isReady)
-        case .recentlyPlayed: return base.filter { $0.lastPlayed != nil || $0.isReady }
+        case .recentlyPlayed: return base.filter { $0.lastPlayed != nil }
         case .notPlayed: return base.filter { $0.playtimeMinutes == 0 }
         case .favorites: return base.filter { isFavorite($0) }
         }

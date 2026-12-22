@@ -18,7 +18,7 @@ struct SeleneReveal: ViewModifier {
             .opacity(shown ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : canvas.u(rise))
             .onAppear {
-                withAnimation(SeleneTheme.cubicOut(0.6).delay(delay)) { shown = true }
+                withSeleneAnimation(SeleneTheme.cubicOut(0.6).delay(delay), reduceMotion: reduceMotion) { shown = true }
             }
     }
 }

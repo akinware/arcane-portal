@@ -241,6 +241,11 @@ enum GameIconProvider {
     }
 
     private static func makeImage(from cgImage: CGImage) -> NSImage {
-        NSImage(cgImage: cgImage, size: NSSize(width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        let size = NSSize(width: CGFloat(cgImage.width), height: CGFloat(cgImage.height))
+        rep.size = size
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
     }
 }

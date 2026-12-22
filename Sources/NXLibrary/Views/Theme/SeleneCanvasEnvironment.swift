@@ -6,7 +6,28 @@ private struct SeleneCanvasKey: EnvironmentKey {
 }
 
 private struct SeleneMinimumFontKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 0
+    static let defaultValue: CGFloat = SeleneCanvas.defaultMinimumFontSize
+}
+
+extension DynamicTypeSize {
+    /// Proportional scale factor for Selene typography, supporting up to 200% growth (WCAG 2.2 SC 1.4.4).
+    var seleneScaleFactor: CGFloat {
+        switch self {
+        case .xSmall: return 0.82
+        case .small: return 0.88
+        case .medium: return 0.94
+        case .large: return 1.0
+        case .xLarge: return 1.12
+        case .xxLarge: return 1.24
+        case .xxxLarge: return 1.36
+        case .accessibility1: return 1.50
+        case .accessibility2: return 1.65
+        case .accessibility3: return 1.80
+        case .accessibility4: return 1.90
+        case .accessibility5: return SeleneCanvas.maxDynamicTypeScale
+        @unknown default: return 1.0
+        }
+    }
 }
 
 extension EnvironmentValues {
@@ -23,12 +44,14 @@ extension EnvironmentValues {
 private struct SeleneFontModifier: ViewModifier {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneMinimumFont) private var minimum
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let size: CGFloat
     let weight: Font.Weight
     var design: Font.Design = .default
 
     func body(content: Content) -> some View {
-        content.font(.system(size: max(minimum, canvas.u(size)), weight: weight, design: design))
+        let resolved = canvas.fontSize(size, dynamicTypeScale: dynamicTypeSize.seleneScaleFactor, minimum: minimum)
+        content.font(.system(size: resolved, weight: weight, design: design))
     }
 }
 

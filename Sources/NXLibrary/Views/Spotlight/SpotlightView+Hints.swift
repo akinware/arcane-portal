@@ -10,9 +10,9 @@ extension SpotlightView {
     /// The A slot keeps one width per place (row, page), so the prompts hold still
     /// as the focus moves. Y and B sit leftmost, where a longer label shifts nothing.
     func hintReserve(_ state: SpotlightState) -> [[String]] {
-        if state.isLifted || cardMenu != nil { return [] }
+        if state.isLifted || cardMenu != nil || state.filterMenu != nil { return [] }
         switch state.focus {
-        case .row: return [[], ["Play", "Build", "Pick", "Open"]]
+        case .row: return [[], [], ["Play", "Build", "Pick", "Open"]]
         case .pills, .strip, .mods, .about, .actions, .more, .achievements: return [[], ["Select", "View", "Show", "Open"]]
         case .store: return [[], ["Sort", "View"]]
         case .topGames: return []
@@ -25,6 +25,9 @@ extension SpotlightView {
         }
         if cardMenu != nil {
             return [HintItem(.a, L10n.text("Select")), HintItem(.b, L10n.text("Back"))]
+        }
+        if state.filterMenu != nil {
+            return [HintItem(nil, L10n.text("◂ ▸  Change")), HintItem(.b, L10n.text("Back"))]
         }
         switch state.focus {
         case .pills:
@@ -45,27 +48,33 @@ extension SpotlightView {
             let chosen = ModStoreSort.allCases.firstIndex(of: storeHost.sort) == storeHost.focus.index
             return chosen ? [HintItem(.b, L10n.text("Back"))] : [HintItem(.b, L10n.text("Back")), HintItem(.a, L10n.text("Sort"))]
         case .row:
+            let filterHint = HintItem(.rs, L10n.text("Filter & Sort"))
             switch model.selectedItem {
             case .card(let card):
-                let more = [HintItem(.y, L10n.text("Card options"))]
+                let more = [filterHint, HintItem(.y, L10n.text("Card options"))]
                 return card == .activity ? more : more + [HintItem(.a, card == .surprise ? L10n.text("Pick") : card == .mods ? L10n.text("Browse") : L10n.text("Open"))]
             case .game:
                 if let steam = model.selectedCatalogGame, steam.integration == .steam {
-                    return [HintItem(.y, L10n.text("Options"))] + SteamPlayCoordinator.shared.hint(for: steam)
+                    return [filterHint, HintItem(.y, L10n.text("Options"))] + SteamPlayCoordinator.shared.hint(for: steam)
                 }
-                guard let game = model.selectedGame else { return [] }
+                if let hubGame = model.selectedHubGame {
+                    let play = hub.playRoute(for: hubGame)
+                    return [filterHint, HintItem(.y, L10n.text("Options")),
+                            HintItem(.a, play.isPlayable ? L10n.text("Play") : play.title)]
+                }
+                guard let game = model.selectedGame else { return [filterHint] }
                 if viewModel.portingPills(game) == .porting {
-                    return [HintItem(.y, L10n.text("Options")), HintItem(.a, L10n.text("Porting"))]
+                    return [filterHint, HintItem(.y, L10n.text("Options")), HintItem(.a, L10n.text("Porting"))]
                 }
                 if viewModel.portingPills(game).unavailableReason != nil, !runningGames.isRunning(game) {
-                    return [HintItem(.y, L10n.text("Options"))]
+                    return [filterHint, HintItem(.y, L10n.text("Options"))]
                 }
                 if game.isPlayableLocally {
-                    return [HintItem(.y, L10n.text("Options")), HintItem(.a, L10n.text("Play"))]
+                    return [filterHint, HintItem(.y, L10n.text("Options")), HintItem(.a, L10n.text("Play"))]
                 }
-                return [HintItem(.y, L10n.text("Options")), HintItem(.a, L10n.text("Build"))]
+                return [filterHint, HintItem(.y, L10n.text("Options")), HintItem(.a, L10n.text("Build"))]
             case nil:
-                return []
+                return [filterHint]
             }
         }
     }

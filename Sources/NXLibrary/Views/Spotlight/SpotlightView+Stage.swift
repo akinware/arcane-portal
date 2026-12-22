@@ -63,8 +63,11 @@ extension SpotlightView {
     func stage(_ model: Snapshot, state: SpotlightState) -> some View {
         let items = model.items
         return ZStack(alignment: .topLeading) {
-            SpotlightTopBar(filter: filter, showClock: settings.settings.showClock,
-                            onSelect: { if !state.isLifted { setFilter($0) } })
+            SpotlightTopBar(filter: filter, platform: platform, sort: sort,
+                            showClock: settings.settings.showClock,
+                            onSelect: { if !state.isLifted { setFilter($0) } },
+                            onPlatform: { if !state.isLifted { setPlatform($0) } },
+                            onSort: { if !state.isLifted { setSort($0) } })
                 // Comes in last with the hints (`finishEntrance`).
                 .opacity(rowShown && controlsShown ? 1 : 0)
                 .allowsHitTesting(rowShown && entrance.takesInput)
@@ -80,8 +83,10 @@ extension SpotlightView {
                     isEmptyFilter: LibraryEmptyState.showsMessage(
                         hasGames: items.contains { if case .game = $0 { return true } else { return false } },
                         isReadingLibrary: viewModel.isScanningLibrary) ? filter : nil,
+                    platform: platform,
                     artwork: artwork,
-                    tileLook: viewModel.portingTileLook,
+                    portingGameID: viewModel.portingGameID,
+                    portingProgress: viewModel.portingProgressStore,
                     modsCover: storeHost.cover,
                     entrance: entrance,
                     onEntranceEnd: { finishEntrance() },
@@ -101,7 +106,7 @@ extension SpotlightView {
                 .allowsHitTesting(rowShown && entrance.takesInput)
                 .onPreferenceChange(TileArtPendingKey.self, perform: tileArtPending)
 
-                SpotlightFilterPill(filter: pillFilter, count: model.rowGameCount)
+                SpotlightFilterPill(filter: pillFilter, platform: platform, count: model.rowGameCount)
                     .offset(x: canvas.u(80), y: canvas.u(88))
                     // Opacity fades always run, reduce motion or not.
                     .opacity(pillVisible && !entrance.holdsHidden ? 1 : 0)
@@ -152,6 +157,23 @@ extension SpotlightView {
                 .transition(.opacity)
                 .zIndex(5)
             }
+
+            if let menu = state.filterMenu {
+                LibraryFilterSortOverlay(
+                    platform: platform,
+                    sort: sort,
+                    focusedRow: menu.focusedRow,
+                    onFocus: { row in mutate { $0.filterMenu?.focusedRow = row } },
+                    onPlatform: { setPlatform($0) },
+                    onSort: { setSort($0) },
+                    onClose: {
+                        mutate { $0.filterMenu = nil }
+                        SoundEffectService.shared.play(.focus)
+                    }
+                )
+                .transition(.opacity)
+                .zIndex(6)
+            }
         }
     }
 
@@ -182,7 +204,9 @@ extension SpotlightView {
                         mutate { $0.pillIndex = index }
                     },
                     pillSet: viewModel.portingPills(game),
-                    etaText: viewModel.portingETAText,
+                    portingProgress: viewModel.portingProgressStore,
+                    isBuilding: viewModel.isBuilding,
+                    lastPortingFinishSeconds: viewModel.porting.lastPortingFinishSeconds,
                     onOpenLog: { viewModel.revealLog(for: game) }
                 )
                 .id(game.id)
@@ -317,7 +341,7 @@ extension SpotlightView {
             SpotlightCardInfoView(
                 card: card,
                 gameCount: visible.count,
-                installedCount: LibraryQuery(filter: .installed).applyCatalog(to: visible, history: playSessions).count,
+                installedCount: viewModel.filteredCatalogGames(query: LibraryQuery(filter: .installed), playSessions: playSessions).count,
                 poolLabel: Self.poolLabel(settings.settings.surprisePool),
                 activity: summary,
                 topGames: top,

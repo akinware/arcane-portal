@@ -6,10 +6,35 @@ import NXLibraryCore
 /// loading in the background. The screen never waits on the network.
 @MainActor
 final class OnlineBrowser: ObservableObject {
+    typealias PageLoader = @Sendable (BackgroundSourceID, BackgroundCategory, String, Int) async throws -> OnlinePage
+
     @Published private(set) var state: OnlineBrowseState?
     @Published private(set) var loading = false
     @Published private(set) var failed = false
+    @Published private(set) var errorMessage: String?
     private var task: Task<Void, Never>?
+    private var generation = 0
+    private let loadPage: PageLoader
+
+    init(loadPage: @escaping PageLoader = { source, category, query, page in
+        try await OnlineBackgroundService.shared.page(source, category: category, query: query, page: page)
+    }) {
+        self.loadPage = loadPage
+    }
+
+    var phase: AsyncBrowsePhase {
+        guard let state else { return .idle }
+        let isSearchIdle = state.category.isSearch && state.query.isEmpty
+        let message = failed
+            ? (errorMessage ?? L10n.format("%@ is unavailable right now.", [state.source.title]))
+            : nil
+        return AsyncBrowsePhase.resolve(
+            hasItems: !state.items.isEmpty,
+            isLoading: loading,
+            errorMessage: message,
+            isIdle: isSearchIdle
+        )
+    }
 
     func open(_ source: BackgroundSourceID) {
         reset()
@@ -22,16 +47,25 @@ final class OnlineBrowser: ObservableObject {
         state = nil
     }
 
+    /// Clears any failed state and re-requests the current page for the active category and query.
+    func retry() {
+        guard state != nil else { return }
+        reset()
+        loadIfWanted(force: true)
+    }
+
     /// Changes the state; a new category or search drops the page on its way.
     @discardableResult
     func update(_ change: (inout OnlineBrowseState) -> Bool) -> Bool {
         guard var next = state else { return false }
-        let before = (next.categoryIndex, next.query)
+        let before = (next.categoryIndex, next.query, next.nextPage, next.items.isEmpty)
         let changed = change(&next)
-        if (next.categoryIndex, next.query) != before {
-            task?.cancel()
-            loading = false
-            failed = false
+        let restarted = (next.categoryIndex, next.query) != (before.0, before.1)
+            || next.nextPage < before.2
+            || (next.items.isEmpty && !before.3)
+            || (next.items.isEmpty && next.nextPage == 1 && (failed || errorMessage != nil))
+        if restarted {
+            reset()
         }
         state = next
         loadIfWanted()
@@ -41,25 +75,45 @@ final class OnlineBrowser: ObservableObject {
     private func reset() {
         task?.cancel()
         task = nil
+        generation += 1
         loading = false
         failed = false
+        errorMessage = nil
     }
 
-    private func loadIfWanted() {
-        guard let state, state.wantsMore, !loading, !failed else { return }
+    private func loadIfWanted(force: Bool = false) {
+        guard let state, !loading, !failed else { return }
+        guard force ? (state.hasMore && !(state.category.isSearch && state.query.isEmpty)) : state.wantsMore else { return }
         let key = (state.source, state.category, state.query, state.nextPage)
+        generation += 1
+        let activeGeneration = generation
+        let loader = loadPage
         loading = true
+        errorMessage = nil
         task = Task { [weak self] in
-            let page = try? await OnlineBackgroundService.shared.page(key.0, category: key.1, query: key.2, page: key.3)
-            guard let self, !Task.isCancelled, var current = self.state, current.source == key.0,
-                  current.category == key.1, current.query == key.2, current.nextPage == key.3 else { return }
-            self.loading = false
-            if let page {
+            do {
+                let page = try await loader(key.0, key.1, key.2, key.3)
+                guard let self, !Task.isCancelled, self.generation == activeGeneration,
+                      var current = self.state, current.source == key.0,
+                      current.category == key.1, current.query == key.2, current.nextPage == key.3 else { return }
+                self.loading = false
+                self.task = nil
                 current.append(page)
                 self.state = current
                 self.loadIfWanted()
-            } else {
+            } catch is CancellationError {
+                return
+            } catch {
+                guard let self, !Task.isCancelled, self.generation == activeGeneration,
+                      let current = self.state, current.source == key.0,
+                      current.category == key.1, current.query == key.2, current.nextPage == key.3 else { return }
+                self.loading = false
+                self.task = nil
                 self.failed = true
+                self.errorMessage = AsyncBrowsePhase.userFacingMessage(
+                    for: error,
+                    fallback: L10n.format("%@ is unavailable right now.", [current.source.title])
+                )
             }
         }
     }
@@ -105,8 +159,10 @@ final class OnlineTransfer: ObservableObject {
 /// Search, a status line, and the grid of thumbnails with their resolution badges.
 struct OnlineBrowsePanel: View {
     let state: OnlineBrowseState
+    let phase: AsyncBrowsePhase
     let loading: Bool
     let failed: Bool
+    let errorMessage: String?
     let downloadingID: String?
     let progress: Double
     /// Ids (online/<source>-<id>) already downloaded.
@@ -116,6 +172,8 @@ struct OnlineBrowsePanel: View {
     let onSubmit: () -> Void
     let onChip: (Int) -> Void
     let onTile: (Int) -> Void
+    let onRetry: () -> Void
+    let onClearSearch: () -> Void
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -199,44 +257,143 @@ struct OnlineBrowsePanel: View {
         let height = Self.gridHeight - (state.category.isSearch ? 58 : 0)
         let items = state.items
         let focusedIndex: Int? = { if case .tile(let index) = state.focus { return index } else { return nil } }()
-        return ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(stride(from: 0, to: items.count, by: OnlineBrowseState.columns)), id: \.self) { first in
-                        HStack(spacing: 0) {
-                            ForEach(first..<min(first + OnlineBrowseState.columns, items.count), id: \.self) { index in
-                                let item = items[index]
-                                SeleneActionButton(
-                                    accessibilityLabel: L10n.format("%@, %@ by %@", [String(describing: item.title), String(describing: item.width), String(describing: item.height)]),
-                                    action: { onTile(index) }
-                                ) {
-                                    OnlineTile(item: item, focused: index == focusedIndex,
-                                               downloaded: downloaded.contains(OnlineDownload.wallpaperID(for: item)),
-                                               progress: downloadingID == item.id ? progress : nil)
+        return Group {
+            if items.isEmpty {
+                SeleneAsyncStateView(
+                    phase: phase,
+                    placeholderStyle: .grid(columns: OnlineBrowseState.columns, rows: 3),
+                    idleIcon: .search,
+                    idleTitle: L10n.format("Search %@", [state.source.title]),
+                    idleMessage: L10n.text("Type what you're looking for, then press Return."),
+                    loadingMessage: L10n.format("Looking on %@…", [state.source.title]),
+                    emptyIcon: .search,
+                    emptyTitle: L10n.text("Nothing found"),
+                    emptyMessage: state.category.isSearch
+                        ? L10n.text("Try different keywords or clear your search.")
+                        : L10n.text("No wallpapers are available in this category right now."),
+                    errorTitle: L10n.format("Couldn't load %@", [state.source.title]),
+                    primaryAction: emptyGridPrimaryAction,
+                    secondaryAction: emptyGridSecondaryAction
+                )
+                .frame(width: canvas.u(3 * 226), height: canvas.u(height))
+                .clipped()
+                .mask {
+                        if phase.isLoading {
+                            LinearGradient(stops: [.init(color: .black, location: 0),
+                                                   .init(color: .black, location: 1 - 150 / height),
+                                                   .init(color: .clear, location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                        } else {
+                            Color.black
+                        }
+                }
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(stride(from: 0, to: items.count, by: OnlineBrowseState.columns)), id: \.self) { first in
+                                HStack(spacing: 0) {
+                                    ForEach(first..<min(first + OnlineBrowseState.columns, items.count), id: \.self) { index in
+                                        let item = items[index]
+                                        SeleneActionButton(
+                                            accessibilityLabel: L10n.format("%@, %@ by %@", [String(describing: item.title), String(describing: item.width), String(describing: item.height)]),
+                                            action: { onTile(index) }
+                                        ) {
+                                            OnlineTile(item: item, focused: index == focusedIndex,
+                                                       downloaded: downloaded.contains(OnlineDownload.wallpaperID(for: item)),
+                                                       progress: downloadingID == item.id ? progress : nil)
+                                        }
+                                        .accessibilityAddTraits(index == focusedIndex ? .isSelected : [])
+                                        .id(index)
+                                    }
                                 }
-                                .accessibilityAddTraits(index == focusedIndex ? .isSelected : [])
-                                .id(index)
                             }
+                            if failed {
+                                HStack(spacing: canvas.u(14)) {
+                                    MaterialIconView(.info, size: 20)
+                                        .foregroundColor(SeleneTheme.danger)
+                                    Text(errorMessage ?? L10n.format("%@ is unavailable right now.", [state.source.title]))
+                                        .seleneFont(14)
+                                        .foregroundColor(SeleneTheme.ink75)
+                                        .lineLimit(2)
+                                    Spacer()
+                                    SelenePillButton(
+                                        title: L10n.text("Retry"),
+                                        icon: .restartAlt,
+                                        iconSize: 16,
+                                        minWidth: 112,
+                                        height: 38,
+                                        horizontalPadding: 18,
+                                        focused: false,
+                                        action: onRetry
+                                    )
+                                }
+                                .padding(.horizontal, canvas.u(16))
+                                .padding(.vertical, canvas.u(12))
+                                .background(
+                                    RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                        .fill(SeleneTheme.glassLight)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: canvas.u(SeleneTheme.contentRadius), style: .continuous)
+                                        .strokeBorder(SeleneTheme.danger.opacity(0.45), lineWidth: 1)
+                                )
+                                .padding(.horizontal, canvas.u(11))
+                                .padding(.top, canvas.u(10))
+                            }
+                        }
+                        .padding(.vertical, canvas.u(10))
+                    }
+                    .scrollIndicators(.hidden)
+                    .frame(width: canvas.u(3 * 226), height: canvas.u(height))
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0),
+                                                 .init(color: .black, location: 1 - 150 / height),
+                                                 .init(color: .clear, location: 1)],
+                                         startPoint: .top, endPoint: .bottom)
+                    }
+                    .onChange(of: focusedIndex) { _, index in
+                        guard let index else { return }
+                        withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
+                            proxy.scrollTo(index - index % OnlineBrowseState.columns, anchor: .center)
                         }
                     }
                 }
-                .padding(.vertical, canvas.u(10))
-            }
-            .scrollIndicators(.hidden)
-            .frame(width: canvas.u(3 * 226), height: canvas.u(height))
-            .mask {
-                LinearGradient(stops: [.init(color: .black, location: 0),
-                                       .init(color: .black, location: 1 - 150 / height),
-                                       .init(color: .clear, location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .onChange(of: focusedIndex) { _, index in
-                guard let index else { return }
-                withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
-                    proxy.scrollTo(index - index % OnlineBrowseState.columns, anchor: .center)
-                }
             }
         }
+    }
+
+    private var emptyGridPrimaryAction: SeleneAsyncStateAction? {
+        switch phase {
+        case .failed:
+            return SeleneAsyncStateAction(
+                title: L10n.text("Retry"),
+                icon: .restartAlt,
+                focused: !searchFocused.wrappedValue,
+                action: onRetry
+            )
+        case .empty where state.category.isSearch:
+            return SeleneAsyncStateAction(
+                title: "Clear Search",
+                icon: .close,
+                focused: false,
+                action: onClearSearch
+            )
+        default:
+            return nil
+        }
+    }
+
+    private var emptyGridSecondaryAction: SeleneAsyncStateAction? {
+        if case .failed = phase, state.category.isSearch, !state.query.isEmpty {
+            return SeleneAsyncStateAction(
+                title: "Clear Search",
+                icon: .close,
+                focused: false,
+                action: onClearSearch
+            )
+        }
+        return nil
     }
 }
 

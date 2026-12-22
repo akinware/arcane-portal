@@ -8,6 +8,7 @@ import NXLibraryCore
 /// again as they scroll back, and each came back as the grey square fading to its icon, a flicker in the glide.
 struct AchievementIcon: View {
     @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.seleneReduceMotion) private var reduceMotion
 
     let appID: UInt32
     let file: String?
@@ -67,7 +68,7 @@ struct AchievementIcon: View {
             let image = NSImage(cgImage: decoded, size: NSSize(width: decoded.width, height: decoded.height))
             Self.memory.setObject(image, forKey: Self.key(appID, file))
             guard !Task.isCancelled else { return }
-            withAnimation(SeleneTheme.quick) { loaded = file }
+            withSeleneAnimation(SeleneTheme.quick, reduceMotion: reduceMotion) { loaded = file }
         }
     }
 

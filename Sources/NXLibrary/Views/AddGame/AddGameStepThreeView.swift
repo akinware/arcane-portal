@@ -61,16 +61,16 @@ struct AddGameStepThreeView: View {
     private var buildingView: some View {
         VStack(alignment: .leading, spacing: canvas.u(24)) {
             HStack(alignment: .top, spacing: canvas.u(36)) {
-                gameTile(caption: viewModel.portingETAText
-                    ?? (porting.currentStageName.isEmpty ? L10n.text("Preparing") : porting.currentStageName))
+                gameTile(showLiveETA: true,
+                         fallbackCaption: porting.currentStageName.isEmpty ? L10n.text("Preparing") : porting.currentStageName)
                 stageList
             }
-            PortingLogBox(logs: viewModel.logs, expanded: $porting.showLiveLogsInBuild)
+            PortingLogBox(logStore: viewModel.logs, expanded: $porting.showLiveLogsInBuild)
         }
     }
 
     /// The game being ported, as its tile looks on the home, with a caption (the time left).
-    @ViewBuilder private func gameTile(caption: String?) -> some View {
+    @ViewBuilder private func gameTile(showLiveETA: Bool, fallbackCaption: String?) -> some View {
         let side = canvas.u(220)
         VStack(spacing: canvas.u(14)) {
             if let game = portingGame {
@@ -107,7 +107,12 @@ struct AddGameStepThreeView: View {
                         }
                     }
                 }
-                .portingLook(viewModel.portingTileLook(game), cornerRadius: canvas.u(18))
+                .modifier(PortingTileLookObserver(
+                    game: game,
+                    portingGameID: viewModel.portingGameID,
+                    progressStore: viewModel.portingProgressStore,
+                    cornerRadius: canvas.u(18)
+                ))
                 .frame(width: side, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: canvas.u(18), style: .continuous))
                 .shadow(color: .black.opacity(0.5), radius: canvas.u(12))
@@ -117,7 +122,18 @@ struct AddGameStepThreeView: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
-            if let caption {
+            if showLiveETA {
+                PortingETAText(
+                    progressStore: viewModel.portingProgressStore,
+                    isBuilding: viewModel.isBuilding,
+                    lastFinishingSeconds: porting.lastPortingFinishSeconds,
+                    fallback: fallbackCaption,
+                    fontSize: 15,
+                    color: SeleneTheme.ink60,
+                    multilineAlignment: .center,
+                    lineLimit: 2
+                )
+            } else if let caption = fallbackCaption {
                 Text(caption)
                     .seleneFont(15)
                     .foregroundColor(SeleneTheme.ink60)
@@ -248,7 +264,7 @@ struct AddGameStepThreeView: View {
         let reason = porting.portingFailureReason
         return VStack(alignment: .leading, spacing: canvas.u(24)) {
             HStack(alignment: .top, spacing: canvas.u(36)) {
-                gameTile(caption: nil)
+                gameTile(showLiveETA: false, fallbackCaption: nil)
                 VStack(alignment: .leading, spacing: canvas.u(12)) {
                     Text(error)
                         .seleneFont(19)
@@ -294,7 +310,7 @@ struct AddGameStepThreeView: View {
     }
 
     private var logTailPanel: some View {
-        PortingLogBox(logs: viewModel.logs, expanded: $porting.showLiveLogsInBuild)
+        PortingLogBox(logStore: viewModel.logs, expanded: $porting.showLiveLogsInBuild)
     }
 
     // MARK: - Idle
@@ -490,7 +506,7 @@ struct PortingLogBox: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
-    let logs: [LogEntry]
+    @ObservedObject var logStore: ConsoleLogStore
     @Binding var expanded: Bool
 
     static let softGreen = Color(hex: 0xA8DDB5)
@@ -509,7 +525,7 @@ struct PortingLogBox: View {
                     Text(L10n.text("Log"))
                         .seleneFont(15, .semibold)
                     Spacer()
-                    if let last = logs.last, !expanded {
+                    if let last = logStore.last, !expanded {
                         Text(last.message)
                             .seleneFont(12, .regular, design: .monospaced)
                             .foregroundColor(SeleneTheme.ink60)
@@ -541,7 +557,7 @@ struct PortingLogBox: View {
     }
 
     private var lines: some View {
-        let recent = Array(logs.suffix(Self.shown))
+        let recent = Array(logStore.entries.suffix(Self.shown))
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: canvas.u(3)) {
@@ -563,8 +579,8 @@ struct PortingLogBox: View {
                 }
             }
             .onAppear { if let last = recent.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-            .onChange(of: logs.count) {
-                guard let last = logs.last else { return }
+            .onChange(of: logStore.version) {
+                guard let last = logStore.last else { return }
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
         }

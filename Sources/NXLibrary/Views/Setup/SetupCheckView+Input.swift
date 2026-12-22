@@ -98,6 +98,7 @@ extension SetupCheckView {
 
     func shake() {
         SoundEffectService.shared.play(.error)
-        withAnimation(.linear(duration: 0.3)) { shakes += 1 }
+        guard !reduceMotion else { return }
+        withSeleneAnimation(.linear(duration: 0.3), reduceMotion: reduceMotion) { shakes += 1 }
     }
 }
