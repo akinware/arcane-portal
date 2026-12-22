@@ -40,15 +40,53 @@ final class SteamPlayCoordinator: ObservableObject {
     /// The latest Steam session that ended, for the session card (as `RunningGameMonitor.endedSession`).
     @Published private(set) var endedSession: SessionSummary?
 
-    private var games: [CatalogGame] = []
+    private struct RefreshInput: Sendable {
+        let rawProcesses: [NativeProcessObservation]
+        let rawTargets: [UUID: SteamPlayRawTarget]
+        let cache: SteamPlayResolutionCache
+    }
+
+    private var gamesByID: [UUID: CatalogGame] = [:]
+    private var rawTargets: [UUID: SteamPlayRawTarget] = [:]
     private var steamEnabled = false
     private var sessions: PlaySessionStore?
     private var settings: AppSettingsStore?
     /// Background launches in progress, with whether Steam was in view before Play.
     private var backgrounds: [UUID: Bool] = [:]
     private var tokens: [NSObjectProtocol] = []
-    /// Each running app's paths as the system gives them and resolved, by pid: resolved once while it lives.
-    private var canonicalProcesses: [Int32: (observed: NativeProcessObservation, canonical: NativeProcessObservation)] = [:]
+    /// Cached canonical process and game-target paths across coalesced background refresh passes.
+    private var resolutionCache = SteamPlayResolutionCache()
+    /// Preserves a pending 30-second heartbeat across coalesced non-heartbeat refreshes.
+    private var pendingHeartbeat = false
+    private lazy var refreshCoordinator = CoalescedSnapshotRefresh<RefreshInput, SteamPlayResolvedSnapshot>(
+        initialRootKey: "steam-play",
+        priority: .userInitiated,
+        makeInput: { [weak self] in
+            guard let self else {
+                return ("steam-play", RefreshInput(rawProcesses: [], rawTargets: [:], cache: SteamPlayResolutionCache()))
+            }
+            let rawProcesses = NSWorkspace.shared.runningApplications.map { app in
+                NativeProcessObservation(
+                    pid: app.processIdentifier,
+                    bundleURL: app.bundleURL,
+                    executableURL: app.executableURL
+                )
+            }
+            return (
+                "steam-play",
+                RefreshInput(rawProcesses: rawProcesses, rawTargets: self.rawTargets, cache: self.resolutionCache)
+            )
+        },
+        work: { pass in
+            pass.input.cache.resolve(
+                rawProcesses: pass.input.rawProcesses,
+                rawTargets: pass.input.rawTargets
+            )
+        },
+        apply: { [weak self] snapshot in
+            self?.applyRefreshSnapshot(snapshot.output)
+        }
+    )
     private var listObservation: NSKeyValueObservation?
     private var timer: Timer?
     private var returnFocus = SteamReturnFocus()
@@ -168,10 +206,12 @@ final class SteamPlayCoordinator: ObservableObject {
         tokens = []
         listObservation?.invalidate(); listObservation = nil
         timer?.invalidate(); timer = nil
+        refreshCoordinator.cancel()
         // A later start re-reads the processes: `RunningGameMonitor.start` closes open Steam sessions
         // at their last heartbeat, and a game still running must start a new one, not stay "running".
         states = [:]
-        canonicalProcesses = [:]
+        resolutionCache = SteamPlayResolutionCache()
+        pendingHeartbeat = false
         returnFocus = SteamReturnFocus()
         hideAgain?.cancel(); hideAgain = nil
         readiness?.cancel(); readiness = nil
@@ -191,7 +231,19 @@ final class SteamPlayCoordinator: ObservableObject {
 
     /// The catalog changed. A game no longer in it keeps its session until its process ends.
     func setGames(_ all: [CatalogGame], sources: [CatalogSourceConfiguration]) {
-        games = all.filter { $0.integration == .steam }
+        let steamGames = all.filter { $0.integration == .steam }
+        var byID: [UUID: CatalogGame] = [:]
+        byID.reserveCapacity(steamGames.count)
+        var targets: [UUID: SteamPlayRawTarget] = [:]
+        targets.reserveCapacity(steamGames.count)
+        for game in steamGames where byID[game.id] == nil {
+            byID[game.id] = game
+            if let app = game.steamGame?.firstAvailableInstallation?.primaryApplication {
+                targets[game.id] = SteamPlayRawTarget(gameID: game.id, bundleURL: app.url, executableURL: app.executableURL)
+            }
+        }
+        gamesByID = byID
+        rawTargets = targets
         steamEnabled = sources.contains { $0.integration == .steam && $0.isEnabled }
         steamRoot = sources.first { $0.integration == .steam && $0.isEnabled }?.rootURL
         refresh()
@@ -206,8 +258,9 @@ final class SteamPlayCoordinator: ObservableObject {
     }
 
     func play(_ game: CatalogGame) {
-        // A game that quit since the last notification is not resumed: read the processes first.
-        refresh()
+        // A game that quit (or whose PID was recycled) since the last notification is not resumed:
+        // verify the single active PID's bundle/executable identity directly without a full-catalog scan.
+        reconcileRunningPIDBeforePlay(for: game)
         let presentation = CatalogGamePresentation(game: game, sourceEnabled: steamEnabled)
         let client = Self.steamClientURL
         var state = states[game.id] ?? SteamPlayState()
@@ -298,30 +351,57 @@ final class SteamPlayCoordinator: ObservableObject {
         refresh()
     }
 
+    private func reconcileRunningPIDBeforePlay(for game: CatalogGame) {
+        guard var state = states[game.id], case .running(let pid) = state.phase else { return }
+        let canonical: NativeProcessObservation?
+        if let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated {
+            let observed = NativeProcessObservation(
+                pid: pid,
+                bundleURL: app.bundleURL,
+                executableURL: app.executableURL
+            )
+            canonical = resolutionCache.canonicalProcess(for: observed)
+        } else {
+            canonical = nil
+        }
+        let change = state.reconcileRunningProcess(canonical, now: Date())
+        states[game.id] = state
+        if case .ended = change {
+            for session in sessions?.end(gameID: game.id) ?? [] {
+                guard let sessions,
+                      let summary = SessionSummary(session: session, game: game,
+                                                   total: sessions.totalDuration(for: game.id)) else { continue }
+                endedSession = summary
+            }
+            SteamPlaytimeCoordinator.shared.sessionEnded()
+            SteamAchievementsStore.shared.sessionEnded()
+            gameEnded(game.id)
+            followBackground()
+        }
+    }
+
     private func refresh(heartbeat: Bool = false) {
         // Before `start` there is no session store: a game seen now would turn "running" with no session.
         guard sessions != nil else { return }
-        // The list drops an app when it quits (no `isTerminated` round trip to LaunchServices per app), and a pid's
-        // paths are resolved once while it lives.
-        var resolved: [Int32: NativeProcessObservation] = [:]
-        let processes = NSWorkspace.shared.runningApplications.map { app -> NativeProcessObservation in
-            let pid = app.processIdentifier
-            let observed = NativeProcessObservation(pid: pid, bundleURL: app.bundleURL, executableURL: app.executableURL)
-            let process = canonicalProcesses[pid].flatMap { $0.observed == observed ? $0.canonical : nil } ?? observed.canonical()
-            canonicalProcesses[pid] = (observed, process)
-            resolved[pid] = process
-            return process
-        }
-        canonicalProcesses = canonicalProcesses.filter { resolved[$0.key] != nil }
+        if heartbeat { pendingHeartbeat = true }
+        refreshCoordinator.request()
+    }
+
+    private func applyRefreshSnapshot(_ snapshot: SteamPlayResolvedSnapshot) {
+        guard sessions != nil else { return }
+        resolutionCache = snapshot.cache
+        let shouldHeartbeat = pendingHeartbeat
+        pendingHeartbeat = false
+
         let now = Date()
         var next = states
         var ended: [UUID] = []
-        let followed = Set(games.map(\.id)).union(states.keys)
+        let followed = Set(gamesByID.keys).union(states.keys)
         for id in followed {
-            let game = games.first { $0.id == id }
-            let app = game?.steamGame?.firstAvailableInstallation?.primaryApplication
+            let game = gamesByID[id]
+            let target = game != nil ? snapshot.targets[id] : nil
             var state = next[id] ?? SteamPlayState()
-            switch state.observe(processes, application: app, now: now) {
+            switch state.observe(snapshot.processIndex, target: target, now: now) {
             case .started(let pid):
                 if let appID = game?.steamGame?.appID {
                     // A game already running when Arcane began watching (a relaunch) keeps its Spotlight place.
@@ -340,7 +420,7 @@ final class SteamPlayCoordinator: ObservableObject {
                 }
                 ended.append(id)
             case nil:
-                if heartbeat, case .running = state.phase { sessions?.heartbeat(for: id) }
+                if shouldHeartbeat, case .running = state.phase { sessions?.heartbeat(for: id) }
             }
             if case .failed = state.phase { returnFocus.playAbandoned(id) }
             if state.phase == .idle, game == nil { next[id] = nil } else { next[id] = state }
