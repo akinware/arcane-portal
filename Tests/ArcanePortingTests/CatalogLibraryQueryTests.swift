@@ -47,4 +47,35 @@ final class CatalogLibraryQueryTests: XCTestCase {
         XCTAssertTrue(LibraryQuery(filter: .recentlyPlayed).applyCatalog(to: records, history: NoPlayHistory()).isEmpty)
     }
 
+    func testFilteringSelectionToZeroAndClearingRestoresPreviousSelection() {
+        let records = games()
+        var selection = LibrarySelectionState(selectedGameID: records[1].id)
+        _ = selection.reconcileCatalog(with: records, history: NoPlayHistory())
+        XCTAssertEqual(selection.selectedGameID, records[1].id)
+
+        selection.query.filter = .recentlyPlayed
+        XCTAssertTrue(selection.reconcileCatalog(with: records, history: NoPlayHistory()).isEmpty)
+        XCTAssertNil(selection.selectedGameID)
+        // Reconciling again while still empty must not lose the saved selection.
+        XCTAssertTrue(selection.reconcileCatalog(with: records, history: NoPlayHistory()).isEmpty)
+        XCTAssertNil(selection.selectedGameID)
+
+        selection.query.filter = .all
+        _ = selection.reconcileCatalog(with: records, history: NoPlayHistory(), preferredGameID: nil)
+        XCTAssertEqual(selection.selectedGameID, records[1].id)
+    }
+
+    func testReconcileIDsRestoresPreviousSelectionAfterEmptyFilter() {
+        let first = UUID(), second = UUID()
+        var selection = LibrarySelectionState(selectedGameID: second)
+        selection.reconcileIDs([first, second], preferred: nil)
+        XCTAssertEqual(selection.selectedGameID, second)
+
+        selection.reconcileIDs([], preferred: nil)
+        XCTAssertNil(selection.selectedGameID)
+
+        selection.reconcileIDs([first, second], preferred: nil)
+        XCTAssertEqual(selection.selectedGameID, second)
+    }
+
 }

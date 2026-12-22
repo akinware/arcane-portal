@@ -235,25 +235,20 @@ extension AppShellView {
         .modifier(SoundCueHooks(router: router, viewModel: viewModel))
         // Inside the canvas root so the sheet inherits the window's canvas units.
         .seleneCanvasRoot()
-        .animation(reduceMotion ? nil : SeleneTheme.screen,
-                   value: viewModel.optionsGameID)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: router.isMenuPresented)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.isThemePickerOpen)
-        .animation(SeleneTheme.quick, value: router.isSearchPresented)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: viewModel.showSetupCheck)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: viewModel.firstRunSetup.page)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .addGame)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .windowsGames)
-        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .console)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: viewModel.gameToClose?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: viewModel.gameToRemove?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick,
-                   value: viewModel.gameWithInstallFailure?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick, value: viewModel.settingsNotice?.id)
-        .animation(reduceMotion ? nil : SeleneTheme.quick, value: showsUpdateOffer)
+        .seleneAnimation(SeleneTheme.screen, value: viewModel.optionsGameID)
+        .seleneAnimation(SeleneTheme.quick, value: router.isMenuPresented)
+        .seleneAnimation(SeleneTheme.screen, value: router.isThemePickerOpen)
+        .seleneAnimation(SeleneTheme.quick, value: router.isSearchPresented)
+        .seleneAnimation(SeleneTheme.screen, value: viewModel.showSetupCheck)
+        .seleneAnimation(SeleneTheme.screen, value: viewModel.firstRunSetup.page)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .addGame)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .windowsGames)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .console)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.gameToClose?.id)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.gameToRemove?.id)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.gameWithInstallFailure?.id)
+        .seleneAnimation(SeleneTheme.quick, value: viewModel.settingsNotice?.id)
+        .seleneAnimation(SeleneTheme.quick, value: showsUpdateOffer)
         .environment(\.seleneReduceMotion, reduceMotion)
         .environment(\.seleneBackdropStyle, backdropStyle)
         .environment(\.seleneSharesBackdrop, true)
@@ -382,31 +377,54 @@ extension AppShellView {
             guard !router.isMenuPresented,
                   nativeMenuAvailability.play,
                   !viewModel.isGameOptionsOpen,
-                  !isCloseGameOpen else { return }
-            if let steam = viewModel.currentFocusedCatalogGame, steam.integration == .steam {
-                SteamPlayCoordinator.shared.press(steam)
-            } else if let game = viewModel.currentFocusedGame {
+                  !isCloseGameOpen,
+                  let focused = viewModel.currentFocusedPlayedGame else { return }
+            switch focused {
+            case .nxnative(let game):
                 viewModel.launchGame(game)
+            case .steam(let game):
+                SteamPlayCoordinator.shared.press(game)
+            case .windows(let game):
+                let hub = GamePortConsoleModel.shared
+                guard hub.busy == nil, !hub.launchState.isLaunching else { return }
+                if hub.playRoute(for: game) == .storesSetup { router.openWindowsGames() }
+                else { hub.activateUnifiedGame(game) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenDetails)) { _ in
             guard !router.isMenuPresented,
+                  nativeMenuAvailability.details,
                   !viewModel.isGameOptionsOpen,
                   !isCloseGameOpen,
                   isHomeRoute,
-                  let game = viewModel.currentFocusedCatalogGame else { return }
-            if router.route == .library { viewModel.spotlight.showGameDetails() }
-            else if game.integration != .steam { router.showDetail(game.id) }
+                  let focused = viewModel.currentFocusedPlayedGame else { return }
+            if router.route == .library {
+                viewModel.spotlight.showGameDetails()
+            } else {
+                switch focused {
+                case .nxnative(let game):
+                    router.showDetail(game.id)
+                case .steam(let game):
+                    router.openSpotlightDetails(game.id)
+                case .windows(let game):
+                    router.openSpotlightDetails(game.id)
+                }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenGameOptions)) { _ in
             guard nativeMenuAvailability.options else { return }
             switch router.route {
             case .library, .collection:
                 let origin: GameOptionsOrigin = router.route == .library ? .spotlight : .collection
-                if let steam = viewModel.currentFocusedCatalogGame, steam.integration == .steam {
-                    viewModel.openSteamOptions(steam, from: origin)
-                } else if let game = viewModel.currentFocusedGame {
+                switch viewModel.currentFocusedPlayedGame {
+                case .nxnative(let game):
                     viewModel.openGameOptions(game, from: origin)
+                case .steam(let game):
+                    viewModel.openSteamOptions(game, from: origin)
+                case .windows(let game):
+                    viewModel.openWindowsOptions(game, from: origin)
+                case nil:
+                    break
                 }
             case .detail(let id):
                 if let game = viewModel.libraryGames.first(where: { $0.id == id }) {

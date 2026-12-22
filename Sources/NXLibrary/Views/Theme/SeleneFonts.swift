@@ -22,12 +22,14 @@ enum SeleneFonts {
 struct IconOnCaps: ViewModifier {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneMinimumFont) private var minimum
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The text's size in canvas units and weight, as given to `seleneFont`.
     let size: CGFloat
     let weight: NSFont.Weight
 
     func body(content: Content) -> some View {
-        let caps = NSFont.systemFont(ofSize: max(minimum, canvas.u(size)), weight: weight).capHeight
+        let resolved = canvas.fontSize(size, dynamicTypeScale: dynamicTypeSize.seleneScaleFactor, minimum: minimum)
+        let caps = NSFont.systemFont(ofSize: resolved, weight: weight).capHeight
         return content.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + caps / 2 }
     }
 }

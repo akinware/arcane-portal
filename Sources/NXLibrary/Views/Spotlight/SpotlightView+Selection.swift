@@ -26,6 +26,7 @@ extension SpotlightView {
         pillVisible = filter != .all
         consumePendingMove()
         consumePendingSelect()
+        consumePendingDetails()
     }
 
     /// Shows the pill for any filter but All; switching to All flashes it for 1.2 s.

@@ -29,17 +29,19 @@ final class CatalogProjectionCacheTests: XCTestCase {
         let query = LibraryQuery(filter: .all)
         let history = StubHistory()
 
-        // Simulate 50 repeated reads (e.g. cursor moves or unrelated UI ticks).
+        // Reuse a single source snapshot: the initializer generates a different generation UUID each time.
+        // Simulate 50 reads of the same snapshot (e.g. cursor moves or unrelated UI ticks).
+        let sources = enabledSources
         var lastResult: [CatalogGame] = []
         for _ in 0..<50 {
-            cache.update(games: games, sources: enabledSources)
+            cache.update(games: games, sources: sources)
             lastResult = cache.filteredGames(query: query, history: history, historyRevision: 1)
         }
 
         XCTAssertEqual(cache.visibleProjectionCount, 1)
         XCTAssertEqual(cache.queryEvaluationCount, 1)
 
-        let expectedVisible = CatalogLibraryProjection.visible(games: games, sources: enabledSources)
+        let expectedVisible = CatalogLibraryProjection.visible(games: games, sources: sources)
         XCTAssertEqual(cache.visibleGames, expectedVisible)
         XCTAssertEqual(cache.visibleGamesByID.count, expectedVisible.count)
         XCTAssertEqual(cache.visibleSteamAppIDs, Set(expectedVisible.compactMap { $0.steamGame.map { Int($0.appID) } }))
