@@ -277,18 +277,16 @@ struct OnlineBrowsePanel: View {
                 )
                 .frame(width: canvas.u(3 * 226), height: canvas.u(height))
                 .clipped()
-                .mask(
-                    Group {
-                        if phase.isLoading {
-                            LinearGradient(stops: [.init(color: .black, location: 0),
-                                                   .init(color: .black, location: 1 - 150 / height),
-                                                   .init(color: .clear, location: 1)],
-                                           startPoint: .top, endPoint: .bottom)
-                        } else {
-                            Color.black
-                        }
+                .mask {
+                    if phase.isLoading {
+                        LinearGradient(stops: [.init(color: .black, location: 0),
+                                               .init(color: .black, location: 1 - 150 / height),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    } else {
+                        Color.black
                     }
-                )
+                }
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
@@ -348,10 +346,12 @@ struct OnlineBrowsePanel: View {
                     }
                     .scrollIndicators(.hidden)
                     .frame(width: canvas.u(3 * 226), height: canvas.u(height))
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0),
-                                                 .init(color: .black, location: 1 - 150 / height),
-                                                 .init(color: .clear, location: 1)],
-                                         startPoint: .top, endPoint: .bottom))
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0),
+                                               .init(color: .black, location: 1 - 150 / height),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
                     .onChange(of: focusedIndex) { _, index in
                         guard let index else { return }
                         withAnimation(reduceMotion ? nil : SeleneTheme.quick) {

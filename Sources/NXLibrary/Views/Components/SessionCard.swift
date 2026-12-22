@@ -78,9 +78,11 @@ struct SessionCardView: View {
                     .clipped()
                     .opacity(0.42)
                     // Faint on the right, gone under the words on the left.
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0.15),
-                                                 .init(color: .black, location: 0.85)],
-                                         startPoint: .leading, endPoint: .trailing))
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0.15),
+                                               .init(color: .black, location: 0.85)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
             }
             HStack(spacing: canvas.u(16)) {
                 VStack(alignment: .leading, spacing: 0) {
