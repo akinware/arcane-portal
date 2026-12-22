@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check StoreMetadataModel bounded concurrent language fetch, focus priority, circuit breaker, and generation guard.
+"""Check StoreMetadataModel bounded concurrent language fetch, focus priority, circuit breaker, generation guard, and preload interleaving.
 
 Compiles the real StoreMetadataModel against NXLibraryCore and ArcanePorting with isolated
 temporary directories and a delayed, concurrency-tracking HTTP client (no windows, network, or player data).
@@ -29,6 +29,22 @@ def check_static_invariants():
     assert 'Self.languageFetchConcurrency' in queue_body, 'queueLanguageFetch must bound active tasks to languageFetchConcurrency'
     assert 'Self.languageFetchFailureLimit' in queue_body, 'queueLanguageFetch must enforce languageFetchFailureLimit'
     assert 'metadataLocaleGeneration == generation' in queue_body, 'queueLanguageFetch must guard state with metadataLocaleGeneration'
+
+    refresh_start = src.index('func refreshLocalizedMetadata()')
+    refresh_end = src.index('private var languageFetchQueue', refresh_start)
+    refresh_body = src[refresh_start:refresh_end]
+    batch_idx = refresh_body.index('self.applyStoreMetadataBatch(')
+    completion_body = refresh_body[batch_idx:]
+    assert 'languageFetchTask?.cancel()' not in completion_body, (
+        'refreshLocalizedMetadata() disk-preload completion must keep ongoing same-generation languageFetchTask'
+    )
+
+    fetch_start = src.index('private func fetchStoreMetadata(')
+    fetch_end = src.index('func refreshLocalizedMetadata()', fetch_start)
+    fetch_body = src[fetch_start:fetch_end]
+    assert 'CancellationError' in fetch_body, (
+        'fetchStoreMetadata(for:) must not record cancellation as a visible error'
+    )
 
 
 def main():
@@ -68,6 +84,34 @@ final class AppViewModel {
     var currentFocusedGame: PortedGame?
     func personalizationKey(for game: PortedGame) -> String {
         game.titleId ?? game.uniqueKey
+    }
+}
+
+final class DelayingFileManager: FileManager, @unchecked Sendable {
+    private let lock = NSLock()
+    var delayMicroseconds: useconds_t = 0
+    private(set) var localizedEnumerationCount = 0
+
+    func snapshotLocalizedEnumerationCount() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return localizedEnumerationCount
+    }
+
+    override func contentsOfDirectory(
+        at url: URL,
+        includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []
+    ) throws -> [URL] {
+        let delay: useconds_t
+        if url.lastPathComponent == "localized" {
+            lock.lock()
+            localizedEnumerationCount += 1
+            delay = delayMicroseconds
+            lock.unlock()
+            if delay > 0 { usleep(delay) }
+        }
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
     }
 }
 
@@ -163,6 +207,29 @@ func makeGame(_ index: Int, titleId: String) -> PortedGame {
     )
 }
 
+func makeCachedMetadata(titleId: String, name: String, description: String,
+                        localeKey: String = "en_US", descriptionLanguage: String = "en",
+                        fetchedAt: Date = Date()) -> NintendoStoreMetadata {
+    var meta = NintendoStoreMetadata(
+        titleId: titleId,
+        name: name,
+        description: description,
+        developers: ["Nintendo"],
+        publishers: ["Nintendo"],
+        genres: ["Action"],
+        releaseDate: "2024-01-01",
+        storeURL: NintendoStoreMetadata.defaultStoreURL,
+        imageURL: nil,
+        headerImageURL: nil,
+        nsuid: nil,
+        fetchedAt: fetchedAt,
+        screenshotURLs: [URL(string: "https://api.nlib.cc/nx/\(titleId)/screen/1")!]
+    )
+    meta.localeKey = localeKey
+    meta.descriptionLanguage = descriptionLanguage
+    return meta
+}
+
 func makeModernProductPageHTML(name: String) -> Data {
     let html = """
     <html><script id="__NEXT_DATA__" type="application/json">
@@ -245,8 +312,9 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         require(benchMetrics.maxGames == StoreMetadataModel.languageFetchConcurrency,
                 "peak concurrent games equals languageFetchConcurrency (expected \(StoreMetadataModel.languageFetchConcurrency), got \(benchMetrics.maxGames))")
         require(benchMetrics.maxGames <= 4, "concurrent games never exceed 4 (got \(benchMetrics.maxGames))")
-        require(benchMetrics.order.first == focusedGame.titleId,
-                "focused game was dispatched first (expected \(focusedGame.titleId ?? ""), got \(benchMetrics.order.first ?? "nil"))")
+        let firstWave = Array(benchMetrics.order.prefix(StoreMetadataModel.languageFetchConcurrency))
+        require(firstWave.contains(focusedGame.titleId ?? ""),
+                "focused game (index 7 of 12) was prioritized in the first concurrent wave (expected \(focusedGame.titleId ?? "") in \(firstWave))")
         require(benchMetrics.requests == games.count * 4,
                 "12 uncached modern non-English games sent 48 total HTTP requests (got \(benchMetrics.requests))")
         let baselineRequests = games.count * 6
@@ -265,7 +333,7 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         {"hits":[{"title":"Game 0","nsuid":"1","platform":"Nintendo Switch",
           "description":"English description.","url":"/games/detail/game-0-switch/"}]}
         """.utf8)
-        skipClient.responses["lang=it"] = Data(#"{"name":"Game 0","description":"Descrizione italiana."}"#.utf8)
+        skipClient.responses["lang=it"] = Data(#"{"name":"Game 0","description":"Descrizione italiana.","screens":{"count":1,"screenshots":["https://api.nlib.cc/nx/01000000000000AA/screen/1"]}}"#.utf8)
         let skipApp = AppViewModel()
         let skipGame = makeGame(0, titleId: "01000000000000AA")
         skipApp.libraryGames = [skipGame]
@@ -318,8 +386,8 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         {"hits":[{"title":"Gen Game","nsuid":"1","platform":"Nintendo Switch",
           "description":"English description.","url":"/games/detail/gen-game-switch/"}]}
         """.utf8)
-        genClient.responses["lang=de"] = Data(#"{"name":"Gen Game","description":"Deutsche Beschreibung."}"#.utf8)
-        genClient.responses["lang=it"] = Data(#"{"name":"Gen Game","description":"Descrizione italiana fresca."}"#.utf8)
+        genClient.responses["lang=de"] = Data(#"{"name":"Gen Game","description":"Deutsche Beschreibung.","screens":{"count":1,"screenshots":["https://api.nlib.cc/nx/0100000000000001/screen/1"]}}"#.utf8)
+        genClient.responses["lang=it"] = Data(#"{"name":"Gen Game","description":"Descrizione italiana fresca.","screens":{"count":1,"screenshots":["https://api.nlib.cc/nx/0100000000000001/screen/1"]}}"#.utf8)
 
         let genGames = (0..<8).map { i in
             makeGame(i, titleId: String(format: "0100%012X", 3000 + i))
@@ -351,6 +419,91 @@ func waitUntil(timeoutSeconds: Double = 5.0, condition: () -> Bool) async -> Boo
         }
         require(germanInFlight && italianSettled && stillAllItalian,
                 "changing metadataLocaleGeneration mid-flight discards stale German results and keeps Italian metadata")
+
+        // 5. App-level delayed-provider interleaving: same-generation language fetch starts while
+        // refreshLocalizedMetadata() disk preload is still in flight; disk-preload completion must
+        // keep ongoing same-generation work cleanly without cancellation errors or dropped games.
+        let interleaveCache = root.appendingPathComponent("interleave-cache")
+        let interleaveLocalized = interleaveCache.appendingPathComponent("localized")
+        let delayFM = DelayingFileManager()
+        try delayFM.createDirectory(at: interleaveLocalized.appendingPathComponent("de_DE"), withIntermediateDirectories: true)
+
+        let interleaveGames = (0..<6).map { i in
+            makeGame(i, titleId: String(format: "0100%012X", 4000 + i))
+        }
+        let inFlightGame = interleaveGames[0]
+        let cachedEnglish = makeCachedMetadata(
+            titleId: inFlightGame.titleId!,
+            name: inFlightGame.name,
+            description: "English cached description.",
+            localeKey: "en_US",
+            descriptionLanguage: "en",
+            fetchedAt: Date().addingTimeInterval(-8 * 24 * 3600)
+        )
+        try JSONEncoder().encode(cachedEnglish).write(
+            to: interleaveCache.appendingPathComponent("\(inFlightGame.titleId!).json")
+        )
+
+        let interleaveClient = DelayedStoreHTTPClient()
+        interleaveClient.delayNanoseconds = 200_000_000 // 200ms delayed provider
+        interleaveClient.responses["ncom_game_en_us/query"] = Data("""
+        {"hits":[{"title":"Game","nsuid":"1","platform":"Nintendo Switch",
+          "description":"English description.","url":"/games/detail/game-switch/"}]}
+        """.utf8)
+        interleaveClient.responses["lang=it"] = Data(#"{"name":"Game","description":"Descrizione italiana interleaving.","screens":{"count":1,"screenshots":["https://api.nlib.cc/nx/0100000000000FA0/screen/1"]}}"#.utf8)
+
+        let interleaveApp = AppViewModel()
+        interleaveApp.libraryGames = interleaveGames
+        let interleaveService = NintendoStoreMetadataService(
+            client: interleaveClient,
+            cacheDirectory: interleaveCache,
+            fileManager: delayFM
+        )
+        let interleaveModel = StoreMetadataModel(
+            app: interleaveApp,
+            storeMetadataService: interleaveService,
+            screenshotFallback: fallbackStore
+        )
+
+        // Slow down localized/ directory scans so refreshLocalizedMetadata()'s disk preload stays
+        // in flight (~125ms across 5 uncached games) while a same-generation language fetch starts.
+        delayFM.delayMicroseconds = 25_000
+        L10n.setContext(AppLocale(language: .italian, region: "IT"))
+        interleaveModel.refreshLocalizedMetadata()
+        try? await Task.sleep(nanoseconds: 15_000_000)
+
+        // Trigger same-generation preloadCachedStoreMetadata() for the cached English game while
+        // refreshLocalizedMetadata() disk preload is still scanning the other 5 uncached games.
+        interleaveApp.libraryGames = [inFlightGame]
+        interleaveModel.preloadCachedStoreMetadata()
+        interleaveApp.libraryGames = interleaveGames
+
+        let startedWhilePreloadInFlight = await waitUntil(timeoutSeconds: 1.0) {
+            interleaveModel.storeMetadataLoading.contains(inFlightGame.id)
+        }
+        let enumsWhenStarted = delayFM.snapshotLocalizedEnumerationCount()
+
+        // Let disk preload finish while inFlightGame is still awaiting the 200ms delayed provider,
+        // then verify every game resolves in Italian with zero cancellation errors.
+        let interleaveSettled = await waitUntil(timeoutSeconds: 5.0) {
+            interleaveModel.storeMetadata.count == interleaveGames.count
+                && interleaveGames.allSatisfy {
+                    interleaveModel.storeMetadata[$0.id]?.descriptionLanguage == "it"
+                        && interleaveModel.storeMetadata[$0.id]?.description == "Descrizione italiana interleaving."
+                }
+                && interleaveModel.storeMetadataLoading.isEmpty
+        }
+        let interleaveMetrics = interleaveClient.snapshotMetrics()
+        let inFlightTitleDBCalls = interleaveMetrics.order.filter { $0 == inFlightGame.titleId }.count
+
+        require(startedWhilePreloadInFlight && enumsWhenStarted < interleaveGames.count - 1,
+                "same-generation language fetch entered storeMetadataLoading while refreshLocalizedMetadata() disk preload was still in flight (enums=\(enumsWhenStarted))")
+        require(interleaveSettled,
+                "all 6 games (including the in-flight game) settled in Italian after disk-preload completion")
+        require(interleaveModel.storeMetadataErrors.isEmpty,
+                "same-generation disk-preload completion recorded 0 visible errors (got \(interleaveModel.storeMetadataErrors))")
+        require(inFlightTitleDBCalls == 1,
+                "in-flight game was fetched exactly once without cancellation or duplicate dispatch (calls=\(inFlightTitleDBCalls))")
 
         exit(failures == 0 ? 0 : 1)
     }

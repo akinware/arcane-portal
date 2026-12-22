@@ -64,6 +64,10 @@ final class StoreMetadataModel: ObservableObject {
             resolved = storeMetadataService.languageResolved(metadata, locale: locale)
         } catch {
             guard metadataLocaleGeneration == generation else { return true }
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                storeMetadataLoading.remove(game.id)
+                return false
+            }
             storeMetadataErrors[game.id] = error.localizedDescription
         }
         storeMetadataLoading.remove(game.id)
@@ -85,6 +89,7 @@ final class StoreMetadataModel: ObservableObject {
         languageFetchWaiting = []
         languageFetchRounds = 0
         languageFetchResume?.cancel()
+        languageFetchResume = nil
         if !storeMetadataErrors.isEmpty { storeMetadataErrors.removeAll() }
         if !storeMetadataLoading.isEmpty { storeMetadataLoading.removeAll() }
         let games = app.libraryGames
@@ -111,14 +116,14 @@ final class StoreMetadataModel: ObservableObject {
             guard let self, !Task.isCancelled, self.metadataLocaleGeneration == generation else { return }
             self.applyStoreMetadataBatch(entries, overwriteExisting: true)
             // Every game gets the new language without being opened, the focused one first.
+            // Keep any same-generation language fetch pool already in flight so active children
+            // finish cleanly instead of being cancelled without a generation change.
             let focused = self.app.currentFocusedGame
-            self.languageFetchTask?.cancel()
-            self.languageFetchTask = nil
-            self.languageFetchInFlight.removeAll()
             self.languageFetchQueue = []
             self.languageFetchWaiting = []
             self.languageFetchRounds = 0
             self.languageFetchResume?.cancel()
+            self.languageFetchResume = nil
             self.queueLanguageFetch((focused.map { [$0] } ?? []) + games.filter { $0.id != focused?.id })
         }
     }
@@ -218,7 +223,9 @@ final class StoreMetadataModel: ObservableObject {
             guard !Task.isCancelled, self.metadataLocaleGeneration == generation else { return }
             self.languageFetchInFlight.removeAll()
             self.languageFetchTask = nil
-            if !self.languageFetchWaiting.isEmpty, self.languageFetchRounds < Self.languageFetchRoundLimit {
+            if !self.languageFetchQueue.isEmpty {
+                self.queueLanguageFetch([])
+            } else if !self.languageFetchWaiting.isEmpty, self.languageFetchRounds < Self.languageFetchRoundLimit {
                 self.languageFetchRounds += 1
                 self.scheduleLanguageResume()
             }

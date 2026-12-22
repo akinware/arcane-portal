@@ -383,6 +383,9 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
             try? cache(metadata, for: key, locale: locale)
             return metadata
         } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw error
+            }
             // A stale cache is still better than an empty panel when Nintendo is
             // unreachable; the UI shows the fetched date.
             if let cached = cached(for: key, locale: locale) { return cached }
@@ -468,6 +471,7 @@ public final class NintendoStoreMetadataService: @unchecked Sendable {
            let fromTitleDB = Self.titleDBMetadata(from: item, titleId: cacheKey, locale: locale) {
             return fromTitleDB
         }
+        try Task.checkCancellation()
         throw NintendoStoreError.notFound
     }
 
