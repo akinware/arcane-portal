@@ -14,7 +14,7 @@ extension SpotlightView {
         switch state.focus {
         case .row: return [[], [], ["Play", "Build", "Pick", "Open"]]
         case .pills, .strip, .mods, .about, .actions, .more, .achievements: return [[], ["Select", "View", "Show", "Open"]]
-        case .store: return [[], ["Sort", "View"]]
+        case .store: return [[], ["Sort", "View", "Try again"]]
         case .topGames: return []
         }
     }
@@ -43,6 +43,9 @@ extension SpotlightView {
         case .topGames:
             return [HintItem(.a, L10n.text("Show"))]
         case .store:
+            if storeHost.focus.kind == .retry {
+                return [HintItem(.b, L10n.text("Back")), HintItem(.a, L10n.text("Try again"))]
+            }
             // On the sort bar A sorts, and only when the focused order is not the one shown already.
             guard storeHost.focus.kind == .sort else { return [HintItem(.b, L10n.text("Back")), HintItem(.a, L10n.text("View"))] }
             let chosen = ModStoreSort.allCases.firstIndex(of: storeHost.sort) == storeHost.focus.index

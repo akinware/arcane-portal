@@ -84,6 +84,12 @@ final class ModStoreLayoutTests: XCTestCase {
         XCTAssertEqual(ModStoreLayout.sections(games: [], sort: .popular).map(\.kind), [.sort])
     }
 
+    func testNoModsWithRetryIncludesRetrySection() {
+        let sections = ModStoreLayout.sections(games: [], sort: .popular, canRetry: true)
+        XCTAssertEqual(sections.map(\.kind), [.sort, .retry])
+        XCTAssertEqual(sections[1].count, 1)
+    }
+
     func testRowsHoldAtMostTwelve() {
         let many = ModCatalogGame(titleID: "Z", name: "Zelda", mods: (1...20).map { mod($0, downloads: $0) })
         let sections = ModStoreLayout.sections(games: [many], sort: .popular)
@@ -190,6 +196,17 @@ final class ModStoreFocusTests: XCTestCase {
         XCTAssertEqual(focus.kind, .featured)
         focus.settle(in: [ModStoreFocus.Section(kind: .sort, count: 4), ModStoreFocus.Section(kind: .featured, count: 1)])
         XCTAssertEqual(focus.index, 0, "indexes are clamped to what a section holds")
+    }
+
+    func testFocusMovesToRetryAndSettlesBackToSortWhenRetryVanishes() {
+        var focus = ModStoreFocus()
+        let withRetry = [ModStoreFocus.Section(kind: .sort, count: 4), ModStoreFocus.Section(kind: .retry, count: 1)]
+        XCTAssertTrue(focus.down(in: withRetry))
+        XCTAssertEqual(focus.kind, .retry)
+        XCTAssertEqual(focus.index, 0)
+        XCTAssertFalse(focus.down(in: withRetry))
+        focus.settle(in: [ModStoreFocus.Section(kind: .sort, count: 4)])
+        XCTAssertEqual(focus.kind, .sort)
     }
 }
 

@@ -136,4 +136,58 @@ final class ModStoreModelTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertNil(snapshots.load(titleID: gameA), "a stopped refresh saves nothing")
     }
+
+    func testServerErrorSetsFailedPhaseAndAllowsInPlaceRetry() async throws {
+        try matches.set(.game(id: 6376, name: "A", profileURL: URL(string: "https://gamebanana.com/games/6376")!), titleID: gameA)
+        http.serve("_nPage=1&", "server error", status: 500)
+        let store = model()
+        let list = [ModStoreGame(titleID: gameA, name: "A", names: ["A"])]
+        store.open(list)
+        await waitUntil { store.phase == .failed && !store.refreshing }
+        XCTAssertEqual(store.games, [])
+
+        // Recovery succeeds via in-place retry() without calling close().
+        try serveGameA()
+        store.retry()
+        await waitUntil { store.phase == .ready && !store.refreshing }
+        XCTAssertEqual(store.games.first?.mods.map(\.id), [1])
+    }
+
+    func testOfflineSetsOfflinePhaseAndReopeningSameGamesRetriesInPlace() async throws {
+        try matches.set(.game(id: 6376, name: "A", profileURL: URL(string: "https://gamebanana.com/games/6376")!), titleID: gameA)
+        http.fail("_nPage=1&", URLError(.notConnectedToInternet))
+        let store = model()
+        let list = [ModStoreGame(titleID: gameA, name: "A", names: ["A"])]
+        store.open(list)
+        await waitUntil { store.phase == .offline && !store.refreshing }
+        XCTAssertEqual(store.games, [])
+
+        // Re-opening with the same game list while offline retries in place.
+        http.clearFailures()
+        try serveGameA()
+        store.open(list)
+        await waitUntil { store.phase == .ready && !store.refreshing }
+        XCTAssertEqual(store.games.first?.mods.map(\.id), [1])
+    }
+
+    func testServerErrorPreservesExistingSnapshotMods() async throws {
+        try matches.set(.game(id: 6376, name: "A", profileURL: URL(string: "https://gamebanana.com/games/6376")!), titleID: gameA)
+        try snapshots.save([mod(5)], gameName: "A", titleID: gameA, gameBananaID: 6376, at: now.addingTimeInterval(-7 * 3600))
+        http.serve("_nPage=1&", "rate limited", status: 429)
+        let store = model()
+        store.open([ModStoreGame(titleID: gameA, name: "A", names: ["A"])])
+        await waitUntil { !store.refreshing }
+        XCTAssertEqual(store.phase, .ready)
+        XCTAssertEqual(store.games.first?.mods.map(\.id), [5])
+    }
+
+    func testTrueEmptyStoreRemainsReadyNotFailed() async throws {
+        try matches.set(.game(id: 6376, name: "A", profileURL: URL(string: "https://gamebanana.com/games/6376")!), titleID: gameA)
+        http.serve("_nPage=1&", #"{"_aMetadata": {"_bIsComplete": true}, "_aRecords": []}"#)
+        let store = model()
+        store.open([ModStoreGame(titleID: gameA, name: "A", names: ["A"])])
+        await waitUntil { !store.refreshing }
+        XCTAssertEqual(store.phase, .ready)
+        XCTAssertEqual(store.games, [])
+    }
 }

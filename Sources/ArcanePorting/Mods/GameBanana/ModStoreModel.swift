@@ -30,6 +30,8 @@ public final class ModStoreModel: ObservableObject {
         case ready
         /// No connection and nothing saved to show.
         case offline
+        /// GameBanana answered with an error and nothing is saved to show.
+        case failed
     }
 
     @Published public private(set) var games: [ModCatalogGame] = []
@@ -47,6 +49,7 @@ public final class ModStoreModel: ObservableObject {
     private var order: [ModStoreGame] = []
     private var found: [String: [AvailableMod]] = [:]
     private var task: Task<Void, Never>?
+    private var loadGeneration = UUID()
 
     public init(client: GameBananaClient, matches: GameBananaMatchStore, snapshots: ModCatalogSnapshots,
                 maxAge: TimeInterval = 6 * 3600, concurrent: Int = 2, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -58,13 +61,33 @@ public final class ModStoreModel: ObservableObject {
         self.now = now
     }
 
-    /// Shows the store for these games. Opening again for the same games keeps what runs; other games start over.
+    /// Shows the store for these games. Opening again for the same games keeps what runs while loading or ready,
+    /// retries in place after a failure or offline state, and starts over for a different game list.
     public func open(_ games: [ModStoreGame]) {
         let games = games.filter { !$0.titleID.isEmpty }
-        if games == order, phase != .idle { return }
-        close()
+        if games == order {
+            guard phase == .idle || phase == .offline || phase == .failed else { return }
+            load(games, reset: phase == .idle)
+            return
+        }
+        load(games, reset: true)
+    }
+
+    /// Re-asks GameBanana for the current store games in place without leaving the store.
+    public func retry() {
+        guard !order.isEmpty, phase != .idle else { return }
+        load(order, reset: false)
+    }
+
+    private func load(_ games: [ModStoreGame], reset: Bool) {
+        if reset { close() } else {
+            task?.cancel()
+            task = nil
+        }
+        let generation = UUID()
+        loadGeneration = generation
         order = games
-        phase = .loading
+        phase = self.games.isEmpty ? .loading : .ready
         refreshing = true
         Self.log.notice("store open \(games.count, privacy: .public) games")
         let snapshots = self.snapshots
@@ -74,7 +97,7 @@ public final class ModStoreModel: ObservableObject {
                 Dictionary(games.compactMap { game in snapshots.load(titleID: game.titleID).map { (game.titleID, $0) } },
                            uniquingKeysWith: { first, _ in first })
             }.value
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.loadGeneration == generation else { return }
             // Only a snapshot of the GameBanana game the player has now: another pick, or None of these, hides it.
             let shown = saved.filter { titleID, snapshot in
                 if case .game(let id, _, _) = self.matches.choice(titleID: titleID) { return id == snapshot.gameBananaID }
@@ -87,15 +110,24 @@ public final class ModStoreModel: ObservableObject {
                 guard let snapshot = shown[game.titleID] else { return true }
                 return self.now().timeIntervalSince(snapshot.savedAt) > self.maxAge
             }
-            let offline = await self.refresh(stale)
-            guard !Task.isCancelled else { return }
+            let failure = await self.refresh(stale, generation: generation)
+            guard !Task.isCancelled, self.loadGeneration == generation else { return }
             self.refreshing = false
-            self.phase = self.games.isEmpty && offline ? .offline : .ready
+            if self.games.isEmpty {
+                switch failure {
+                case .offline: self.phase = .offline
+                case .unavailable: self.phase = .failed
+                case nil: self.phase = .ready
+                }
+            } else {
+                self.phase = .ready
+            }
         }
     }
 
     /// Leaving the store: requests stop; what was found stays on disk.
     public func close() {
+        loadGeneration = UUID()
         task?.cancel()
         task = nil
         order = []
@@ -113,24 +145,35 @@ public final class ModStoreModel: ObservableObject {
         if next != games { games = next }
     }
 
-    /// Asks about `games`, `concurrent` at a time; true when any of them found no connection.
-    private func refresh(_ games: [ModStoreGame]) async -> Bool {
-        var offline = false
-        await withTaskGroup(of: (String, Found?, Bool).self) { group in
+    private enum RefreshFailure: Equatable {
+        case offline
+        case unavailable
+    }
+
+    /// Asks about `games`, `concurrent` at a time; returns the failure kind if any game failed.
+    private func refresh(_ games: [ModStoreGame], generation: UUID) async -> RefreshFailure? {
+        var sawOffline = false
+        var sawUnavailable = false
+        await withTaskGroup(of: (String, Found?, RefreshFailure?).self) { group in
             var next = 0
             func add() {
                 guard next < games.count else { return }
                 let game = games[next]
                 next += 1
                 group.addTask { [weak self] in
-                    guard let self else { return (game.titleID, nil, false) }
+                    guard let self else { return (game.titleID, nil, nil) }
                     return await self.mods(for: game)
                 }
             }
             for _ in 0..<concurrent { add() }
-            for await (titleID, result, wasOffline) in group {
-                offline = offline || wasOffline
-                guard !Task.isCancelled, let game = games.first(where: { $0.titleID == titleID }) else {
+            for await (titleID, result, failure) in group {
+                switch failure {
+                case .offline: sawOffline = true
+                case .unavailable: sawUnavailable = true
+                case nil: break
+                }
+                guard !Task.isCancelled, self.loadGeneration == generation,
+                      let game = games.first(where: { $0.titleID == titleID }) else {
                     group.cancelAll()
                     continue
                 }
@@ -147,10 +190,12 @@ public final class ModStoreModel: ObservableObject {
                 case nil:
                     break // The answer failed: what was shown stays.
                 }
-                if Task.isCancelled { group.cancelAll() } else { add() }
+                if Task.isCancelled || self.loadGeneration != generation { group.cancelAll() } else { add() }
             }
         }
-        return offline
+        if sawOffline { return .offline }
+        if sawUnavailable { return .unavailable }
+        return nil
     }
 
     private enum Found {
@@ -159,16 +204,19 @@ public final class ModStoreModel: ObservableObject {
     }
 
     /// The game's mods that work; `.noPage` without a GameBanana page we are sure of; nil when the answer failed.
-    private func mods(for game: ModStoreGame) async -> (String, Found?, Bool) {
+    private func mods(for game: ModStoreGame) async -> (String, Found?, RefreshFailure?) {
         do {
-            guard let id = try await gameID(for: game) else { return (game.titleID, .noPage, false) }
+            guard let id = try await gameID(for: game) else { return (game.titleID, .noPage, nil) }
             var mods: [AvailableMod] = []
             for try await mod in AvailableModsFinder(client: client, titleID: game.titleID).stream(gameID: id) {
                 mods.append(mod)
             }
-            return (game.titleID, .mods(mods.sorted { $0.rank < $1.rank }, gameID: id), false)
+            return (game.titleID, .mods(mods.sorted { $0.rank < $1.rank }, gameID: id), nil)
         } catch {
-            return (game.titleID, nil, (error as? GameBananaError) == .offline)
+            if error is CancellationError || Task.isCancelled {
+                return (game.titleID, nil, nil)
+            }
+            return (game.titleID, nil, (error as? GameBananaError) == .offline ? .offline : .unavailable)
         }
     }
 
