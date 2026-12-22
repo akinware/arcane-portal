@@ -8,7 +8,7 @@ struct SeleneValueChip: View {
     var body: some View {
         Text(text)
             .seleneFont(17, .semibold)
-            .foregroundColor(SeleneTheme.ink)
+            .foregroundStyle(SeleneTheme.ink)
             .lineLimit(1)
             .truncationMode(.middle)
             .padding(.leading, canvas.u(16))
