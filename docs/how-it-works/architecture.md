@@ -728,6 +728,7 @@ Prove e misure di queste scelte: [docs/history/reviews/2026-11-16-ratings-metada
 - `HoldDetector` e i modelli di focus rendono verificabili mapping e navigazione.
 - `SoundEffectService` risolve i cue tramite `SeleneImporter` e applica volume e attivazione.
 - `SeleneAnnouncer` (sopra `SeleneAnnouncementDispatcher` in `NXLibraryCore`) invia gli annunci di stato a VoiceOver tramite `NSAccessibility.post` (`.announcementRequested`) con tre livelli di priorità (`.high`, `.medium`, `.low`), deduplicazione per chiave, debounce per ricerca/filtri e filtro su `NSApp.isActive`, senza spostare il focus. *Perché:* gli avvisi temporanei (`SeleneSuccessNotice`, `SessionCard`), gli stati di lancio (`GameLaunchStatusPanel`, `UnifiedHubSpotlightInfo`, `WindowsGamesConsoleView`), gli errori inline (`SavesPanel`, `CheatsPanel`, `ModsPanel`) e i conteggi filtrati (`FindGameView`, `SettingsSearchSection`, `ConsoleView`) restano leggibili senza interrompere il focus tastiera/controller.
+- `SeleneLogRow`, `SeleneStatusIndicator` e `SeleneStepProgressView` (sopra `LogLevel` in `LogEntry.swift`) abbinano sempre colore semantico (`SeleneTheme`), SF Symbol distinti, etichette VoiceOver esplicite e rinforzi per `accessibilityDifferentiateWithoutColor` in Console, log di porting, fasi di lancio (`GameLaunchStatusPanel`) e badge delle tile hub (`UnifiedHubSpotlightInfo`). *Perché:* nessuno stato dipende dal solo colore (WCAG 2.2 SC 1.4.1).
 
 ## Dati su disco
 
