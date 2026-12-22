@@ -281,7 +281,7 @@ final class GameBananaBandModelTests: XCTestCase {
     func testFindDistinguishesErrorFromEmptyAndBlocksNoneOfTheseDuringOutage() async {
         http.serve("Util/Search", "upstream failure", status: 503)
         let model = band()
-        model.start(names: ["Hollow Knight"], store: store(gameB))
+        model.attach(store: store(gameB))
         let find = GameBananaFindModel()
         find.open(name: "Hollow Knight", using: model)
         await waitUntil { !find.searching }
@@ -316,7 +316,7 @@ final class GameBananaBandModelTests: XCTestCase {
     func testFindDistinguishesOfflineAndPreservesPreviousResultsOnFailure() async {
         http.serve("Util/Search", #"{"_aRecords": [{"_idRow": 6376, "_sName": "Hollow Knight", "_sProfileUrl": "https://gamebanana.com/games/6376"}]}"#)
         let model = band()
-        model.start(names: ["Hollow Knight"], store: store(gameB))
+        model.attach(store: store(gameB))
         let find = GameBananaFindModel()
         find.open(name: "Hollow Knight", using: model)
         await waitUntil { !find.searching }
@@ -349,7 +349,7 @@ final class GameBananaBandModelTests: XCTestCase {
         http.delayNanoseconds = 200_000_000
 
         let model = band()
-        model.start(names: ["First"], store: store(gameB))
+        model.attach(store: store(gameB))
         let find = GameBananaFindModel()
         find.open(name: "First", using: model)
         await waitUntil { self.http.count("First") >= 1 }
