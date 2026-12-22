@@ -212,20 +212,20 @@ Il checkout nxnative fornisce estrattore, rewriter, shader, profili dei giochi e
 **La barra laterale.** `SettingsSidebarGroup` raggruppa le sezioni: Search e Changed, poi cinque gruppi.
 - **General:** Start-up, Navigation, Spotlight, Sound & music, Look, Controllers, Online services.
 - **Library:** Sources, Games, Storage. Valgono per i giochi di ogni fonte.
-- **Windows (GamePort):** Windows & Engines.
-- **Porting:** Setup and engine, Keys, Library, New games, Cloud saves, Storage. Valgono solo per i giochi convertiti.
+- **Windows (GamePort):** Engines & tools, Storefronts & bridge, Windows storage.
+- **Porting:** Setup and engine, Keys, Folders & scans, New games, Cloud saves, Build caches. Valgono solo per i giochi convertiti.
 - **System:** About, Console. In `SettingsAboutSection`, il pulsante di sostegno volontario a tutta larghezza, prima dei crediti, mostra l’icona di Buy Me a Coffee e apre la pagina nel browser predefinito. Clic, tastiera e controller usano la stessa azione.
 
 Regole della barra:
-- Windows (GamePort) e Porting sono i gruppi di piattaforma (`isPlatform`): Search, Changed e il titolo di pagina chiamano le loro sezioni col nome del gruppo ("Porting · New games").
-- `SettingsSection` dichiara i casi nell'ordine della barra, quindi `allCases` la percorre come è disegnata. I `rawValue` sono identità e non cambiano: `sources` è la pagina Sources, `library` e `games` sono Library e New games di Porting; i casi nuovi (`libraryGames`, `gamePort`, `keys`, `cloudSaves`, `portingStorage`, `console`) hanno identità proprie.
-- Ogni riga di `SettingsCatalog` tiene il suo `rowID` quando cambia sezione.
+- Windows (GamePort) e Porting sono i gruppi di piattaforma (`isPlatform`): Search, Changed e il titolo di pagina chiamano le loro sezioni col nome del gruppo ("Porting · New games", "Windows (GamePort) · Windows storage").
+- `SettingsSection` dichiara i casi nell'ordine della barra, quindi `allCases` la percorre come è disegnata. I `rawValue` sono identità e non cambiano: `sources` è la pagina Sources, `library` e `games` sono Folders & scans e New games di Porting, `portingStorage` è Build caches e `gamePort` è Engines & tools; i casi dedicati (`libraryGames`, `gamePortStorefronts`, `gamePortStorage`, `keys`, `cloudSaves`, `console`) hanno identità proprie.
+- Ogni riga di `SettingsCatalog` tiene il suo `rowID` quando cambia sezione; tutte le impostazioni e azioni di `Windows (GamePort)` sono indicizzate nelle rispettive sezioni e le preferenze Windows fuori da `AppSettings` (cartella dati personalizzata, licenza D3DMetal, telemetria) entrano in Changed tramite `SettingsCatalog.windowsExternalChanges`.
 - Dove stanno le righe che si potrebbero cercare altrove:
   - schermata di lancio, Surprise me, card della sessione e giochi nascosti in Library → Games, perché valgono per ogni fonte;
   - Rumble e Rumble strength in Porting → New games, perché sono default copiati nei nuovi giochi convertiti;
   - prod.keys in Porting → Keys; Check engine at launch e Setup in Setup and engine, dove Compatibility ripete già il controllo dell'ambiente;
-  - Refresh library at launch e Box covers in Porting → Library;
-  - le cache di compilazione, per gioco e per tutti, in Porting → Storage; spazio usato, log, cache di metadati e artwork e backup in Library → Storage;
+  - Refresh library at launch e Box covers in Porting → Folders & scans;
+  - le cache di compilazione, per gioco e per tutti, in Porting → Build caches; spazio usato, log, cache di metadati e artwork e backup in Library → Storage; cartella dati e spostamento su SSD APFS esterno in Windows (GamePort) → Windows storage;
   - App icon in Look: è l'icona del Dock.
 - Online services (`apiServices`) raccoglie IGDB (voti) e SteamGridDB (artwork). La nota iniziale dice che le connessioni sono facoltative e che le fonti pubbliche funzionano senza chiavi. Non esiste un reset di gruppo che elimini le credenziali.
 
