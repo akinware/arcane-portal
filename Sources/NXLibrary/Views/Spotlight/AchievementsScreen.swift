@@ -35,8 +35,6 @@ struct AchievementsScreen: View {
     /// The list's one column, as wide as the two columns and their gap it replaced.
     static let listWidth: CGFloat = 1700
     static let rowHeight: CGFloat = 96
-    /// The Recently unlocked strip's length.
-    static let recentLimit = 12
     /// The list's last row can rise this far above the bottom edge: clear of the fade and the hints bar.
     static let bottomRoom: CGFloat = hintsBand + bottomFade
     /// The fades at the list's edges.
@@ -51,16 +49,17 @@ struct AchievementsScreen: View {
     private var state: AchievementsScreenState { model.state }
 
     var body: some View {
-        let rows = summary.rows(state.filter, order: state.order)
+        let projection = summary.screenProjection(state.filter, order: state.order)
+        let rows = projection.rows
         ZStack(alignment: .topLeading) {
             backdrop
             VStack(alignment: .leading, spacing: 0) {
                 // The game on the left; the progress on the right, level with the list's right edge.
                 // The medallion sits centred on the game's column (logo and Recently unlocked); the gauge, at its top.
                 HStack(alignment: summary.isComplete ? .center : .top, spacing: 0) {
-                    header
+                    header(recent: projection.recent)
                     Spacer(minLength: canvas.u(40))
-                    progress
+                    progress(projection: projection)
                 }
                 .frame(width: canvas.u(Self.listWidth + Self.ring))
                 .padding(.top, canvas.u(70))
@@ -121,9 +120,8 @@ struct AchievementsScreen: View {
     }
 
     /// The logo, then the newest unlocked icons (look only, no focus stop); no strip before the first unlock.
-    private var header: some View {
-        let recent = summary.recentUnlockedIcons(limit: Self.recentLimit)
-        return VStack(alignment: .leading, spacing: canvas.u(24)) {
+    private func header(recent: [String]) -> some View {
+        VStack(alignment: .leading, spacing: canvas.u(24)) {
             Group {
                 if let logo = logos.logo(for: "\(game.id)|\(picks.revision)") {
                     Image(nsImage: logo)
@@ -162,12 +160,12 @@ struct AchievementsScreen: View {
     /// percentage, its bar and the count line, all starting at the first trophy's edge (layout "A, barra larga",
     /// maintainer's choice, 16 Nov 2026). Arcane earned, the medallion instead.
     @ViewBuilder
-    private var progress: some View {
+    private func progress(projection: AchievementScreenProjection) -> some View {
         if summary.isComplete {
-            medallion
+            medallion(projection: projection)
         } else {
             TrophyColumn(minWidth: canvas.u(Self.fourTrophies), spacing: canvas.u(24)) {
-                board
+                board(projection: projection)
                 gauge
             }
         }
@@ -200,9 +198,9 @@ struct AchievementsScreen: View {
     /// rarity brings the other three.
     private static let fourTrophies: CGFloat = 4 * trophy + 3 * trophySpacing
 
-    private var board: some View {
-        let counts = summary.tierCounts
-        let tiers = summary.hasRarity ? AchievementTier.allCases : [.arcane]
+    private func board(projection: AchievementScreenProjection) -> some View {
+        let counts = projection.tierCounts
+        let tiers = projection.hasRarity ? AchievementTier.allCases : [.arcane]
         return HStack(alignment: .top, spacing: canvas.u(Self.trophySpacing)) {
             ForEach(tiers, id: \.self) { tier in
                 let count = counts[tier] ?? TierCount(unlocked: 0, total: 0)
@@ -220,7 +218,7 @@ struct AchievementsScreen: View {
     /// Arcane earned (layout "B", the medallion, maintainer's choice, 16 Nov 2026): everything on one centred axis,
     /// the orb on top, its name, the count line, and Gold, Silver and Bronze as small crystals with their counts. It
     /// replaces the gauge and the board: "100%", a full bar and "1 / 1" would only repeat the orb.
-    private var medallion: some View {
+    private func medallion(projection: AchievementScreenProjection) -> some View {
         VStack(spacing: 0) {
             arcaneOrb
             Text(AchievementTier.arcane.displayName())
@@ -230,8 +228,8 @@ struct AchievementsScreen: View {
                 .padding(.top, canvas.u(10))
             countLineText(lines: 1)
                 .padding(.top, canvas.u(4))
-            if summary.hasRarity {
-                let counts = summary.tierCounts
+            if projection.hasRarity {
+                let counts = projection.tierCounts
                 HStack(spacing: canvas.u(24)) {
                     ForEach([AchievementTier.gold, .silver, .bronze], id: \.self) { tier in
                         let count = counts[tier] ?? TierCount(unlocked: 0, total: 0)
@@ -315,7 +313,7 @@ struct AchievementsScreen: View {
             shoulder(.lb, L10n.text("Previous"), step: -1)
             ForEach(AchievementFilter.allCases, id: \.self) { filter in
                 let selected = filter == state.filter
-                let count = summary.rows(filter).count
+                let count = summary.count(filter)
                 Button { onFilter(filter) } label: {
                     let number = Text("  \(count)").foregroundColor(selected ? SeleneTheme.onFocus.opacity(0.7) : SeleneTheme.ink60)
                     Text("\(Text(Self.title(filter)))\(number)")

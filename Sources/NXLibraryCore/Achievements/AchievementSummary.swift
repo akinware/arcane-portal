@@ -28,6 +28,42 @@ public struct AchievementRow: Equatable, Identifiable, Sendable {
     public var tier: AchievementTier? { AchievementTier.forPercent(percent) }
 }
 
+/// The immutable data shared by the achievement screen and its input model for one filter/order.
+public final class AchievementScreenProjection: Sendable {
+    public static let recentLimit = 12
+    public let rows: [AchievementRow]
+    public let recent: [String]
+    public let tierCounts: [AchievementTier: TierCount]
+    public let hasRarity: Bool
+
+    fileprivate init(rows: [AchievementRow], recent: [String],
+                     tierCounts: [AchievementTier: TierCount], hasRarity: Bool) {
+        self.rows = rows
+        self.recent = recent
+        self.tierCounts = tierCounts
+        self.hasRarity = hasRarity
+    }
+}
+
+/// One bounded, synchronized entry owned by a particular immutable summary revision.
+/// A copied summary shares this memo, but a newly read summary always gets a fresh one.
+private final class AchievementScreenProjectionCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active: (filter: AchievementFilter, order: AchievementOrder, projection: AchievementScreenProjection)?
+
+    func get(filter: AchievementFilter, order: AchievementOrder,
+             make: () -> AchievementScreenProjection) -> AchievementScreenProjection {
+        lock.lock()
+        defer { lock.unlock() }
+        if let active, active.filter == filter, active.order == order {
+            return active.projection
+        }
+        let projection = make()
+        active = (filter, order, projection)
+        return projection
+    }
+}
+
 /// A game's achievements for the page's card and the Achievements screen, from `SteamAchievementReader` and
 /// Steam's public rarity. Pure: the views only render it.
 public struct AchievementSummary: Equatable, Sendable {
@@ -35,6 +71,7 @@ public struct AchievementSummary: Equatable, Sendable {
     public let unlocked: Int
     private let unlockedRows: [AchievementRow]
     private let lockedRows: [AchievementRow]
+    private let screenCache = AchievementScreenProjectionCache()
 
     public init(achievements: [SteamAchievement], percents: [String: Double]) {
         let rows = achievements.enumerated().map { index, achievement in
@@ -47,6 +84,34 @@ public struct AchievementSummary: Equatable, Sendable {
         // Most common first; unknown rarity after, in Steam's order.
         lockedRows = rows.filter { $0.1.unlockedAt == nil }
             .sorted { Self.commoner($0.1.percent, $0.0, than: $1.1.percent, $1.0) }.map(\.1)
+    }
+
+    /// Memoization is not part of the summary's value or refresh identity.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.total == rhs.total && lhs.unlocked == rhs.unlocked &&
+            lhs.unlockedRows == rhs.unlockedRows && lhs.lockedRows == rhs.lockedRows
+    }
+
+    /// Reuse one active projection across focus moves. Filter/order changes replace the entry;
+    /// new unlocks, rarity or localized rows construct a new summary and cannot reuse stale rows.
+    public func screenProjection(_ filter: AchievementFilter, order: AchievementOrder = .default) -> AchievementScreenProjection {
+        screenCache.get(filter: filter, order: order) {
+            AchievementScreenProjection(
+                rows: rows(filter, order: order),
+                recent: recentUnlockedIcons(limit: AchievementScreenProjection.recentLimit),
+                tierCounts: tierCounts,
+                hasRarity: hasRarity
+            )
+        }
+    }
+
+    /// Counts for the filter pills do not need an allocated or ordered array.
+    public func count(_ filter: AchievementFilter) -> Int {
+        switch filter {
+        case .all: return total
+        case .unlocked: return unlocked
+        case .locked: return total - unlocked
+        }
     }
 
     /// Every achievement unlocked, which earns Arcane; never without achievements.

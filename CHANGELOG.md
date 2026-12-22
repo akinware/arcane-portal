@@ -12,6 +12,8 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Changed
 
+- **Achievements list projection.** Focus movement reuses the active filtered/sorted rows, rarity counts and recent icons; fresh unlocks, rarity or localized rows get a new projection while the selected achievement retains its identity.
+
 - **Non-blocking Steam process and session tracking.** `SteamPlayCoordinator` now resolves running macOS process paths and Steam game targets off `@MainActor` inside coalesced background snapshots (`CoalescedSnapshotRefresh`) with incremental PID/target caching and indexed O(1) lookups (`SteamProcessIndex`, `SteamPlayTarget`), keeping Spotlight and Collection smooth during system app launches, quits, catalog reloads, and 30-second heartbeats.
 - **Focused Windows settings and distinct sidebar labels.** Split `Windows (GamePort)` settings into three focused pages (`Engines & tools`, `Storefronts & bridge`, and `Windows storage`) with per-page controller/keyboard navigation, renamed colliding Porting sections to `Folders & scans` and `Build caches` while preserving persisted section identifiers, indexed every Windows control in Settings Search, and surfaced non-default Windows storage, D3DMetal licence, and telemetry preferences in Settings Changed.
 - **Non-blocking GamePort library and playtime refreshes.** `GamePortConsoleModel` now computes storage, engine, bottle, launcher, artwork, depot, and playtime scans in coalesced background snapshots (`CoalescedSnapshotRefresh`) instead of synchronously on `@MainActor`, keeping startup animations, drive mounts, Settings edits, and post-game playtime updates responsive while discarding stale snapshots.

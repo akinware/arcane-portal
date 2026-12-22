@@ -322,7 +322,7 @@ struct SpotlightView: View {
         // A re-read while the screen is open: the selection stays inside the list.
         .onChange(of: selectedAchievements) { _, summary in
             guard let summary, let screen = achievementsScreen else { return }
-            screen.setIDs(summary.rows(screen.state.filter, order: screen.state.order).map(\.id))
+            screen.setIDs(summary.screenProjection(screen.state.filter, order: screen.state.order).rows.map(\.id))
         }
         // Another game, or the row: the screen belongs to the game it opened on.
         .onChange(of: viewModel.spotlight.selectedKey) { achievementsScreen = nil }

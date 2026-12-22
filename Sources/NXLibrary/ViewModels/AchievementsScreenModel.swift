@@ -113,14 +113,14 @@ final class AchievementsScreenModel: ObservableObject {
 
     func setFilter(_ filter: AchievementFilter, summary: AchievementSummary) {
         var next = state
-        next.setFilter(filter, ids: summary.rows(filter, order: next.order).map(\.id))
+        next.setFilter(filter, ids: summary.screenProjection(filter, order: next.order).rows.map(\.id))
         filterChanged(next)
     }
 
     func shiftFilter(by delta: Int, summary: AchievementSummary) {
         var next = state
         let order = next.order
-        next.shiftFilter(by: delta) { summary.rows($0, order: order).map(\.id) }
+        next.shiftFilter(by: delta) { summary.screenProjection($0, order: order).rows.map(\.id) }
         filterChanged(next)
     }
 
@@ -128,7 +128,7 @@ final class AchievementsScreenModel: ObservableObject {
     func cycleOrder(summary: AchievementSummary) {
         var next = state
         let filter = next.filter
-        next.cycleOrder { summary.rows(filter, order: $0).map(\.id) }
+        next.cycleOrder { summary.screenProjection(filter, order: $0).rows.map(\.id) }
         filterChanged(next)
     }
 
