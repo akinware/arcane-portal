@@ -430,15 +430,21 @@ final class GameBananaBandModelTests: XCTestCase {
         let find = GameBananaFindModel()
         find.open(name: "Hollow Knight", using: model)
         await waitUntil { !find.searching }
+        XCTAssertEqual(http.count("Hollow"), 1)
 
-        // Clear the client's disk search cache so the same-query retry actually hits the offline network.
-        try FileManager.default.removeItem(at: dir.appendingPathComponent("cache"))
+        // Remove the known fixture search cache file inside this test's temporary dir so the same-query retry hits FakeGameBananaHTTP.
+        let cachedSearchFile = dir
+            .appendingPathComponent("cache/search", isDirectory: true)
+            .appendingPathComponent("\(GameBananaClient.hash("hollow knight")).json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cachedSearchFile.path))
+        try FileManager.default.removeItem(at: cachedSearchFile)
 
         // Retrying the same query when offline preserves previously valid results with stale indication.
         http.fail("Hollow", URLError(.notConnectedToInternet))
         find.search(using: model)
         await waitUntil { !find.searching }
 
+        XCTAssertEqual(http.count("Hollow"), 2)
         XCTAssertEqual(find.failure, .offline)
         XCTAssertEqual(find.results.map(\.id), [6376])
         XCTAssertTrue(find.resultsMatchSubmittedQuery)
