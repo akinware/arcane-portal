@@ -147,6 +147,8 @@ public struct AppSettings: Codable, Equatable {
     }
     public var spotlightOrder: [String]
     public var startingTab: LibraryFilter.RawValue
+    public var libraryPlatformFilter: LibraryPlatformFilter = .all
+    public var librarySortOrder: LibrarySortOrder = .recentlyPlayed
     public var surprisePool: SurprisePool
     public var startOn: StartScreen
     /// The home screen last shown: `.spotlight` or `.collection`.
@@ -263,7 +265,7 @@ public struct AppSettings: Codable, Equatable {
         case restoreLastGame, checkEngineAtLaunch, refreshLibraryAtLaunch, lastSelectedGameID
         case startInFullscreen
         case colorThemeID, buttonNames
-        case spotlightCards, showsModsCard, showsWindowsCard, spotlightOrder, startingTab, surprisePool
+        case spotlightCards, showsModsCard, showsWindowsCard, spotlightOrder, startingTab, libraryPlatformFilter, librarySortOrder, surprisePool
         case startOn, lastHome
         case introAnimation, viewButtonSwitches, interfaceSounds, soundVolume, quietLaunch
         case wallpaperID, backgroundSizing, animatedBackground, wallpaperBrightness, launchStyle, launchMotion, launchShade
@@ -295,6 +297,10 @@ public struct AppSettings: Codable, Equatable {
         self.showsWindowsCard = try container.decodeIfPresent(Bool.self, forKey: .showsWindowsCard) ?? true
         self.spotlightOrder = try container.decodeIfPresent([String].self, forKey: .spotlightOrder) ?? []
         self.startingTab = try container.decodeIfPresent(String.self, forKey: .startingTab) ?? "All games"
+        self.libraryPlatformFilter = (try container.decodeIfPresent(String.self, forKey: .libraryPlatformFilter))
+            .flatMap(LibraryPlatformFilter.init(rawValue:)) ?? .all
+        self.librarySortOrder = (try container.decodeIfPresent(String.self, forKey: .librarySortOrder))
+            .flatMap(LibrarySortOrder.init(rawValue:)) ?? .recentlyPlayed
         self.surprisePool = try container.decodeIfPresent(SurprisePool.self, forKey: .surprisePool) ?? .installed
         self.startOn = try container.decodeIfPresent(StartScreen.self, forKey: .startOn) ?? .spotlight
         self.lastHome = try container.decodeIfPresent(StartScreen.self, forKey: .lastHome) ?? .spotlight
@@ -346,6 +352,8 @@ public struct AppSettings: Codable, Equatable {
         try c.encode(showsWindowsCard, forKey: .showsWindowsCard)
         try c.encode(spotlightOrder, forKey: .spotlightOrder)
         try c.encode(startingTab, forKey: .startingTab)
+        try c.encode(libraryPlatformFilter, forKey: .libraryPlatformFilter)
+        try c.encode(librarySortOrder, forKey: .librarySortOrder)
         try c.encode(surprisePool, forKey: .surprisePool)
         try c.encode(startOn, forKey: .startOn)
         try c.encode(lastHome, forKey: .lastHome)

@@ -6,6 +6,7 @@ import ArcanePorting
 /// Collection's controller, keyboard and pointer input.
 extension CollectionView {
     func handle(_ action: GamepadAction) {
+        if filterMenu != nil { return handleFilterMenu(action) }
         var moved = false
         let ids = rowIDs
         switch action {
@@ -36,14 +37,15 @@ extension CollectionView {
         case .tabNext:
             setFilter(filter.shifted(by: 1))
         case .rightStickPress:
-            setFilter(filter.cycled())
+            filterMenu = LibraryFilterMenuState()
+            SoundEffectService.shared.play(.click)
         case .confirm:
             if let id = viewModel.librarySelection.selectedGameID, selectedCatalogGame != nil || selectedHubGame != nil {
                 activate(id)
             } else if isEmptyLibrary {
                 activateEmptyAction(emptyActionFocus)
-            } else if !viewModel.isScanningLibrary, hasAnyGame, filter != .all {
-                setFilter(.all)
+            } else if !viewModel.isScanningLibrary, hasAnyGame, hasActiveLibraryFilter {
+                clearLibraryFilters()
             }
         case .secondaryAction:
             if let hubGame = selectedHubGame {
@@ -81,6 +83,38 @@ extension CollectionView {
             router.openSettings(.startUp)
         }
         if moved { SoundEffectService.shared.play(.focus) }
+    }
+
+    private func handleFilterMenu(_ action: GamepadAction) {
+        guard var menu = filterMenu else { return }
+        switch action {
+        case .navigateUp:
+            if menu.moveVertical(by: -1) {
+                filterMenu = menu
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateDown:
+            if menu.moveVertical(by: 1) {
+                filterMenu = menu
+                SoundEffectService.shared.play(.focus)
+            }
+        case .navigateLeft, .navigateRight:
+            let delta = action == .navigateLeft ? -1 : 1
+            switch menu.focusedRow {
+            case .platform: setPlatform(platform.shifted(by: delta))
+            case .sort: setSort(sort.shifted(by: delta))
+            }
+        case .confirm:
+            switch menu.focusedRow {
+            case .platform: setPlatform(platform.cycled())
+            case .sort: setSort(sort.cycled())
+            }
+        case .cancel, .rightStickPress:
+            filterMenu = nil
+            SoundEffectService.shared.play(.focus)
+        default:
+            break
+        }
     }
 
     var emptyActionHintTitle: String {
@@ -156,11 +190,14 @@ extension CollectionView {
             includeKeypadEnter: true,
             includeSecondaryShortcuts: true,
             includeTabShortcuts: true,
-            override: { _, mapped in
-                // Esc falls through to the shell, which opens the Menu.
+            override: { keyCode, mapped in
+                if keyCode == 3 { return .rightStickPress } // F (Filter & Sort)
+                // Esc falls through to the shell, which opens the Menu, unless the Filter & Sort menu is open.
                 switch mapped {
-                case .navigateUp, .navigateDown, .cancel: return nil
-                default: return mapped
+                case .navigateUp, .navigateDown, .cancel:
+                    return self.filterMenu != nil ? mapped : nil
+                default:
+                    return mapped
                 }
             }
         ) else { return event }

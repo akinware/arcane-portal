@@ -19,6 +19,7 @@ struct SpotlightRowView: View {
     /// The tile lifted for moving: raised 12u, its ring stays.
     var liftedKey: String? = nil
     let isEmptyFilter: LibraryFilter?
+    var platform: LibraryPlatformFilter = .all
     let artwork: ArtworkStore
     /// The porting look of a game's tile (`PortingTileLook`), used when no live progress store is passed.
     var tileLook: (PortedGame) -> PortingTileLook = { _ in .normal }
@@ -281,7 +282,14 @@ struct SpotlightRowView: View {
         }
     }
 
-    static func emptyGuidance(for filter: LibraryFilter) -> (title: String, hint: String) {
+    static func emptyGuidance(for filter: LibraryFilter, platform: LibraryPlatformFilter = .all) -> (title: String, hint: String) {
+        if platform != .all {
+            let platformName = L10n.text(platform.rawValue)
+            let title = filter == .all
+                ? L10n.format("No %@ games", [platformName])
+                : L10n.format("No games in %@", ["\(platformName) · \(L10n.text(filter.rawValue))"])
+            return (title, L10n.text("Switch the platform filter or tab to see your other games."))
+        }
         switch filter {
         case .installed: return (L10n.text("Nothing installed"), L10n.text("Build a game and it shows up here."))
         case .recentlyPlayed: return (L10n.text("Nothing played lately"), L10n.text("Games you play show up here."))
@@ -292,7 +300,7 @@ struct SpotlightRowView: View {
     }
 
     private func emptyMessage(_ filter: LibraryFilter) -> some View {
-        let (title, hint) = Self.emptyGuidance(for: filter)
+        let (title, hint) = Self.emptyGuidance(for: filter, platform: platform)
         return VStack(alignment: .leading, spacing: canvas.u(6)) {
             Text(title).seleneFont(22, .medium).foregroundColor(SeleneTheme.ink90)
             Text(hint).seleneFont(16).foregroundColor(SeleneTheme.ink60)

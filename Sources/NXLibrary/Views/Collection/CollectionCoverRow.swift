@@ -11,9 +11,7 @@ struct CollectionCoverRow: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
 
-    let games: [CatalogGame]
-    /// GamePort's Windows games, after the library's own (`GamePortConsoleModel.visibleHubGames`).
-    var hubGames: [UnifiedHubGame] = []
+    let entries: [Entry]
     let selectedID: UUID?
     let artwork: ArtworkStore
     let boxArt: BoxArtService
@@ -31,7 +29,7 @@ struct CollectionCoverRow: View {
     let onActivate: (UUID) -> Void
 
     /// One cover: a library game or a Windows game.
-    enum Entry {
+    enum Entry: Identifiable {
         case catalog(CatalogGame)
         case hub(UnifiedHubGame)
 
@@ -50,8 +48,6 @@ struct CollectionCoverRow: View {
         }
     }
 
-    private var entries: [Entry] { games.map(Entry.catalog) + hubGames.map(Entry.hub) }
-
     /// The first cover lines up with Spotlight's 80 margin (Selene's list had 14).
     private static let startInset: CGFloat = 80
 
@@ -59,7 +55,6 @@ struct CollectionCoverRow: View {
     private static let glide = Animation.spring(response: 0.18, dampingFraction: 1)
 
     var body: some View {
-        let entries = self.entries
         let selected = selectedID.flatMap { id in entries.firstIndex { $0.id == id } }
         let offset = selected.map(CollectionRow.scrollOffset(selectedIndex:)) ?? 0
         let window = visibleRange(count: entries.count, offset: offset)

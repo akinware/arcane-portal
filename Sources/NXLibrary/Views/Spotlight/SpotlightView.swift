@@ -137,18 +137,21 @@ struct SpotlightView: View {
     // MARK: - Model
 
     var filter: LibraryFilter { librarySelection.state.query.filter }
+    var platform: LibraryPlatformFilter { librarySelection.state.query.platform }
+    var sort: LibrarySortOrder { librarySelection.state.query.sort }
 
-    /// The filtered, visible games, most recently played first.
+    /// The filtered, visible games, ordered by the active LibraryQuery.
     var games: [PortedGame] {
-        LibraryQuery(filter: filter).apply(to: viewModel.libraryGames, history: playSessions)
+        viewModel.librarySelection.query.apply(to: viewModel.libraryGames, history: playSessions)
     }
 
     var rowGames: [CatalogGame] {
-        viewModel.filteredCatalogGames(query: LibraryQuery(filter: filter), playSessions: playSessions)
+        viewModel.filteredCatalogGames(query: librarySelection.state.query, playSessions: playSessions)
     }
 
     var filteredHubGames: [UnifiedHubGame] {
-        viewModel.filteredHubGames(hub: hub, filter: filter,
+        guard platform == .all || platform == .windows else { return [] }
+        return viewModel.filteredHubGames(hub: hub, filter: filter,
                                    uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
@@ -165,10 +168,41 @@ struct SpotlightView: View {
     var items: [SpotlightItem] { rowItems(for: rowGames, hubGames: filteredHubGames) }
 
     private func rowItems(for games: [CatalogGame], hubGames: [UnifiedHubGame]) -> [SpotlightItem] {
-        let ids = games.map(\.id) + hubGames.map(\.id)
+        let sortEntries: [LibrarySortEntry] = games.map { game in
+            LibrarySortEntry(
+                id: game.id,
+                name: game.name,
+                platform: game.integration == .steam ? .macSteam : .switch,
+                lastPlayed: playSessions.lastPlayed(for: game.id),
+                playtimeSeconds: playSessions.totalDuration(for: game.id)
+            )
+        } + hubGames.map { game in
+            let sessionLast = playSessions.lastPlayed(for: game.id)
+            let lastPlayed: Date?
+            switch (game.lastPlayed, sessionLast) {
+            case let (a?, b?): lastPlayed = max(a, b)
+            case let (a?, nil): lastPlayed = a
+            case let (nil, b?): lastPlayed = b
+            case (nil, nil): lastPlayed = nil
+            }
+            let playtime = max(TimeInterval(game.playtimeMinutes * 60), playSessions.totalDuration(for: game.id))
+            return LibrarySortEntry(
+                id: game.id,
+                name: game.title,
+                platform: .windows,
+                lastPlayed: lastPlayed,
+                playtimeSeconds: playtime
+            )
+        }
+        let ids = librarySelection.state.query.orderUnified(sortEntries).map(\.id)
+        let effectiveOrder = SpotlightRow.effectiveOrder(
+            saved: settings.settings.spotlightOrder,
+            liftOrder: spotlightSelection.state.lift?.order,
+            sort: sort
+        )
         return SpotlightRow.build(gameIDs: ids,
                                   enabledCards: settings.settings.visibleSpotlightCards,
-                                  order: spotlightSelection.state.lift?.order ?? settings.settings.spotlightOrder,
+                                  order: effectiveOrder,
                                   front: SpotlightRow.leaders(porting: viewModel.frontGameID,
                                                               downloads: viewModel.sessionDownloads.ids, row: ids))
     }
@@ -194,7 +228,7 @@ struct SpotlightView: View {
     }
 
     private func snapshot() -> Snapshot {
-        let rowGames = viewModel.filteredCatalogGames(query: LibraryQuery(filter: filter), playSessions: playSessions)
+        let rowGames = viewModel.filteredCatalogGames(query: librarySelection.state.query, playSessions: playSessions)
         let hubGames = filteredHubGames
         let items = rowItems(for: rowGames, hubGames: hubGames)
         let gamesByID = viewModel.libraryGamesByID
@@ -237,7 +271,7 @@ struct SpotlightView: View {
 
     private func chrome(_ model: Snapshot, state: SpotlightState) -> some View {
         SeleneHomeChrome(
-            leftHints: state.isLifted || cardMenu != nil || state.focus != .row
+            leftHints: state.isLifted || cardMenu != nil || state.filterMenu != nil || state.focus != .row
                 ? [] : HintItem.homeGlobals(other: "Collection",
                                             onOther: { if settings.settings.viewButtonSwitches { router.openCollection() } },
                                             onMenu: { router.isMenuPresented = true }),
@@ -299,7 +333,10 @@ struct SpotlightView: View {
             modsHost.stop()
             storeHost.close()
             pillTask?.cancel()
-            mutate { $0.cancelLift() }
+            mutate {
+                $0.cancelLift()
+                $0.filterMenu = nil
+            }
         }
         .onLocalEvents(
             matching: [.keyDown, .scrollWheel, .leftMouseDown],
@@ -317,6 +354,11 @@ struct SpotlightView: View {
             reconcile()
             filterChanged(to: newFilter)
         }
+        .onChange(of: platform) { _, _ in
+            reconcile()
+            filterChanged(to: filter)
+        }
+        .onChange(of: sort) { reconcile() }
         .onChange(of: settings.settings.visibleSpotlightCards) { reconcile() }
         .onChange(of: settings.settings.spotlightOrder) { reconcile() }
         .onChange(of: viewModel.spotlight.selectedKey) {
@@ -348,9 +390,12 @@ struct SpotlightView: View {
         content
         .onReceive(NotificationCenter.default.publisher(for: .nxFindGameSelect)) { note in
             guard let id = note.object as? UUID else { return }
-            // Find a game lands on Spotlight; a tab without the game gives way to All games.
+            // Find a game lands on Spotlight; a tab or platform filter without the game gives way to All.
             let key = SpotlightItem.game(id).key
-            if !items.contains(where: { $0.key == key }) { setFilter(.all) }
+            if !items.contains(where: { $0.key == key }) {
+                setFilter(.all)
+                setPlatform(.all)
+            }
             mutate {
                 $0.selectedKey = key
                 $0.focus = .row
