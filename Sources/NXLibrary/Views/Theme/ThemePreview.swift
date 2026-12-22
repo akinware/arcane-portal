@@ -22,11 +22,16 @@ struct ThemePreview: View {
 
     @Environment(\.seleneBackdropStyle) private var style
     @State private var art: [NSImage] = []
+    @State private var loadedArtKey: [String] = []
     @State private var videoReady = false
     @State private var videoPaused = false
 
     private var shouldPlayVideo: Bool {
         !reduceMotion && !videoPaused
+    }
+
+    private var previewKey: [String] {
+        games.prefix(6).map { "\($0.uniqueKey)|\($0.url.path)|\($0.workspacePath ?? "")|\(GameIconProvider.generation(for: $0))" }
     }
 
     var body: some View {
@@ -96,8 +101,28 @@ struct ThemePreview: View {
             .seleneAnimation(.easeOut(duration: 0.25), value: wallpaperURL)
             .accessibilityHidden(true)
         }
-        .task(id: games.map(\.id)) {
-            art = games.prefix(6).map { GameIconProvider.squareArt(for: $0) ?? GameIconProvider.icon(for: $0) }
+        .task(id: previewKey) {
+            let key = previewKey
+            let previewGames = Array(games.prefix(6))
+            let expectedGenerations = previewGames.map { GameIconProvider.generation(for: $0) }
+            var loaded: [NSImage] = []
+            loaded.reserveCapacity(previewGames.count)
+            for (game, expectedGeneration) in zip(previewGames, expectedGenerations) {
+                let image: NSImage?
+                if let square = await GameIconProvider.loadSquareArt(for: game) {
+                    image = square
+                } else {
+                    guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
+                    image = await GameIconProvider.loadIcon(for: game)
+                }
+                guard !Task.isCancelled,
+                      GameIconProvider.generation(for: game) == expectedGeneration,
+                      let image else { return }
+                loaded.append(image)
+            }
+            guard !Task.isCancelled else { return }
+            art = loaded
+            loadedArtKey = key
         }
     }
 
@@ -106,6 +131,7 @@ struct ThemePreview: View {
         let focus = Color(hex: palette.focus)
         let glass = Color(hex: palette.glass, opacity: 0.72)
         let tile = w * 0.085
+        let displayedArt = loadedArtKey == previewKey ? art : []
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: w * 0.02) {
                 Text(L10n.text("Spotlight")).foregroundColor(ink)
@@ -116,8 +142,8 @@ struct ThemePreview: View {
                 ForEach(0..<6, id: \.self) { index in
                     ZStack {
                         glass
-                        if index < art.count {
-                            Image(nsImage: art[index]).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                        if index < displayedArt.count {
+                            Image(nsImage: displayedArt[index]).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                         }
                     }
                     .frame(width: tile, height: tile)
