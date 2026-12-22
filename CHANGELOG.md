@@ -20,6 +20,8 @@ releases, kept as they were. Engine changes also have their own [upgrade notes](
 
 ### Fixed
 
+- **Screenshot viewer loading and recovery.** The selected screenshot shows an explicit loading or failure message and Try again restores only the failed screenshot without losing neighboring images. PC keyboard, controller and focus restoration are preserved; late or cancelled loads cannot replace the selected image.
+
 - **Inline loading, empty, and retry states for online wallpapers and Windows game discovery.** Online wallpaper browsing (`OnlineBrowsePanel` / `ThemePickerView+Online`) and the Windows Games Console (`WindowsGamesConsoleView` / `WindowsAddSteamOverlay`) now share `AsyncBrowsePhase` and `SeleneAsyncStateView` to display Reduce-Motion-aware loading placeholders, clear empty states, plain-language network/add errors, and working mouse, keyboard, and gamepad Retry / Clear Search recovery actions without layout shift.
 - **Launch cover input isolation and dismiss controls.** While the fullscreen launch cover is visible, controller, keyboard, and mouse-wheel input no longer reaches hidden library screens or shell menus, while macOS system shortcuts (`⌘Q`, `⌘H`) remain available. Pressing `Esc`, the controller cancel button (`B` / Circle), or VoiceOver escape now dismisses a stalled launch cover with the same fade-out and focus restoration as clicking, accompanied by a subtle bottom dismiss hint that appears only after 4 seconds.
 

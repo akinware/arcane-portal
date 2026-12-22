@@ -602,6 +602,7 @@ Il percorso completo è in [flows.md](flows.md#6-importare-o-ripristinare-un-sal
 - La griglia carica solo le anteprime. Il file pieno (`ArtworkCandidate.full`) si scarica alla scelta e si ridimensiona come ogni scelta manuale.
 - LaunchBox non ha API: ricerca e pagina del gioco si leggono come TheGamesDB, e immagini e dimensioni vengono dal payload `__NUXT_DATA__`. SteamGridDB usa l'API v2 con la chiave personale dell'utente (file `0600`, mai nei log).
 - Per i giochi senza screenshot Title DB, caricare i metadati (selezione o apertura del gioco) chiede una volta a LaunchBox gli screenshot Gameplay e li conserva 30 giorni (`ScreenshotFallbackStore`). Le scansioni della libreria non avviano richieste.
+- `ScreenshotViewer` indica il caricamento dello screenshot selezionato e distingue l’immagine precedente, se ancora visibile. `ScreenshotLoadTracker` scarta i risultati annullati o superati, inclusi quelli di prefetch dei vicini. Un errore mostra un messaggio e Try again (clic, Invio/Spazio, A): il retry esplicito riguarda solo lo screenshot selezionato, bypassa la sua cache in `ArtworkStore` e la sostituisce atomicamente soltanto con un’immagine valida. Frecce, Q/E ed Esc/B mantengono navigazione e ritorno al focus precedente.
 
 **Icone automatiche.**
 - `AutomaticIconResolver` riempie l'icona di un'app che non ne ha una, solo senza scelta manuale e senza un esplicito Only here. Le app con un'icona propria restano intatte.
