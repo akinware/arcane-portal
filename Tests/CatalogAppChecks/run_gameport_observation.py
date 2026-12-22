@@ -129,6 +129,18 @@ def check_static_invariants():
     assert 'self.gogRefreshGeneration == generation' in gog_refresh_body, (
         'refreshGOGLibrary() must ignore stale callbacks using gogRefreshGeneration'
     )
+    assert 'gog.beginLibraryRefreshGeneration()' in gog_refresh_body, (
+        'refreshGOGLibrary() must allocate a serialized cache generation before detached sync'
+    )
+    assert 'gog.syncLibrary(expectedGeneration: cacheGeneration)' in gog_refresh_body, (
+        'refreshGOGLibrary() must run generation-scoped syncLibrary instead of unguarded disk writes'
+    )
+    assert 'gog.accountDisplayName()' not in gog_refresh_body, (
+        'refreshGOGLibrary() must not call unguarded gog.accountDisplayName() directly'
+    )
+    assert 'gog.listGames(' not in gog_refresh_body, (
+        'refreshGOGLibrary() must not call unguarded gog.listGames() directly'
+    )
     assert 'self.gogInstalled && self.gogSignedIn' in gog_refresh_body, (
         'refreshGOGLibrary() must guard against sign-out before applying results'
     )
@@ -151,11 +163,28 @@ def check_static_invariants():
     assert 'gogRefreshTask?.cancel()' in signout_gog_body, (
         'signOutGOG() must cancel any in-flight GOG refresh task'
     )
+    assert 'gameport.gog.signOutAndClearCache()' in signout_gog_body, (
+        'signOutGOG() must serialize sign-out and cache clearing with account generation'
+    )
     assert 'assignIfChanged(\\.gogAccount, to: nil)' in signout_gog_body, (
         'signOutGOG() must clear gogAccount via assignIfChanged'
     )
     assert 'assignIfChanged(\\.gogLibrary, to: [])' in signout_gog_body, (
         'signOutGOG() must clear gogLibrary via assignIfChanged'
+    )
+
+    gog_sync_src = (ROOT / 'Sources/NXLibrary/GamePort/GOGLibrarySync.swift').read_text()
+    assert 'AccountScopedLibraryCache<StorefrontGame>' in gog_sync_src, (
+        'GOGLibrarySync.swift must serialize cache publication and sign-out via AccountScopedLibraryCache'
+    )
+    assert 'publishIfCurrent(' in gog_sync_src, (
+        'GOGLibrarySync.swift must gate disk cache publication on generation and live account ID'
+    )
+    assert 'loadValidCacheIfCurrent(' in gog_sync_src, (
+        'GOGLibrarySync.swift must validate generation, account scope, and expiry on offline fallback'
+    )
+    assert 'parseAccountID(' in gog_sync_src, (
+        'GOGLibrarySync.swift must parse stable GOG account IDs from auth.json'
     )
 
     hub_route_src = (ROOT / 'Sources/NXLibrary/GamePort/HubPlayRoute.swift').read_text()
@@ -214,7 +243,7 @@ final class Counter: @unchecked Sendable {
     }
 }
 
-struct StubGame: Identifiable, Equatable, Sendable {
+struct StubGame: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let title: String
 }
@@ -1010,6 +1039,67 @@ enum GamePortObservationCheck {
         model.completeEpicLibraryRefresh(generation: epicInFlightGen, account: "bob-epic", games: [epicGameB])
         require(epicAfterSignOutHits.value == 0, "stale Epic callback after sign-out emitted 0 invalidations (got \(epicAfterSignOutHits.value))")
         require(model.epicAccount == nil && model.epicLibrary.isEmpty, "stale Epic callback after sign-out did not repopulate state")
+
+        // 4d. AccountScopedLibraryCache: delayed Account A disk publish after sign-out/switch + scope/expiry validation
+        let cacheDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("arcane-observation-gog-cache-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+        let cacheURL = cacheDir.appendingPathComponent("library-cache.json")
+        let diskCache = AccountScopedLibraryCache<StubGame>()
+        var activeSyntheticAccount: String? = "synthetic-gog-id-A"
+        let baseTime = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let delayedGenA = diskCache.beginRefreshGeneration()
+        diskCache.signOutAndClear(at: cacheURL) {
+            activeSyntheticAccount = nil
+        }
+        activeSyntheticAccount = "synthetic-gog-id-B"
+        diskCache.clearAndInvalidate(at: cacheURL)
+
+        let staleDiskWrite = diskCache.publishIfCurrent(
+            expectedGeneration: delayedGenA,
+            accountID: "synthetic-gog-id-A",
+            accountDisplayName: "alice-gog",
+            games: [gogGameA],
+            to: cacheURL,
+            ttl: 3600,
+            now: { baseTime },
+            isCurrentAccount: { activeSyntheticAccount }
+        )
+        require(!staleDiskWrite, "delayed Account A disk cache write after sign-out/switch was rejected")
+        require(!FileManager.default.fileExists(atPath: cacheURL.path), "rejected Account A write left no library-cache.json on disk")
+        require(
+            diskCache.loadValidCache(from: cacheURL, expectedAccountID: "synthetic-gog-id-B", maxAge: 3600, now: baseTime) == nil,
+            "Account B offline read did not fall back to Account A library"
+        )
+
+        let genB = diskCache.beginRefreshGeneration()
+        let wroteB = diskCache.publishIfCurrent(
+            expectedGeneration: genB,
+            accountID: "synthetic-gog-id-B",
+            accountDisplayName: "bob-gog",
+            games: [gogGameB],
+            to: cacheURL,
+            ttl: 3600,
+            now: { baseTime },
+            isCurrentAccount: { activeSyntheticAccount }
+        )
+        require(wroteB, "Account B live publish wrote scoped cache")
+        let offlineB = diskCache.loadValidCache(
+            from: cacheURL,
+            expectedAccountID: "synthetic-gog-id-B",
+            maxAge: 3600,
+            now: baseTime.addingTimeInterval(1800)
+        )
+        require(offlineB?.games == [gogGameB] && offlineB?.accountDisplayName == "bob-gog", "Account B offline read returned its own fresh library")
+        require(
+            diskCache.loadValidCache(from: cacheURL, expectedAccountID: "synthetic-gog-id-A", maxAge: 3600, now: baseTime.addingTimeInterval(1800)) == nil,
+            "Account A offline read rejected Account B cache"
+        )
+        require(
+            diskCache.loadValidCache(from: cacheURL, expectedAccountID: "synthetic-gog-id-B", maxAge: 3600, now: baseTime.addingTimeInterval(3601)) == nil,
+            "expired Account B cache was rejected on offline read"
+        )
 
         print(
             "BENCHMARK: 100 say + 50 steamDownload + 50 storageMove + 1 no-op refresh | "

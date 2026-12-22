@@ -349,6 +349,10 @@ final class GamePortConsoleModel {
         storageResolver.invalidate()
         needsInitialStorageResolution = false
         needsCachedVerdictsLoad = true
+        gogRefreshGeneration &+= 1
+        gogRefreshTask?.cancel()
+        gogRefreshTask = nil
+        gameport.gog.invalidateLibraryCacheGeneration()
         gameport = paths.map { GamePort(paths: $0) } ?? GamePort()
         if let storageOffline {
             assignIfChanged(\.storageOffline, to: Optional(storageOffline))
@@ -463,6 +467,13 @@ final class GamePortConsoleModel {
         storageResolver.cancel()
         refreshCoordinator.cancel()
         playtimeCoordinator.cancel()
+        epicRefreshGeneration &+= 1
+        epicRefreshTask?.cancel()
+        epicRefreshTask = nil
+        gogRefreshGeneration &+= 1
+        gogRefreshTask?.cancel()
+        gogRefreshTask = nil
+        gameport.gog.invalidateLibraryCacheGeneration()
     }
 
     private func applyRefreshSnapshot(_ snapshot: GamePortRefreshSnapshot) {
@@ -521,6 +532,7 @@ final class GamePortConsoleModel {
             gogRefreshGeneration &+= 1
             gogRefreshTask?.cancel()
             gogRefreshTask = nil
+            gameport.gog.invalidateLibraryCache()
             assignIfChanged(\.gogAccount, to: nil)
             assignIfChanged(\.gogLibrary, to: [])
         }
@@ -747,12 +759,12 @@ final class GamePortConsoleModel {
         gogRefreshGeneration &+= 1
         let generation = gogRefreshGeneration
         let gog = gameport.gog
+        let cacheGeneration = gog.beginLibraryRefreshGeneration()
         let rootPath = currentRootPath
         gogRefreshTask?.cancel()
         gogRefreshTask = Task.detached(priority: .utility) {
-            let acct = gog.accountDisplayName()
-            let games = (try? gog.listGames(includeUninstalled: true)) ?? []
-            guard !Task.isCancelled else { return }
+            let result = gog.syncLibrary(expectedGeneration: cacheGeneration)
+            guard !Task.isCancelled, case .synced(let acct, let games) = result else { return }
             await MainActor.run {
                 guard self.gogRefreshGeneration == generation,
                       self.currentRootPath == rootPath,
@@ -919,18 +931,22 @@ final class GamePortConsoleModel {
     }
 
     func signInGOG(code: String, onError: (@MainActor (Error) -> Void)? = nil) {
+        gogRefreshGeneration &+= 1
+        gogRefreshTask?.cancel()
+        gogRefreshTask = nil
+        gameport.gog.invalidateLibraryCache()
         job("Signing in to GOG", onError: onError) { kit, _ in
             try kit.gog.authenticate(authorizationCode: code)
+            kit.gog.invalidateLibraryCache()
             return "Signed in to GOG"
         }
     }
 
     func signOutGOG() {
-        gameport.gog.signOut()
-        gameport.gog.clearLibraryCache()
         gogRefreshGeneration &+= 1
         gogRefreshTask?.cancel()
         gogRefreshTask = nil
+        gameport.gog.signOutAndClearCache()
         assignIfChanged(\.gogAccount, to: nil)
         assignIfChanged(\.gogLibrary, to: [])
         baseUnifiedGames = UnifiedHubGame.replacingStorefrontItems(

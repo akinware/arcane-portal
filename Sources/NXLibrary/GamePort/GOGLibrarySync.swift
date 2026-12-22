@@ -1,17 +1,40 @@
 import Foundation
 import GamePortKit
+import NXLibraryCore
+
+/// Result of a generation-scoped GOG library synchronization pass.
+enum GOGLibrarySyncResult: Sendable, Equatable {
+    case synced(account: String?, games: [StorefrontGame])
+    case stale
+}
+
+/// Process-wide registry mapping each standardized `library-cache.json` path to a single
+/// serialized `AccountScopedLibraryCache` instance so all `GOGStorefront` value copies
+/// targeting the same folder share the same lock and account generation.
+private final class GOGLibraryCacheRegistry: @unchecked Sendable {
+    static let shared = GOGLibraryCacheRegistry()
+
+    private let lock = NSLock()
+    private var caches: [String: AccountScopedLibraryCache<StorefrontGame>] = [:]
+
+    func cache(for url: URL) -> AccountScopedLibraryCache<StorefrontGame> {
+        let key = url.standardizedFileURL.path
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = caches[key] {
+            return existing
+        }
+        let created = AccountScopedLibraryCache<StorefrontGame>()
+        caches[key] = created
+        return created
+    }
+}
 
 /// Extends `GOGStorefront` with owned Windows library sync, `gogdl` OAuth token refresh,
-/// account display name lookup, and on-disk library metadata caching so offline launches
-/// still show previously synced titles.
+/// account display name lookup, and generation-serialized, account-scoped on-disk library
+/// caching so offline launches only show fresh titles belonging to the signed-in account.
 extension GOGStorefront {
     static let clientID = "46899977096215655"
-
-    private struct CachedLibrary: Codable, Sendable {
-        let account: String?
-        let games: [StorefrontGame]
-        let updatedAt: Date
-    }
 
     private final class SyncHTTPBox: @unchecked Sendable {
         var data: Data?
@@ -23,31 +46,154 @@ extension GOGStorefront {
         toolDir.appendingPathComponent("library-cache.json")
     }
 
-    /// Removes the on-disk cached GOG library metadata (called alongside `signOut()`).
-    func clearLibraryCache() {
-        try? FileManager.default.removeItem(at: libraryCacheURL)
+    var libraryCache: AccountScopedLibraryCache<StorefrontGame> {
+        GOGLibraryCacheRegistry.shared.cache(for: libraryCacheURL)
     }
 
-    /// Returns the signed-in GOG account's display name, refreshing expired OAuth tokens via `gogdl`
-    /// and falling back to the cached account name when offline.
-    func accountDisplayName() -> String? {
-        guard isInstalled, isSignedIn else { return nil }
-        if let url = URL(string: "https://menu.gog.com/v1/account/basic"),
-           let data = try? authenticatedGet(url: url),
-           let username = Self.parseAccountJSON(data) {
-            if let cached = loadLibraryCache() {
-                saveLibraryCache(games: cached.games, account: username)
-            } else {
-                saveLibraryCache(games: listInstalled(), account: username)
+    /// Advances and returns a new serialized account/cache generation for an upcoming sync.
+    @discardableResult
+    func beginLibraryRefreshGeneration() -> UInt64 {
+        libraryCache.beginRefreshGeneration()
+    }
+
+    /// Invalidates all in-flight GOG cache publications without deleting disk files
+    /// (e.g. when switching storage roots or cancelling pending refreshes).
+    @discardableResult
+    func invalidateLibraryCacheGeneration() -> UInt64 {
+        libraryCache.invalidateGeneration()
+    }
+
+    /// Atomically invalidates in-flight refreshes and removes the on-disk cached GOG library.
+    @discardableResult
+    func invalidateLibraryCache() -> UInt64 {
+        libraryCache.clearAndInvalidate(at: libraryCacheURL)
+    }
+
+    /// Removes the on-disk cached GOG library metadata and invalidates in-flight writes.
+    func clearLibraryCache() {
+        _ = invalidateLibraryCache()
+    }
+
+    /// Atomically advances the cache generation, deletes GOG credentials (`auth.json`),
+    /// and deletes `library-cache.json` inside the same critical section as cache publication.
+    @discardableResult
+    func signOutAndClearCache() -> UInt64 {
+        libraryCache.signOutAndClear(at: libraryCacheURL) {
+            self.signOut()
+        }
+    }
+
+    /// Reads the stable GOG account ID (`user_id`) from `auth.json` on disk.
+    func currentAccountID() -> String? {
+        guard let data = try? Data(contentsOf: authConfigURL) else { return nil }
+        return Self.parseAccountID(from: data)
+    }
+
+    /// Performs a full GOG account + library sync off the main actor.
+    ///
+    /// Network fetches never write directly to disk. Publication to `library-cache.json`
+    /// is serialized against `signOutAndClearCache()` via `expectedGeneration` and live
+    /// `currentAccountID()` validation. Offline fallback requires a matching stable account ID
+    /// and an unexpired cache record.
+    func syncLibrary(
+        expectedGeneration: UInt64,
+        ttl: TimeInterval = AccountScopedLibraryCache<StorefrontGame>.defaultTTL,
+        now: () -> Date = Date.init
+    ) -> GOGLibrarySyncResult {
+        guard libraryCache.currentGeneration() == expectedGeneration else { return .stale }
+        guard isInstalled else { return .synced(account: nil, games: []) }
+        let installed = listInstalled()
+        guard isSignedIn else { return .synced(account: nil, games: installed) }
+
+        let startingAccountID = currentAccountID()
+        let accountInfo = fetchRemoteAccountInfo()
+
+        guard !Task.isCancelled,
+              libraryCache.currentGeneration() == expectedGeneration else {
+            return .stale
+        }
+
+        do {
+            let remote = try fetchOwnedWindowsGames()
+            guard !Task.isCancelled,
+                  libraryCache.currentGeneration() == expectedGeneration else {
+                return .stale
             }
+
+            let liveAccountID = currentAccountID()
+            if let startingAccountID, let liveAccountID, startingAccountID != liveAccountID {
+                return .stale
+            }
+            if let remoteAccountID = accountInfo?.accountID, let liveAccountID, remoteAccountID != liveAccountID {
+                return .stale
+            }
+
+            let merged = Self.mergeLibraryGames(remote, installed: installed)
+            if let resolvedAccountID = liveAccountID ?? startingAccountID ?? accountInfo?.accountID,
+               !resolvedAccountID.isEmpty {
+                _ = libraryCache.publishIfCurrent(
+                    expectedGeneration: expectedGeneration,
+                    accountID: resolvedAccountID,
+                    accountDisplayName: accountInfo?.username,
+                    games: merged,
+                    to: libraryCacheURL,
+                    ttl: ttl,
+                    now: now,
+                    isCurrentAccount: { self.currentAccountID() }
+                )
+                guard libraryCache.currentGeneration() == expectedGeneration,
+                      self.currentAccountID() == resolvedAccountID else {
+                    return .stale
+                }
+            } else {
+                guard libraryCache.currentGeneration() == expectedGeneration,
+                      isSignedIn else {
+                    return .stale
+                }
+            }
+            return .synced(account: accountInfo?.username, games: merged)
+        } catch {
+            guard !Task.isCancelled,
+                  libraryCache.currentGeneration() == expectedGeneration else {
+                return .stale
+            }
+            let liveAccountID = currentAccountID()
+            if let startingAccountID, let liveAccountID, startingAccountID != liveAccountID {
+                return .stale
+            }
+            if let cached = libraryCache.loadValidCacheIfCurrent(
+                expectedGeneration: expectedGeneration,
+                from: libraryCacheURL,
+                expectedAccountID: liveAccountID,
+                maxAge: ttl,
+                now: now()
+            ) {
+                let merged = Self.mergeLibraryGames(cached.games, installed: installed)
+                return .synced(
+                    account: accountInfo?.username ?? cached.accountDisplayName,
+                    games: merged
+                )
+            }
+            guard libraryCache.currentGeneration() == expectedGeneration else {
+                return .stale
+            }
+            return .synced(account: accountInfo?.username, games: installed)
+        }
+    }
+
+    /// Returns the signed-in GOG account's display name without writing to disk,
+    /// falling back to the validated account-scoped cache when offline.
+    func accountDisplayName(now: Date = Date()) -> String? {
+        guard isInstalled, isSignedIn else { return nil }
+        if let info = fetchRemoteAccountInfo(), let username = info.username {
             return username
         }
-        return loadLibraryCache()?.account
+        return loadLibraryCache(now: now)?.accountDisplayName
     }
 
-    /// Lists owned & installed Windows GOG titles, matching `EpicStorefront.listGames(includeUninstalled:)`.
-    /// Refreshes expired OAuth tokens through `gogdl` and caches library metadata on disk for offline launches.
-    func listGames(includeUninstalled: Bool = true) throws -> [StorefrontGame] {
+    /// Lists owned & installed Windows GOG titles without unguarded disk writes,
+    /// falling back to the validated account-scoped cache when offline.
+    func listGames(includeUninstalled: Bool = true, now: Date = Date()) throws -> [StorefrontGame] {
         guard isInstalled else { return [] }
         let installed = listInstalled()
         if !includeUninstalled || !isSignedIn {
@@ -55,15 +201,35 @@ extension GOGStorefront {
         }
         do {
             let remote = try fetchOwnedWindowsGames()
-            let merged = Self.mergeLibraryGames(remote, installed: installed)
-            saveLibraryCache(games: merged, account: loadLibraryCache()?.account)
-            return merged
+            return Self.mergeLibraryGames(remote, installed: installed)
         } catch {
-            if let cached = loadLibraryCache() {
+            if let cached = loadLibraryCache(now: now) {
                 return Self.mergeLibraryGames(cached.games, installed: installed)
             }
             throw error
         }
+    }
+
+    /// Loads the on-disk library cache only if it matches the currently signed-in account ID
+    /// and has not expired.
+    func loadLibraryCache(
+        maxAge: TimeInterval = AccountScopedLibraryCache<StorefrontGame>.defaultTTL,
+        now: Date = Date()
+    ) -> AccountScopedLibraryCache<StorefrontGame>.Record? {
+        libraryCache.loadValidCache(
+            from: libraryCacheURL,
+            expectedAccountID: currentAccountID(),
+            maxAge: maxAge,
+            now: now
+        )
+    }
+
+    private func fetchRemoteAccountInfo() -> (accountID: String?, username: String?)? {
+        guard let url = URL(string: "https://menu.gog.com/v1/account/basic"),
+              let data = try? authenticatedGet(url: url) else {
+            return nil
+        }
+        return Self.parseAccountInfo(data)
     }
 
     /// Reads the current OAuth access token, running `gogdl auth` to refresh when expired or forced.
@@ -151,38 +317,43 @@ extension GOGStorefront {
         return all
     }
 
-    func loadLibraryCache() -> (games: [StorefrontGame], account: String?)? {
-        guard let data = try? Data(contentsOf: libraryCacheURL),
-              let cached = try? JSONDecoder().decode(CachedLibrary.self, from: data) else {
-            return nil
+    private static func stringIdentifier(from value: Any?) -> String? {
+        if let str = value as? String {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
         }
-        return (cached.games, cached.account)
+        if let num = value as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() {
+            let str = num.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return str.isEmpty ? nil : str
+        }
+        return nil
     }
 
-    func saveLibraryCache(games: [StorefrontGame], account: String?) {
-        do {
-            try paths.ensure(toolDir)
-            let payload = CachedLibrary(account: account, games: games, updatedAt: Date())
-            let data = try JSONEncoder().encode(payload)
-            try data.write(to: libraryCacheURL, options: .atomic)
-        } catch {
-            // Caching is best-effort; never fail a live sync if disk write fails.
+    private static func authEntry(from data: Data) -> [String: Any]? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let nested = root[clientID] as? [String: Any] {
+            return nested
         }
+        if root["access_token"] is String || root["user_id"] != nil || root["userId"] != nil {
+            return root
+        }
+        return root.values.first(where: {
+            guard let dict = $0 as? [String: Any] else { return false }
+            return dict["access_token"] is String || dict["user_id"] != nil || dict["userId"] != nil
+        }) as? [String: Any]
+    }
+
+    /// Parses the stable GOG `user_id` from `gogdl`'s `auth.json` or `gogdl auth` stdout.
+    static func parseAccountID(from data: Data) -> String? {
+        guard let entry = authEntry(from: data) else { return nil }
+        return stringIdentifier(from: entry["user_id"])
+            ?? stringIdentifier(from: entry["userId"])
+            ?? stringIdentifier(from: entry["account_id"])
     }
 
     /// Parses `access_token` and expiry status from `gogdl`'s `auth.json` or `gogdl auth` stdout.
     static func parseAuthToken(from data: Data, now: Date = Date()) -> (accessToken: String, isExpired: Bool)? {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        let entry: [String: Any]
-        if let nested = root[clientID] as? [String: Any] {
-            entry = nested
-        } else if root["access_token"] is String {
-            entry = root
-        } else if let firstNested = root.values.first(where: { ($0 as? [String: Any])?["access_token"] is String }) as? [String: Any] {
-            entry = firstNested
-        } else {
-            return nil
-        }
+        guard let entry = authEntry(from: data) else { return nil }
         guard let token = entry["access_token"] as? String, !token.isEmpty else { return nil }
         let loginTime = (entry["loginTime"] as? NSNumber)?.doubleValue
             ?? (entry["loginTime"] as? String).flatMap(Double.init)
@@ -198,12 +369,22 @@ extension GOGStorefront {
         return (token, isExpired)
     }
 
-    static func parseAccountJSON(_ data: Data) -> String? {
+    static func parseAccountInfo(_ data: Data) -> (accountID: String?, username: String?)? {
         guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if let name = (dict["username"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            return name
+        let username = (dict["username"] as? String)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let accountID = stringIdentifier(from: dict["userId"])
+            ?? stringIdentifier(from: dict["user_id"])
+            ?? stringIdentifier(from: dict["galaxyUserId"])
+        if accountID == nil && username == nil {
+            return nil
         }
-        return nil
+        return (accountID, username)
+    }
+
+    static func parseAccountJSON(_ data: Data) -> String? {
+        parseAccountInfo(data)?.username
     }
 
     static func normalizeArtworkURL(_ raw: String?) -> URL? {
