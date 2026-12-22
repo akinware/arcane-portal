@@ -39,7 +39,7 @@ struct SelenePillButton: View {
                         .padding(.leading, canvas.u(-4))
                 }
             }
-            .foregroundColor(solid ? SeleneTheme.onFocus : (enabled ? SeleneTheme.ink : SeleneTheme.ink60))
+            .foregroundStyle(solid ? SeleneTheme.onFocus : (enabled ? SeleneTheme.ink : SeleneTheme.ink60))
             .padding(.horizontal, canvas.u(horizontalPadding))
             .frame(minWidth: canvas.u(minWidth), minHeight: canvas.u(height), maxHeight: canvas.u(height))
             .background(Capsule().fill(solid ? SeleneTheme.focus : SeleneTheme.glass))

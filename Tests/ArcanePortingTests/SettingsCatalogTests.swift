@@ -41,7 +41,10 @@ final class SettingsCatalogTests: XCTestCase {
         "steamSource", "steamRefresh", "steamFolder", "steamInBackground", "storageUsage", "buildCaches", "logs",
         "metadataCache", "artworkCache", "saveBackups", "console", "engineFolder", "engineStatus",
         "toolchainOverride", "upstream", "newestEngine", "compare", "keys", "setup", "diagnostics", "appUpdates",
-        "projectDocs", "gamePort"
+        "projectDocs",
+        "gp-setup", "gp-engines", "gp-import-engine", "gp-d3dmetal", "gp-x87", "gp-aarchx", "gp-telemetry",
+        "gp-epic", "gp-gog", "gp-bridge", "gp-stop-all", "gp-steam-downloads", "gp-obelisk", "gp-siliconium", "gp-crossover",
+        "gp-storage-move", "gp-storage"
     ]
 
     func testRowIDsAreUnchanged() {
@@ -74,7 +77,7 @@ final class SettingsCatalogTests: XCTestCase {
             [.search, .changed],
             [.startUp, .navigation, .spotlight, .soundMusic, .look, .controllers, .apiServices],
             [.sources, .libraryGames, .storage],
-            [.gamePort],
+            [.gamePort, .gamePortStorefronts, .gamePortStorage],
             [.engine, .keys, .library, .games, .cloudSaves, .portingStorage],
             [.about, .console],
         ])
@@ -113,7 +116,7 @@ final class SettingsCatalogTests: XCTestCase {
 
     func testOldSectionRawValuesStillDecode() {
         for raw in ["search", "changed", "startUp", "navigation", "spotlight", "soundMusic", "look", "apiServices",
-                    "controllers", "library", "games", "engine", "sources", "storage", "about"] {
+                    "controllers", "library", "games", "engine", "sources", "storage", "gamePort", "portingStorage", "about"] {
             XCTAssertNotNil(SettingsSection(rawValue: raw), raw)
         }
     }
@@ -129,7 +132,11 @@ final class SettingsCatalogTests: XCTestCase {
         "controllerStatus", "buttonLayout", "controllerDeadzone", "igdb", "steamGridDB", "steamSource",
         "steamRefresh", "steamFolder", "steamInBackground", "launchStyle", "launchMotion", "launchShade",
         "surprisePool", "showsSessionCard", "showsUninstalledSteamGames", "hiddenGames", "storageUsage", "logs", "metadataCache", "artworkCache",
-        "saveBackups", "gamePort", "checkEngineAtLaunch", "engineFolder", "engineStatus", "toolchainOverride", "upstream",
+        "saveBackups",
+        "gp-setup", "gp-engines", "gp-import-engine", "gp-d3dmetal", "gp-x87", "gp-aarchx", "gp-telemetry",
+        "gp-epic", "gp-gog", "gp-bridge", "gp-stop-all", "gp-steam-downloads", "gp-obelisk", "gp-siliconium", "gp-crossover",
+        "gp-storage-move", "gp-storage",
+        "checkEngineAtLaunch", "engineFolder", "engineStatus", "toolchainOverride", "upstream",
         "newestEngine", "compare", "setup", "keys", "refreshLibraryAtLaunch", "boxCovers", "gameFolder",
         "libraryFolder", "libraryRefresh", "notifyPortingEnds", "gameDefaults.fullscreen",
         "gameDefaults.enable60FPS", "gameDefaults.isDockedMode", "gameDefaults.enableMetalFXUpscale",
@@ -240,5 +247,60 @@ final class SettingsCatalogTests: XCTestCase {
                 XCTAssertTrue(groups.contains(section), "\(section) has no rows")
             }
         }
+    }
+
+    func testWindowsControlsAreIndexedAndSearchableInFocusedSections() {
+        let queries: [(query: String, id: String, section: SettingsSection)] = [
+            ("D3DMetal", "gp-d3dmetal", .gamePort),
+            ("Telemetry", "gp-telemetry", .gamePort),
+            ("CrossOver", "gp-crossover", .gamePortStorefronts),
+            ("Epic", "gp-epic", .gamePortStorefronts),
+            ("GOG", "gp-gog", .gamePortStorefronts),
+            ("Steam Bridge", "gp-bridge", .gamePortStorefronts),
+            ("APFS", "gp-storage-move", .gamePortStorage),
+        ]
+        for item in queries {
+            let matches = SettingsCatalog.search(item.query)
+            XCTAssertTrue(
+                matches.contains { $0.id == item.id && $0.group == item.section },
+                "Expected '\(item.query)' to match \(item.id) in \(item.section)"
+            )
+        }
+
+        for section in [SettingsSection.gamePort, .gamePortStorefronts, .gamePortStorage] {
+            let count = SettingsCatalog.all.filter { $0.group == section }.count
+            XCTAssertGreaterThan(count, 0, "\(section) should have indexed rows")
+            XCTAssertLessThanOrEqual(count, 8, "\(section) should contain 8 or fewer controls")
+            XCTAssertFalse(SettingsReset.canReset(section))
+        }
+    }
+
+    func testWindowsExternalChangesAppearInSettingsChanged() {
+        XCTAssertEqual(
+            SettingsCatalog.windowsExternalChanges(hasCustomStorage: false, gptkAccepted: false, telemetryEnabled: true),
+            []
+        )
+        let external = SettingsCatalog.windowsExternalChanges(
+            hasCustomStorage: true,
+            gptkAccepted: true,
+            telemetryEnabled: false
+        )
+        let changed = SettingsCatalog.changed(in: AppSettings(), externalChanges: external)
+        XCTAssertEqual(Set(changed.map(\.id)), ["gp-storage-move", "gp-d3dmetal", "gp-telemetry"])
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: changed.map { ($0.id, $0.group) }),
+            [
+                "gp-storage-move": .gamePortStorage,
+                "gp-d3dmetal": .gamePort,
+                "gp-telemetry": .gamePort,
+            ]
+        )
+    }
+
+    func testSidebarSectionTitlesDoNotCollideWithLibraryOrStorage() {
+        let titles = SettingsSection.allCases.map { $0.title(in: Self.english) }
+        XCTAssertEqual(titles.count, Set(titles).count, "Every sidebar section title should be unique")
+        XCTAssertEqual(titles.filter { $0 == "Storage" }.count, 1)
+        XCTAssertFalse(titles.contains("Library"), "Library is a group heading, not a section title")
     }
 }

@@ -56,9 +56,14 @@ extension AppShellView {
             if viewModel.showSetupCheck {
                 Group {
                     if viewModel.firstRunSetup.page == .found {
-                        FoundGamesSetupView(viewModel: viewModel, steamRoot: sources.discoveryRoot) { importPorted in
-                            finishFromFound(importPorted: importPorted)
-                        }
+                        FoundGamesSetupView(viewModel: viewModel,
+                                            steamRoot: sources.discoveryRoot,
+                                            onOpenLibrary: { importPorted in
+                                                finishFromFound(importPorted: importPorted)
+                                            },
+                                            onOpenWindowsGames: { importPorted in
+                                                finishFromFound(importPorted: importPorted, openWindowsGames: true)
+                                            })
                     } else if viewModel.firstRunSetup.page == .games {
                         YourGamesSetupView(viewModel: viewModel,
                                            onChooseFiles: { chooseFirstGame(usingFolder: false) },
@@ -233,6 +238,7 @@ extension AppShellView {
         .seleneAnimation(SeleneTheme.screen, value: viewModel.showSetupCheck)
         .seleneAnimation(SeleneTheme.screen, value: viewModel.firstRunSetup.page)
         .seleneAnimation(SeleneTheme.screen, value: router.route == .addGame)
+        .seleneAnimation(SeleneTheme.screen, value: router.route == .windowsGames)
         .seleneAnimation(SeleneTheme.screen, value: router.route == .console)
         .seleneAnimation(SeleneTheme.quick, value: viewModel.gameToClose?.id)
         .seleneAnimation(SeleneTheme.quick, value: viewModel.gameToRemove?.id)

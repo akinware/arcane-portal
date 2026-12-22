@@ -60,6 +60,7 @@ Esempi: `AchievementsScreen` con `AchievementsScreenModel` (schermata intera), `
 - **Componenti condivisi prima di tutto** (`Views/Components`):
   - `SeleneOptionRow`, `SeleneRow`, `SeleneToggleRow`, `SeleneValueRow`, `SeleneCycleRow` (in `SeleneSettingsRow.swift`);
   - `SeleneActionButton`, `SelenePillButton`, `SeleneSwitch`, `SeleneValueChip`;
+  - `SeleneLogRow`, `SeleneStatusIndicator`, `SeleneStepProgressView`;
   - `SeleneConfirmDialog`, `SeleneSuccessNotice`;
   - `SeleneHintsBar`, `GamePrimaryActions`, `DetailsPanel`.
 

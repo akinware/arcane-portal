@@ -22,7 +22,7 @@ struct SeleneInfoTip: View {
         } label: {
             Image(systemName: "info.circle")
                 .seleneFont(15, .semibold)
-                .foregroundColor(isShowing.wrappedValue ? SeleneTheme.glyph : SeleneTheme.ink60.opacity(0.85))
+                .foregroundStyle(isShowing.wrappedValue ? SeleneTheme.glyph : SeleneTheme.ink60.opacity(0.85))
                 .frame(minWidth: 24, minHeight: 24)
                 .contentShape(Rectangle())
         }
@@ -31,7 +31,7 @@ struct SeleneInfoTip: View {
             VStack(alignment: .leading, spacing: 6) {
             Text(L10n.text(text, context: localization))
                     .seleneFont(15)
-                    .foregroundColor(SeleneTheme.ink.opacity(0.96))
+                    .foregroundStyle(SeleneTheme.ink.opacity(0.96))
                     .lineSpacing(2.5)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -147,7 +147,7 @@ struct SeleneValueRow: View {
                     Button(L10n.text(actionTitle), action: action)
                         .buttonStyle(.plain)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(SeleneTheme.glyph)
+                        .foregroundStyle(SeleneTheme.glyph)
                 }
             }
         }
@@ -179,7 +179,7 @@ struct SeleneButtonRow: View {
             Button(L10n.text(buttonTitle), action: action)
                 .buttonStyle(.plain)
                 .seleneFont(15, .semibold)
-                .foregroundColor(SeleneTheme.glyph)
+                .foregroundStyle(SeleneTheme.glyph)
         }
     }
 }
@@ -203,7 +203,7 @@ struct SeleneSegmented<Value: Hashable>: View {
                 } label: {
                     Text(option.1)
                         .seleneFont(14, .semibold)
-                        .foregroundColor(isSelected ? SeleneTheme.onFocus : SeleneTheme.ink75)
+                        .foregroundStyle(isSelected ? SeleneTheme.onFocus : SeleneTheme.ink75)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(isSelected ? SeleneTheme.focus : Color.clear)
@@ -240,7 +240,7 @@ struct SelenePanel<Content: View>: View {
                         .seleneFont(12, .bold)
                         .tracking(1.4)
                         .textCase(.uppercase)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .accessibilityAddTraits(.isHeader)
                     if let info {
                         SeleneInfoTip(info)
@@ -290,7 +290,7 @@ struct SeleneCycleRow: View {
     private func arrow(_ icon: MaterialIcon, _ delta: Int) -> some View {
         Button { cycle(delta) } label: {
             MaterialIconView(icon, size: 20)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .frame(minWidth: 24, minHeight: 24)
                 .contentShape(Rectangle())
         }

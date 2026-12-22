@@ -157,9 +157,46 @@ public final class ArtworkStore: ObservableObject {
 
     /// True when `data` contains at least one decodable image frame.
     public static func isValidImageData(_ data: Data) -> Bool {
+        isValidImage(data)
+    }
+
+    /// True when `data` has a valid image header with positive pixel dimensions.
+    public static func isValidImage(_ data: Data) -> Bool {
         guard !data.isEmpty,
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-        return CGImageSourceGetCount(source) > 0
+        return hasValidImageHeader(source)
+    }
+
+    /// True when `url` is a regular file within `maximumBytes` whose header reports a valid image.
+    public static func isValidImage(at url: URL, maximumBytes: Int) -> Bool {
+        guard maximumBytes > 0, maximumBytes < Int.max, url.isFileURL else { return false }
+        guard let handle = try? InstallationFileSnapshot.openReadOnly(url) else { return false }
+        defer { try? handle.close() }
+        guard let observation = try? InstallationFileObservation.capture(fileDescriptor: handle.fileDescriptor, url: url),
+              observation.byteCount > 0,
+              observation.byteCount <= Int64(maximumBytes) else {
+            return false
+        }
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary),
+              hasValidImageHeader(source) else {
+            return false
+        }
+        return (try? observation.verifyUnchanged()) != nil
+    }
+
+    private static func hasValidImageHeader(_ source: CGImageSource) -> Bool {
+        guard CGImageSourceGetCount(source) > 0,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else {
+            return false
+        }
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options as CFDictionary) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue else {
+            return false
+        }
+        return width > 0 && height > 0
     }
 
     private func downsampleAndWrite(_ data: Data, titleID: String, kind: ArtworkKind) async throws -> URL? {
