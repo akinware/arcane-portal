@@ -222,7 +222,11 @@ extension AppShellView {
         .background(StartupWindowView(fullscreen: settings.settings.startInFullscreen) {
             viewModel.isWindowSettling = false
         })
-        .focusedSceneValue(\.nxMenuAvailability, nativeMenuAvailability)
+        .modifier(NativeMenuAvailabilityModifier(
+            spotlightSelection: viewModel.spotlightStore,
+            librarySelection: viewModel.librarySelectionStore,
+            availability: { nativeMenuAvailability }
+        ))
         .overlay {
             SessionCardLayer(presenter: sessionCard, game: playedGame,
                              metadata: store.storeMetadata, artwork: artwork)
@@ -373,31 +377,54 @@ extension AppShellView {
             guard !router.isMenuPresented,
                   nativeMenuAvailability.play,
                   !viewModel.isGameOptionsOpen,
-                  !isCloseGameOpen else { return }
-            if let steam = viewModel.currentFocusedCatalogGame, steam.integration == .steam {
-                SteamPlayCoordinator.shared.press(steam)
-            } else if let game = viewModel.currentFocusedGame {
+                  !isCloseGameOpen,
+                  let focused = viewModel.currentFocusedPlayedGame else { return }
+            switch focused {
+            case .nxnative(let game):
                 viewModel.launchGame(game)
+            case .steam(let game):
+                SteamPlayCoordinator.shared.press(game)
+            case .windows(let game):
+                let hub = GamePortConsoleModel.shared
+                guard hub.busy == nil, !hub.launchState.isLaunching else { return }
+                if hub.playRoute(for: game) == .storesSetup { router.openWindowsGames() }
+                else { hub.activateUnifiedGame(game) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenDetails)) { _ in
             guard !router.isMenuPresented,
+                  nativeMenuAvailability.details,
                   !viewModel.isGameOptionsOpen,
                   !isCloseGameOpen,
                   isHomeRoute,
-                  let game = viewModel.currentFocusedCatalogGame else { return }
-            if router.route == .library { viewModel.spotlight.showGameDetails() }
-            else if game.integration != .steam { router.showDetail(game.id) }
+                  let focused = viewModel.currentFocusedPlayedGame else { return }
+            if router.route == .library {
+                viewModel.spotlight.showGameDetails()
+            } else {
+                switch focused {
+                case .nxnative(let game):
+                    router.showDetail(game.id)
+                case .steam(let game):
+                    router.openSpotlightDetails(game.id)
+                case .windows(let game):
+                    router.openSpotlightDetails(game.id)
+                }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxLibraryOpenGameOptions)) { _ in
             guard nativeMenuAvailability.options else { return }
             switch router.route {
             case .library, .collection:
                 let origin: GameOptionsOrigin = router.route == .library ? .spotlight : .collection
-                if let steam = viewModel.currentFocusedCatalogGame, steam.integration == .steam {
-                    viewModel.openSteamOptions(steam, from: origin)
-                } else if let game = viewModel.currentFocusedGame {
+                switch viewModel.currentFocusedPlayedGame {
+                case .nxnative(let game):
                     viewModel.openGameOptions(game, from: origin)
+                case .steam(let game):
+                    viewModel.openSteamOptions(game, from: origin)
+                case .windows(let game):
+                    viewModel.openWindowsOptions(game, from: origin)
+                case nil:
+                    break
                 }
             case .detail(let id):
                 if let game = viewModel.libraryGames.first(where: { $0.id == id }) {
@@ -430,5 +457,19 @@ extension AppShellView {
                 sessionCard.ended(summary, enabled: settings.settings.showsSessionCard)
             }
         }
+    }
+}
+
+/// Observes selection stores locally so native menu availability updates on cursor moves
+/// without forcing `AppShellView` to subscribe to `spotlightStore` or `librarySelectionStore`.
+private struct NativeMenuAvailabilityModifier: ViewModifier {
+    @ObservedObject var spotlightSelection: SpotlightSelectionStore
+    @ObservedObject var librarySelection: LibrarySelectionStore
+    let availability: () -> NativeMenuAvailability
+
+    func body(content: Content) -> some View {
+        let _ = spotlightSelection.state
+        let _ = librarySelection.state
+        content.focusedSceneValue(\.nxMenuAvailability, availability())
     }
 }

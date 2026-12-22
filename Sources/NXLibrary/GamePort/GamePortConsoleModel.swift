@@ -135,6 +135,8 @@ final class GamePortConsoleModel {
     var matchedOwnedSteamRecipes: [Recipe] = []
     var unifiedGames: [UnifiedHubGame] = []
     var unifiedGamesByID: [UUID: UnifiedHubGame] = [:]
+    /// Monotonically incremented whenever unified games, hub favorites, or hub hidden state change.
+    var hubProjectionRevision: UInt64 = 0
     var hubFavorites: Set<UUID> = []
     /// Windows games the player hid from Game options: out of Spotlight and search, back from Settings.
     var hubHidden: Set<UUID> = []
@@ -413,13 +415,14 @@ final class GamePortConsoleModel {
         )
     }
 
+    @discardableResult
     private func assignIfChanged<T: Equatable>(
         _ keyPath: ReferenceWritableKeyPath<GamePortConsoleModel, T>,
         to value: T
-    ) {
-        if self[keyPath: keyPath] != value {
-            self[keyPath: keyPath] = value
-        }
+    ) -> Bool {
+        guard self[keyPath: keyPath] != value else { return false }
+        self[keyPath: keyPath] = value
+        return true
     }
 
     private static func checksEqual(_ lhs: [GamePort.Check], _ rhs: [GamePort.Check]) -> Bool {
@@ -518,9 +521,12 @@ final class GamePortConsoleModel {
     /// onto the cached base `UnifiedHubGame` array without any filesystem probes.
     func rebuildUnifiedGames() {
         let list = baseUnifiedGames.map { $0.counting(launcherPlaytime(for: $0), history: playHistory) }
-        assignIfChanged(\.unifiedGames, to: list)
+        let listChanged = assignIfChanged(\.unifiedGames, to: list)
         let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        assignIfChanged(\.unifiedGamesByID, to: byID)
+        let lookupChanged = assignIfChanged(\.unifiedGamesByID, to: byID)
+        if listChanged || lookupChanged {
+            hubProjectionRevision &+= 1
+        }
     }
 
     /// Reads again what the launchers counted off `@MainActor` (a game just quit: its Steam, Highball,
