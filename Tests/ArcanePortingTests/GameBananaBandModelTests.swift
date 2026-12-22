@@ -423,13 +423,16 @@ final class GameBananaBandModelTests: XCTestCase {
         XCTAssertFalse(find.isOpen)
     }
 
-    func testFindSameQueryRetryPreservesSelectableResultsWithStaleIndication() async {
+    func testFindSameQueryRetryPreservesSelectableResultsWithStaleIndication() async throws {
         http.serve("Hollow", #"{"_aRecords": [{"_idRow": 6376, "_sName": "Hollow Knight", "_sProfileUrl": "https://gamebanana.com/games/6376"}]}"#)
         let model = band()
         model.attach(store: store(gameB))
         let find = GameBananaFindModel()
         find.open(name: "Hollow Knight", using: model)
         await waitUntil { !find.searching }
+
+        // Clear the client's disk search cache so the same-query retry actually hits the offline network.
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("cache"))
 
         // Retrying the same query when offline preserves previously valid results with stale indication.
         http.fail("Hollow", URLError(.notConnectedToInternet))
