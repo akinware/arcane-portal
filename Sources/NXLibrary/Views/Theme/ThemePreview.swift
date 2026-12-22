@@ -69,12 +69,12 @@ struct ThemePreview: View {
                 Color(hex: palette.scrim)
                 Rectangle().fill(SeleneTheme.baseGradient(for: palette)).opacity(0.6)
                 if let wallpaperURL {
-                    WallpaperThumb(url: wallpaperURL).mask(style.brightness.mask)
+                    WallpaperThumb(url: wallpaperURL).mask { style.brightness.mask }
                     if let videoURL, !reduceMotion {
                         // Fades in over the still once its first frame shows.
                         LiveBackdrop(url: videoURL, playing: shouldPlayVideo, onReady: { videoReady = $0 })
                             .id(videoURL)
-                            .mask(style.brightness.mask)
+                            .mask { style.brightness.mask }
                             .opacity(videoReady ? 1 : 0)
                             .seleneAnimation(.easeOut(duration: 0.3), value: videoReady)
                             .onDisappear { videoReady = false }

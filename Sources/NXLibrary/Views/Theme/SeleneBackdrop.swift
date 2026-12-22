@@ -138,10 +138,10 @@ struct SeleneBackdrop: View {
             if let url = style.wallpaperURL, WallpaperCatalog.kind(of: url) == .video {
                 // Under the Mods card's moonlight the video holds still and costs nothing.
                 LiveBackdrop(url: url, playing: moving && !modsTint, sizing: style.sizing)
-                    .mask(style.brightness.mask)
+                    .mask { style.brightness.mask }
             } else if let url = style.wallpaperURL, let image = WallpaperImageCache.shared.image(at: url) {
                 wallpaper(image)
-                    .mask(style.brightness.mask)
+                    .mask { style.brightness.mask }
             } else {
                 MoonlightBackdrop(accent: modsTint ? Self.modsAccent : Color(hex: style.palette.glyph),
                                   ink: Color(hex: style.palette.ink),
