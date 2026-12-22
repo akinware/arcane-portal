@@ -25,6 +25,7 @@ struct SeleneOptionRow<Trailing: View>: View {
                 Text(title)
                     .seleneFont(21, .medium)
                     .foregroundStyle(destructive ? SeleneTheme.danger : (enabled ? SeleneTheme.ink : SeleneTheme.ink60))
+                    .fixedSize(horizontal: false, vertical: true)
                 if let about {
                     Group {
                         if let aboutPreview {
