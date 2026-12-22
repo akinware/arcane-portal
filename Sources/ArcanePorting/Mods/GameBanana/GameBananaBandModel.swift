@@ -162,10 +162,10 @@ public final class GameBananaBandModel: ObservableObject {
         phase = .noPage
     }
 
-    public func search(_ text: String) async -> [GameBananaGame] {
+    public func search(_ text: String) async throws -> [GameBananaGame] {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
-        return ((try? await self.client.searchGames(query)) ?? []).filter { !$0.hasContentRatings }
+        return try await self.client.searchGames(query).filter { !$0.hasContentRatings }
     }
 
     public var matchedName: String? {

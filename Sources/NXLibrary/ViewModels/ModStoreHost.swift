@@ -47,6 +47,7 @@ final class ModStoreHost: ObservableObject {
         catalog = ModStoreModel(client: services.client, matches: services.matches, snapshots: snapshots)
         // After the catalog has published its new value; held while the page moves.
         catalog.$games.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.update() } }.store(in: &forwards)
+        catalog.$phase.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.update() } }.store(in: &forwards)
         catalog.$refreshing.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.update() } }.store(in: &forwards)
         panel.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &forwards)
     }
@@ -160,7 +161,8 @@ final class ModStoreHost: ObservableObject {
 
     private func rebuild() {
         let start = Date()
-        let next = ModStoreLayout.sections(games: catalog.games, sort: sort)
+        let canRetry = catalog.games.isEmpty && (catalog.phase == .offline || catalog.phase == .failed)
+        let next = ModStoreLayout.sections(games: catalog.games, sort: sort, canRetry: canRetry)
         if next != sections { sections = next }
         var settled = focus
         settled.settle(in: focusSections)
@@ -271,12 +273,21 @@ final class ModStoreHost: ObservableObject {
         if next != focus { focus = next }
     }
 
+    func retry() {
+        catalog.retry()
+    }
+
     func activate(_ kind: ModStoreSectionKind, _ index: Int) {
         pointerFocus(kind, index)
         if kind == .sort {
             guard ModStoreSort.allCases.indices.contains(index) else { return }
             SoundEffectService.shared.play(.click)
             sort = ModStoreSort.allCases[index]
+            return
+        }
+        if kind == .retry {
+            SoundEffectService.shared.play(.click)
+            retry()
             return
         }
         guard let viewModel, let entry = entry(kind, index), let game = gamesByTitle[entry.titleID] else { return }

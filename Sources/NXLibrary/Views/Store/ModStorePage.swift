@@ -42,6 +42,8 @@ struct ModStorePage: View {
         case .sort:
             ModStoreSortBar(sort: host.sort, focusedIndex: focused ? host.focus.index : nil,
                             onPick: { host.activate(.sort, $0) })
+        case .retry:
+            ModStoreRecoveryCard(phase: catalog.phase, focused: focused, onRetry: { host.activate(.retry, 0) })
         case .featured:
             ModStoreFeatured(entries: section.entries, index: host.focus.index(of: .featured), focused: focused,
                              chip: { ModStoreChip(entry: $0, host: host, installs: host.panel.gameBanana) },
@@ -79,8 +81,10 @@ struct ModStorePage: View {
     }
 
     private var statusLine: String? {
+        if host.sections.contains(where: { $0.kind == .retry }) { return nil }
         switch catalog.phase {
         case .offline: return L10n.text("No connection. Mods you installed still work.")
+        case .failed: return L10n.text("GameBanana didn't answer. Try again in a moment.")
         case .loading: return L10n.text("Looking for mods that work with your games…")
         case .idle: return nil
         case .ready:
@@ -90,6 +94,75 @@ struct ModStorePage: View {
             }
             return catalog.refreshing ? L10n.text("Looking for more mods…") : nil
         }
+    }
+}
+
+// MARK: - Recovery card
+
+/// Shown below the sort bar when GameBanana is unreachable or returned an error with no cached mods to display.
+struct ModStoreRecoveryCard: View {
+    @Environment(\.seleneCanvas) private var canvas
+    @Environment(\.seleneReduceMotion) private var reduceMotion
+
+    let phase: ModStoreModel.Phase
+    let focused: Bool
+    let onRetry: () -> Void
+
+    private var headline: String {
+        phase == .offline ? L10n.text("No connection.") : L10n.text("GameBanana didn't answer.")
+    }
+
+    private var detail: String {
+        L10n.text("Try again in a moment. Mods you installed still work.")
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: canvas.u(22), style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Circle()
+                    .fill(SeleneTheme.glassSolid)
+                    .overlay(Circle().strokeBorder(SeleneTheme.ink25.opacity(0.4), lineWidth: canvas.u(1)))
+                MaterialIconView(.info, size: 28)
+                    .foregroundColor(SeleneTheme.ink75)
+            }
+            .frame(width: canvas.u(56), height: canvas.u(56))
+
+            Text(headline)
+                .seleneFont(34, .semibold)
+                .foregroundColor(SeleneTheme.ink)
+                .padding(.top, canvas.u(20))
+
+            Text(detail)
+                .seleneFont(18)
+                .foregroundColor(SeleneTheme.ink75)
+                .padding(.top, canvas.u(8))
+
+            HStack(spacing: canvas.u(12)) {
+                Text(L10n.text("Try again"))
+                    .seleneFont(18, .semibold)
+                SelenePromptBadge(button: .a, height: 22)
+            }
+            .foregroundColor(focused ? SeleneTheme.onFocus : SeleneTheme.ink)
+            .padding(.horizontal, canvas.u(26))
+            .frame(height: canvas.u(52))
+            .background(Capsule().fill(focused ? SeleneTheme.focus : SeleneTheme.glassSolid))
+            .overlay(Capsule().inset(by: canvas.u(-4)).strokeBorder(SeleneTheme.focus, lineWidth: canvas.u(3))
+                .opacity(focused ? 1 : 0))
+            .scaleEffect(focused ? 1.03 : 1)
+            .animation(reduceMotion ? nil : SpotlightScreenshotStrip.motion, value: focused)
+            .contentShape(Capsule())
+            .onTapGesture(perform: onRetry)
+            .padding(.top, canvas.u(24))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text("Try again"))
+            .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+        }
+        .padding(canvas.u(36))
+        .frame(width: canvas.u(1120), alignment: .leading)
+        .background(shape.fill(SeleneTheme.glass))
+        .overlay(shape.strokeBorder(SeleneTheme.ink25.opacity(0.35), lineWidth: canvas.u(1)))
+        .padding(.top, canvas.u(10))
     }
 }
 

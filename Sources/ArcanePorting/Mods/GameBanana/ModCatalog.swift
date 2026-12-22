@@ -116,7 +116,7 @@ public struct ModCatalogGame: Equatable, Sendable {
 }
 
 public enum ModStoreSectionKind: Hashable, Sendable {
-    case sort, featured, popular
+    case sort, retry, featured, popular
     case category(ModCategory)
     /// One of your games, by title ID.
     case game(String)
@@ -127,8 +127,14 @@ public struct ModStoreSection: Equatable, Identifiable, Sendable {
     public let title: String
     public let entries: [ModCatalogEntry]
     public var id: ModStoreSectionKind { kind }
-    /// What Left/Right moves through: the sort choices, or the tiles.
-    public var count: Int { kind == .sort ? ModStoreSort.allCases.count : entries.count }
+    /// What Left/Right moves through: the sort choices, the retry action, or the tiles.
+    public var count: Int {
+        switch kind {
+        case .sort: return ModStoreSort.allCases.count
+        case .retry: return 1
+        case .featured, .popular, .category, .game: return entries.count
+        }
+    }
 }
 
 /// The store page, top to bottom: the sort bar, Featured, the mods across your games, a row per category, a row per
@@ -150,6 +156,7 @@ public enum ModStoreLayout {
     public static func height(_ kind: ModStoreSectionKind) -> CGFloat {
         switch kind {
         case .sort: return 110
+        case .retry: return 340
         case .featured: return 470
         case .popular, .category, .game: return tileHeight + 100
         }
@@ -193,12 +200,17 @@ public enum ModStoreLayout {
         }
     }
 
-    public static func sections(games: [ModCatalogGame], sort: ModStoreSort) -> [ModStoreSection] {
+    public static func sections(games: [ModCatalogGame], sort: ModStoreSort, canRetry: Bool = false) -> [ModStoreSection] {
         var sections = [ModStoreSection(kind: .sort, title: L10n.text("Sort"), entries: [])]
         var seen = Set<Int>()
         // A mod listed under two games (shared by both) appears once, under the first.
         let all = sorted(games.flatMap(\.entries).filter { seen.insert($0.id).inserted }, by: sort)
-        guard !all.isEmpty else { return sections }
+        guard !all.isEmpty else {
+            if canRetry {
+                sections.append(ModStoreSection(kind: .retry, title: L10n.text("Try again"), entries: []))
+            }
+            return sections
+        }
 
         sections.append(ModStoreSection(kind: .featured, title: L10n.text("Featured"), entries: featured(all)))
         sections.append(ModStoreSection(kind: .popular, title: sort.rowTitle, entries: Array(all.prefix(rowLimit))))
