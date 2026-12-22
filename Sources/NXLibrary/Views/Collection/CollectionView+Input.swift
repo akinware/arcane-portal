@@ -10,15 +10,27 @@ extension CollectionView {
         let ids = rowIDs
         switch action {
         case .navigateLeft, .navigateRight:
-            let before = viewModel.librarySelection.selectedGameID
-            viewModel.librarySelection.moveIDs(ids, by: action == .navigateLeft ? -1 : 1)
-            moved = viewModel.librarySelection.selectedGameID != before
+            if isEmptyLibrary {
+                let next = emptyActionFocus.moved(action == .navigateLeft ? .left : .right)
+                moved = next != emptyActionFocus
+                emptyActionFocus = next
+            } else {
+                let before = viewModel.librarySelection.selectedGameID
+                viewModel.librarySelection.moveIDs(ids, by: action == .navigateLeft ? -1 : 1)
+                moved = viewModel.librarySelection.selectedGameID != before
+            }
         case .navigateUp, .navigateDown:
             break
         case .jumpToStart, .jumpToEnd:
-            let before = viewModel.librarySelection.selectedGameID
-            viewModel.librarySelection.jumpIDs(ids, toEnd: action == .jumpToEnd)
-            moved = viewModel.librarySelection.selectedGameID != before
+            if isEmptyLibrary {
+                let next = emptyActionFocus.jumped(toEnd: action == .jumpToEnd)
+                moved = next != emptyActionFocus
+                emptyActionFocus = next
+            } else {
+                let before = viewModel.librarySelection.selectedGameID
+                viewModel.librarySelection.jumpIDs(ids, toEnd: action == .jumpToEnd)
+                moved = viewModel.librarySelection.selectedGameID != before
+            }
         case .tabPrevious:
             setFilter(filter.shifted(by: -1))
         case .tabNext:
@@ -28,9 +40,8 @@ extension CollectionView {
         case .confirm:
             if let id = viewModel.librarySelection.selectedGameID, selectedCatalogGame != nil || selectedHubGame != nil {
                 activate(id)
-            } else if !hasAnyGame, !viewModel.isScanningLibrary {
-                SoundEffectService.shared.play(.click)
-                router.openAddGame()
+            } else if isEmptyLibrary {
+                activateEmptyAction(emptyActionFocus)
             }
         case .secondaryAction:
             // A Steam game's details are its Spotlight page; Collection has no Details screen for it.
@@ -59,6 +70,33 @@ extension CollectionView {
             router.openSettings(.startUp)
         }
         if moved { SoundEffectService.shared.play(.focus) }
+    }
+
+    var emptyActionHintTitle: String {
+        switch emptyActionFocus {
+        case .addGame: return L10n.text("Add game")
+        case .importBuilds: return L10n.text("Import existing builds")
+        case .windowsGames: return L10n.text("Windows games")
+        }
+    }
+
+    func moveEmptyAction(to next: EmptyLibraryAction) {
+        guard emptyActionFocus != next else { return }
+        emptyActionFocus = next
+        SoundEffectService.shared.play(.focus)
+    }
+
+    func activateEmptyAction(_ action: EmptyLibraryAction) {
+        emptyActionFocus = action
+        SoundEffectService.shared.play(.click)
+        switch action {
+        case .addGame:
+            router.openAddGame()
+        case .importBuilds:
+            viewModel.importExistingBuilds()
+        case .windowsGames:
+            router.openWindowsGames()
+        }
     }
 
     /// A on a cover, or a double click: the library's games play or open Details; a Windows game plays the
@@ -92,43 +130,30 @@ extension CollectionView {
 
     // MARK: - Keyboard
 
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            // An alert or sheet owns Return and Esc; consuming them here would
-            // replay the action that raised the alert.
-            guard !router.isMenuPresented,
-                  !NativeMenuCommands.shared.isTracking,
-                  !router.isSearchPresented,
-                  router.route == .collection,
-                  viewModel.allowsScreenInput,
-                  !viewModel.isGameOptionsOpen,
-                  !router.isScreenshotViewerOpen,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            guard modifiers.isEmpty else { return event }
-            let action: GamepadAction
-            switch event.keyCode {
-            case 123: action = .navigateLeft
-            case 124: action = .navigateRight
-            case 36, 49: action = .confirm
-            case 7: action = .secondaryAction   // X
-            case 16: action = .contextAction    // Y
-            case 12: action = .tabPrevious      // Q
-            case 14: action = .tabNext          // E
-            default: return event               // Esc falls through to the shell, which opens the Menu.
-            }
-            handle(action)
-            return nil
-        }
+    var canHandleCollectionInput: Bool {
+        !router.isMenuPresented &&
+        !router.isSearchPresented &&
+        router.route == .collection &&
+        viewModel.allowsScreenInput &&
+        !viewModel.isGameOptionsOpen &&
+        !router.isScreenshotViewerOpen
     }
 
-    func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+    func handleCollectionKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard let action = KeyDownActionMapper.action(
+            for: event,
+            includeKeypadEnter: true,
+            includeSecondaryShortcuts: true,
+            includeTabShortcuts: true,
+            override: { _, mapped in
+                // Esc falls through to the shell, which opens the Menu.
+                switch mapped {
+                case .navigateUp, .navigateDown, .cancel: return nil
+                default: return mapped
+                }
+            }
+        ) else { return event }
+        handle(action)
+        return nil
     }
 }

@@ -47,7 +47,6 @@ struct SpotlightView: View {
     @ObservedObject var steamFields = SteamPersonalizations.shared.metadata
     /// Only traits are retained for the cache pass, without artwork, screenshots or descriptions.
     @State var cachedSteamRelated: (request: SteamRelatedRequest, traits: [UInt32: MoreLikeThis.Traits])?
-    @State var keyMonitor: Any?
     @State var hadGames = false
     /// The card Y menu: which card and the focused row.
     @State var cardMenu: CardMenuState?
@@ -295,7 +294,6 @@ struct SpotlightView: View {
         .onChange(of: viewModel.spotlight.selectedKey) { achievementsScreen = nil }
         .onDisappear {
             landEntrance()
-            removeKeyMonitor()
             router.isScreenshotViewerOpen = false
             achievementsScreen = nil
             modsHost.stop()
@@ -303,6 +301,11 @@ struct SpotlightView: View {
             pillTask?.cancel()
             mutate { $0.cancelLift() }
         }
+        .onLocalEvents(
+            matching: [.keyDown, .scrollWheel, .leftMouseDown],
+            isEnabled: { canHandleSpotlightInput },
+            perform: handleSpotlightMonitorEvent
+        )
     }
 
     /// The library, the filter, the selection and the page.

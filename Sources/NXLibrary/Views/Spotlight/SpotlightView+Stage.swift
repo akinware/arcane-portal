@@ -128,7 +128,7 @@ extension SpotlightView {
             .offset(y: scroll)
             // The page fades out short of the window's edges, top and bottom.
             .frame(width: canvas.stageSize.width, height: canvas.size.height, alignment: .topLeading)
-            .mask(pageMask)
+            .mask { pageMask }
             .contentShape(Path(CGRect(x: 0, y: 0, width: canvas.stageSize.width,
                                       height: max(0, canvas.size.height - canvas.u(SeleneBottomScrim.contentClearance)))))
 

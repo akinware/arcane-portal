@@ -4,9 +4,17 @@ import NXLibraryCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Native Selene Settings section for `Windows (GamePort)` inside Arcane's Settings sidebar.
+/// Which focused page inside the `Windows (GamePort)` Settings group to render.
+enum GamePortSettingsPage: Equatable {
+    case engines
+    case storefronts
+    case storage
+}
+
+/// Native Selene Settings sections for `Windows (GamePort)` inside Arcane's Settings sidebar.
 @MainActor
 struct SettingsGamePortSection: View {
+    let page: GamePortSettingsPage
     @ObservedObject var viewModel: AppViewModel
     var gp = GamePortConsoleModel.shared
     let onActions: ([SettingsRowAction]) -> Void
@@ -25,19 +33,25 @@ struct SettingsGamePortSection: View {
 
     var body: some View {
         VStack(spacing: 9) {
-            setupSection
-            storageSection
-            enginesSection
-            performanceToolsSection
-            externalLaunchersSection
-            storefrontsSection
-            bridgeAndDownloadsSection
-            telemetrySection
+            switch page {
+            case .engines:
+                setupSection
+                enginesSection
+                performanceToolsSection
+                telemetrySection
+            case .storefronts:
+                storefrontsSection
+                bridgeAndDownloadsSection
+                externalLaunchersSection
+            case .storage:
+                storageSection
+            }
         }
         .onAppear {
             gp.refresh()
             publishActions()
         }
+        .onChange(of: page) { _, _ in publishActions() }
         .onChange(of: actionsSignature) { _, _ in publishActions() }
     }
 
@@ -408,79 +422,66 @@ struct SettingsGamePortSection: View {
         return info.warning.map { line + "\n" + $0 } ?? line
     }
 
-    /// Combined state key so `publishActions()` republishes whenever any GamePort settings control changes.
+    /// Combined state key so `publishActions()` republishes whenever any control on the current page changes.
     private var actionsSignature: String {
-        let engines = gp.engineCatalog.map { "\($0.id):\($0.isInstalled):\($0.isDefault):\($0.isBundled)" }.joined(separator: ",")
-        let steamAccounts = gp.gameport.steamQRDownloader.tool.rememberedAccounts().joined(separator: ",")
-        return [
-            gp.storageInfo?.root.path ?? gp.gameport.paths.root.path,
-            String(gp.storageInfo?.isCustom ?? false),
-            gp.storageOffline?.path ?? "",
-            gp.busy ?? "",
-            String(gp.isMovingStorage),
-            String(gp.storageMoveCancelRequested),
-            engines,
-            String(gp.installedEngines.count),
-            String(gp.gptkAccepted),
-            String(gp.x87Installed),
-            String(gp.aarchxInstalled),
-            String(gp.externalEnv.hasObelisk),
-            String(gp.externalEnv.hasSiliconium),
-            String(gp.crossOverInstallation != nil),
-            String(gp.epicInstalled),
-            String(gp.epicSignedIn),
-            String(gp.gogInstalled),
-            String(gp.gogSignedIn),
-            String(gp.bridgeStatus.overlayInstalled),
-            String(gp.bridgeStatus.isReadyToLaunch),
-            steamAccounts,
-            String(gp.telemetryEnabled),
-        ].joined(separator: "|")
+        switch page {
+        case .engines:
+            let engines = gp.engineCatalog.map { "\($0.id):\($0.isInstalled):\($0.isDefault):\($0.isBundled)" }.joined(separator: ",")
+            return [
+                gp.busy ?? "",
+                engines,
+                String(gp.installedEngines.count),
+                String(gp.gptkAccepted),
+                String(gp.x87Installed),
+                String(gp.aarchxInstalled),
+                String(gp.telemetryEnabled),
+            ].joined(separator: "|")
+        case .storefronts:
+            let steamAccounts = gp.gameport.steamQRDownloader.tool.rememberedAccounts().joined(separator: ",")
+            return [
+                gp.busy ?? "",
+                String(gp.installedEngines.count),
+                String(gp.epicInstalled),
+                String(gp.epicSignedIn),
+                String(gp.gogInstalled),
+                String(gp.gogSignedIn),
+                String(gp.bridgeStatus.overlayInstalled),
+                String(gp.bridgeStatus.isReadyToLaunch),
+                steamAccounts,
+                String(gp.externalEnv.hasObelisk),
+                String(gp.externalEnv.hasSiliconium),
+                String(gp.crossOverInstallation != nil),
+            ].joined(separator: "|")
+        case .storage:
+            return [
+                gp.busy ?? "",
+                gp.storageInfo?.root.path ?? gp.gameport.paths.root.path,
+                String(gp.storageInfo?.isCustom ?? false),
+                gp.storageOffline?.path ?? "",
+                String(gp.isMovingStorage),
+                String(gp.storageMoveCancelRequested),
+            ].joined(separator: "|")
+        }
     }
 
     private func publishActions() {
         let idle = gp.busy == nil
+        switch page {
+        case .engines:
+            onActions(enginesActions(idle: idle))
+        case .storefronts:
+            onActions(storefrontsActions(idle: idle))
+        case .storage:
+            onActions(storageActions(idle: idle))
+        }
+    }
+
+    private func enginesActions(idle: Bool) -> [SettingsRowAction] {
         var actions: [SettingsRowAction] = [
             .init(id: "gp-setup", title: "1-Click Guided Setup", rowID: "gp-setup", isEnabled: idle) {
                 runGuidedSetup()
             },
-            .init(id: "gp-storage-move", title: "Move to Another Drive…", rowID: "gp-storage-move", isEnabled: idle) {
-                gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
-            },
         ]
-
-        if gp.isMovingStorage {
-            actions.append(.init(
-                id: "gp-storage-move-progress",
-                title: gp.storageMoveCancelRequested ? "Cancelling…" : "Cancel",
-                rowID: "gp-storage-move-progress",
-                isEnabled: !gp.storageMoveCancelRequested
-            ) {
-                gp.cancelStorageMove()
-            })
-        }
-
-        if (gp.storageInfo?.isCustom ?? false) && gp.storageOffline == nil {
-            actions.append(.init(id: "gp-storage-move-internal", title: "Move Back to Internal SSD", rowID: "gp-storage-move-internal", isEnabled: idle) {
-                gp.planMoveToInternalStorage(onError: settingsErrorHandler)
-            })
-        }
-
-        actions.append(.init(id: "gp-storage", title: "Use Another Folder…", rowID: "gp-storage", isEnabled: idle) {
-            gp.chooseUseAnotherStorageFolder(onError: settingsErrorHandler)
-        })
-
-        if gp.storageOffline != nil {
-            actions.append(.init(id: "gp-storage-offline", title: "Check Again", rowID: "gp-storage-offline", isEnabled: idle) {
-                gp.storageMayHaveChanged()
-            })
-        }
-
-        if (gp.storageInfo?.isCustom ?? false) || gp.storageOffline != nil {
-            actions.append(.init(id: "gp-storage-internal", title: "Use Internal", rowID: "gp-storage-internal", isEnabled: idle) {
-                gp.useInternalStorageWithoutMoving(onError: settingsErrorHandler)
-            })
-        }
 
         for entry in gp.engineCatalog {
             let rowID = "gp-engine-\(entry.id)"
@@ -543,63 +544,6 @@ struct SettingsGamePortSection: View {
             }
         })
 
-        actions.append(.init(id: "gp-obelisk", title: "Obelisk", rowID: "gp-obelisk") {
-            if let app = gp.externalEnv.obeliskApp { NSWorkspace.shared.open(app) }
-            else if let url = URL(string: ExternalEnvironment.obeliskWebsite) { NSWorkspace.shared.open(url) }
-        })
-
-        actions.append(.init(id: "gp-siliconium", title: "Siliconium", rowID: "gp-siliconium") {
-            if let app = gp.externalEnv.siliconiumApp { NSWorkspace.shared.open(app) }
-            else if let url = URL(string: ExternalEnvironment.siliconiumWebsite) { NSWorkspace.shared.open(url) }
-        })
-
-        actions.append(.init(id: "gp-crossover", title: "CrossOver (0 MB System Engine)", rowID: "gp-crossover") {
-            gp.refresh()
-        })
-
-        actions.append(.init(id: "gp-epic", title: "Epic Games", rowID: "gp-epic", isEnabled: idle) {
-            if !gp.epicInstalled {
-                installEpicLegendary()
-            } else if !gp.epicSignedIn {
-                NSWorkspace.shared.open(EpicStorefront.loginURL)
-                gp.authPrompt = .epic
-            } else {
-                signOutEpic()
-            }
-        })
-
-        actions.append(.init(id: "gp-gog", title: "GOG", rowID: "gp-gog", isEnabled: idle) {
-            if !gp.gogInstalled {
-                installGOGTool()
-            } else if !gp.gogSignedIn {
-                NSWorkspace.shared.open(GOGStorefront.loginURL)
-                gp.authPrompt = .gog
-            } else {
-                gp.gameport.gog.signOut()
-                gp.refresh()
-            }
-        })
-
-        actions.append(.init(id: "gp-bridge", title: "Clean-Room Mac Steam Bridge", rowID: "gp-bridge", isEnabled: idle) {
-            if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
-                probeSteamBridge(engine: engine)
-            } else {
-                gp.refresh()
-            }
-        })
-
-        actions.append(.init(id: "gp-stop-all", title: "Stop All Windows Apps", rowID: "gp-stop-all") {
-            gp.stopAllWindowsApps()
-        })
-
-        actions.append(.init(id: "gp-steam-downloads", title: "In-App Steam Downloads", rowID: "gp-steam-downloads") {
-            if gp.gameport.steamQRDownloader.tool.rememberedAccounts().isEmpty {
-                gp.refresh()
-            } else {
-                gp.signOutSteamDownloads()
-            }
-        })
-
         actions.append(.init(
             id: "gp-telemetry",
             title: "Share anonymous RAM-tier FPS results",
@@ -612,7 +556,98 @@ struct SettingsGamePortSection: View {
             setTelemetryEnabled(!gp.telemetryEnabled)
         })
 
-        onActions(actions)
+        return actions
+    }
+
+    private func storefrontsActions(idle: Bool) -> [SettingsRowAction] {
+        [
+            .init(id: "gp-epic", title: "Epic Games", rowID: "gp-epic", isEnabled: idle) {
+                if !gp.epicInstalled {
+                    installEpicLegendary()
+                } else if !gp.epicSignedIn {
+                    NSWorkspace.shared.open(EpicStorefront.loginURL)
+                    gp.authPrompt = .epic
+                } else {
+                    signOutEpic()
+                }
+            },
+            .init(id: "gp-gog", title: "GOG", rowID: "gp-gog", isEnabled: idle) {
+                if !gp.gogInstalled {
+                    installGOGTool()
+                } else if !gp.gogSignedIn {
+                    NSWorkspace.shared.open(GOGStorefront.loginURL)
+                    gp.authPrompt = .gog
+                } else {
+                    gp.gameport.gog.signOut()
+                    gp.refresh()
+                }
+            },
+            .init(id: "gp-bridge", title: "Clean-Room Mac Steam Bridge", rowID: "gp-bridge", isEnabled: idle) {
+                if gp.bridgeStatus.overlayInstalled, let engine = gp.installedEngines.first {
+                    probeSteamBridge(engine: engine)
+                } else {
+                    gp.refresh()
+                }
+            },
+            .init(id: "gp-stop-all", title: "Stop All Windows Apps", rowID: "gp-stop-all") {
+                gp.stopAllWindowsApps()
+            },
+            .init(id: "gp-steam-downloads", title: "In-App Steam Downloads", rowID: "gp-steam-downloads") {
+                handleSteamDownloadsAction()
+            },
+            .init(id: "gp-obelisk", title: "Obelisk", rowID: "gp-obelisk") {
+                openObelisk()
+            },
+            .init(id: "gp-siliconium", title: "Siliconium", rowID: "gp-siliconium") {
+                openSiliconium()
+            },
+            .init(id: "gp-crossover", title: "CrossOver (0 MB System Engine)", rowID: "gp-crossover") {
+                gp.refresh()
+            },
+        ]
+    }
+
+    private func storageActions(idle: Bool) -> [SettingsRowAction] {
+        var actions: [SettingsRowAction] = [
+            .init(id: "gp-storage-move", title: "Move to Another Drive…", rowID: "gp-storage-move", isEnabled: idle) {
+                gp.chooseStorageMoveDestination(onError: settingsErrorHandler)
+            },
+        ]
+
+        if gp.isMovingStorage {
+            actions.append(.init(
+                id: "gp-storage-move-progress",
+                title: gp.storageMoveCancelRequested ? "Cancelling…" : "Cancel",
+                rowID: "gp-storage-move-progress",
+                isEnabled: !gp.storageMoveCancelRequested
+            ) {
+                gp.cancelStorageMove()
+            })
+        }
+
+        if (gp.storageInfo?.isCustom ?? false) && gp.storageOffline == nil {
+            actions.append(.init(id: "gp-storage-move-internal", title: "Move Back to Internal SSD", rowID: "gp-storage-move-internal", isEnabled: idle) {
+                gp.planMoveToInternalStorage(onError: settingsErrorHandler)
+            })
+        }
+
+        actions.append(.init(id: "gp-storage", title: "Use Another Folder…", rowID: "gp-storage", isEnabled: idle) {
+            gp.chooseUseAnotherStorageFolder(onError: settingsErrorHandler)
+        })
+
+        if gp.storageOffline != nil {
+            actions.append(.init(id: "gp-storage-offline", title: "Check Again", rowID: "gp-storage-offline", isEnabled: idle) {
+                gp.storageMayHaveChanged()
+            })
+        }
+
+        if (gp.storageInfo?.isCustom ?? false) || gp.storageOffline != nil {
+            actions.append(.init(id: "gp-storage-internal", title: "Use Internal", rowID: "gp-storage-internal", isEnabled: idle) {
+                gp.useInternalStorageWithoutMoving(onError: settingsErrorHandler)
+            })
+        }
+
+        return actions
     }
 
     // MARK: - Settings error routing

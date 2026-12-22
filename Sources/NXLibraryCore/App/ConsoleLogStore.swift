@@ -1,7 +1,15 @@
 import Foundation
 import Combine
 
-public enum LogLevel: Equatable, Sendable {
+public enum LogLevelColorToken: Equatable, Sendable {
+    case info
+    case step
+    case success
+    case warning
+    case error
+}
+
+public enum LogLevel: CaseIterable, Equatable, Sendable {
     case info
     case step
     case success
@@ -15,6 +23,36 @@ public enum LogLevel: Equatable, Sendable {
         case .success: return "checkmark.circle.fill"
         case .warning: return "exclamationmark.triangle.fill"
         case .error: return "xmark.circle.fill"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .info: return L10n.text("Info")
+        case .step: return L10n.text("Step")
+        case .success: return L10n.text("Success")
+        case .warning: return L10n.text("Warning")
+        case .error: return L10n.text("Error")
+        }
+    }
+
+    public var shortPrefix: String {
+        switch self {
+        case .info: return "INFO"
+        case .step: return "STEP"
+        case .success: return "OK"
+        case .warning: return "WARN"
+        case .error: return "ERR"
+        }
+    }
+
+    public var colorToken: LogLevelColorToken {
+        switch self {
+        case .info: return .info
+        case .step: return .step
+        case .success: return .success
+        case .warning: return .warning
+        case .error: return .error
         }
     }
 }

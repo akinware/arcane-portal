@@ -129,11 +129,11 @@ Il checkout nxnative fornisce estrattore, rewriter, shader, profili dei giochi e
 - La scoperta usa `CatalogSourcesModel.discoveryRoot`: cartella scelta nella fonte, anche spenta,
   altrimenti quella standard. Una lettura incompleta o fallita mostra Retry senza interruttore;
   non equivale a nessun gioco trovato. Retry ripete la lettura senza attivare la fonte.
-- La riga Steam pronta ha un interruttore acceso; le app portate sono una riga informativa;
+- La riga Steam pronta ha un interruttore acceso; la card **Windows games** è sempre visibile e interattiva (mostra il conteggio dei titoli trovati oppure l'invito alla configurazione) e chiude il primo avvio aprendo la console Windows games (`router.openWindowsGames()`); le app portate sono una riga informativa;
   Porting apre i requisiti. `FirstRunSetup.steamChoice` si salva in `NXLibrary_SetupSteamChoice`
   finché il Setup è incompleto, così resta anche dopo una chiusura durante Porting.
-  Quando il primo avvio finisce da Open library, Your games o Skip, la shell applica la scelta
-  con `CatalogSourcesModel.configure`. Open library completa il Setup; la fonte Switch si
+  Quando il primo avvio finisce da Open library, Windows games, Your games o Skip, la shell applica la scelta
+  con `CatalogSourcesModel.configure`. Open library e Windows games completano il Setup; la fonte Switch si
   accende solo se c'erano app portate, che entrano subito nella libreria.
 - Dalla card Porting il Setup prosegue in Get ready e Your games; B su Get ready torna a `found` durante il primo avvio. Skip for now completa l'introduzione anche con libreria vuota. La verifica prima di ogni porting resta obbligatoria, e i pannelli di build possono avviarla su richiesta. I risultati asincroni di un checkout precedente si scartano, e il porting registra la propria fotografia della toolchain.
 - `FirstRunSetup` tiene insieme pagina corrente e completamento. `NXLibrary_SetupPage` permette di riprendere una configurazione interrotta; `NXLibrary_SetupSteamChoice` conserva la scelta facoltativa (acceso, spento o mai scelta) e si elimina al completamento, dopo averla mantenuta nel modello per la shell; `NXLibrary_SetupCompleted` mantiene compatibili gli utenti già configurati e impedisce ripetizioni automatiche dopo Skip. Una configurazione completata non torna mai a `found`; Open Setup riapre manualmente Get ready e Your games senza rendere incompleta una configurazione precedente.
@@ -217,20 +217,20 @@ Il checkout nxnative fornisce estrattore, rewriter, shader, profili dei giochi e
 **La barra laterale.** `SettingsSidebarGroup` raggruppa le sezioni: Search e Changed, poi cinque gruppi.
 - **General:** Start-up, Navigation, Spotlight, Sound & music, Look, Controllers, Online services.
 - **Library:** Sources, Games, Storage. Valgono per i giochi di ogni fonte.
-- **Windows (GamePort):** Windows & Engines.
-- **Porting:** Setup and engine, Keys, Library, New games, Cloud saves, Storage. Valgono solo per i giochi convertiti.
+- **Windows (GamePort):** Engines & tools, Storefronts & bridge, Windows storage.
+- **Porting:** Setup and engine, Keys, Folders & scans, New games, Cloud saves, Build caches. Valgono solo per i giochi convertiti.
 - **System:** About, Console. In `SettingsAboutSection`, il pulsante di sostegno volontario a tutta larghezza, prima dei crediti, mostra l’icona di Buy Me a Coffee e apre la pagina nel browser predefinito. Clic, tastiera e controller usano la stessa azione.
 
 Regole della barra:
-- Windows (GamePort) e Porting sono i gruppi di piattaforma (`isPlatform`): Search, Changed e il titolo di pagina chiamano le loro sezioni col nome del gruppo ("Porting · New games").
-- `SettingsSection` dichiara i casi nell'ordine della barra, quindi `allCases` la percorre come è disegnata. I `rawValue` sono identità e non cambiano: `sources` è la pagina Sources, `library` e `games` sono Library e New games di Porting; i casi nuovi (`libraryGames`, `gamePort`, `keys`, `cloudSaves`, `portingStorage`, `console`) hanno identità proprie.
-- Ogni riga di `SettingsCatalog` tiene il suo `rowID` quando cambia sezione.
+- Windows (GamePort) e Porting sono i gruppi di piattaforma (`isPlatform`): Search, Changed e il titolo di pagina chiamano le loro sezioni col nome del gruppo ("Porting · New games", "Windows (GamePort) · Windows storage").
+- `SettingsSection` dichiara i casi nell'ordine della barra, quindi `allCases` la percorre come è disegnata. I `rawValue` sono identità e non cambiano: `sources` è la pagina Sources, `library` e `games` sono Folders & scans e New games di Porting, `portingStorage` è Build caches e `gamePort` è Engines & tools; i casi dedicati (`libraryGames`, `gamePortStorefronts`, `gamePortStorage`, `keys`, `cloudSaves`, `console`) hanno identità proprie.
+- Ogni riga di `SettingsCatalog` tiene il suo `rowID` quando cambia sezione; tutte le impostazioni e azioni di `Windows (GamePort)` sono indicizzate nelle rispettive sezioni e le preferenze Windows fuori da `AppSettings` (cartella dati personalizzata, licenza D3DMetal, telemetria) entrano in Changed tramite `SettingsCatalog.windowsExternalChanges`.
 - Dove stanno le righe che si potrebbero cercare altrove:
   - schermata di lancio, Surprise me, card della sessione e giochi nascosti in Library → Games, perché valgono per ogni fonte;
   - Rumble e Rumble strength in Porting → New games, perché sono default copiati nei nuovi giochi convertiti;
   - prod.keys in Porting → Keys; Check engine at launch e Setup in Setup and engine, dove Compatibility ripete già il controllo dell'ambiente;
-  - Refresh library at launch e Box covers in Porting → Library;
-  - le cache di compilazione, per gioco e per tutti, in Porting → Storage; spazio usato, log, cache di metadati e artwork e backup in Library → Storage;
+  - Refresh library at launch e Box covers in Porting → Folders & scans;
+  - le cache di compilazione, per gioco e per tutti, in Porting → Build caches; spazio usato, log, cache di metadati e artwork e backup in Library → Storage; cartella dati e spostamento su SSD APFS esterno in Windows (GamePort) → Windows storage;
   - App icon in Look: è l'icona del Dock.
 - Online services (`apiServices`) raccoglie IGDB (voti) e SteamGridDB (artwork). La nota iniziale dice che le connessioni sono facoltative e che le fonti pubbliche funzionano senza chiavi. Non esiste un reset di gruppo che elimini le credenziali.
 
@@ -729,10 +729,12 @@ Prove e misure di queste scelte: [docs/history/reviews/2026-11-16-ratings-metada
 - `GameControllerService` produce `GamepadAction` e riconosce i simboli dei tasti. La shell dà l'input al livello attivo.
 - `GCControllerSource` ha la precedenza appena GameController espone un dispositivo. In sua assenza `HIDControllerSource` legge in condivisione soltanto il `Lic Pro Controller`; `NintendoHIDInput` decodifica i rapporti `0x3F` e `0x30` senza cambiare modalità al dispositivo. Il servizio cancella le pressioni in corso al cambio di sorgente o quando Arcane Portal perde il focus. Il fallback riguarda solo la navigazione di Arcane Portal, non l'input del gioco.
 - `AppShellView.nativeDialogOwnsInput` dà precedenza a un alert in attesa (`alertMessage`), a `NSApp.modalWindow`, alla sheet nella finestra key o allegata alla finestra key/main. Controller, tastiera e disponibilità dei menu condividono questo controllo; la tastiera controlla anche la finestra dell'evento. Il controller scarta l'azione prima di inoltrarla a qualunque schermata o dialogo interno. *Perché:* il controller non attraversa i monitor `NSEvent` che già cedono la tastiera ai dialoghi nativi. `run_review.py` esegue il routing reale con stati sintetici, compreso il ritorno ai comandi dopo la chiusura.
+- Le viste SwiftUI osservano tastiera e rotella tramite i modificatori condivisi `.onLocalKeyDown` e `.onLocalScrollWheel` (`LocalKeyDownMonitor.swift`), che gestiscono registrazione e rimozione del token su `onAppear`/`onDisappear`, applicano di default le guardie `LocalEventGuard` (`!NativeMenuCommands.shared.isTracking`, finestra presente, nessuna sheet/modale, nessun `NSText` attivo e nessun modificatore `⌘`/`⌃`/`⌥`, con eccezioni esplicite per campi di testo o scorciatoie) e mappano i codici standard con `KeyDownActionMapper`. *Perché:* centralizza il ciclo di vita dei monitor e impedisce che nuove viste dimentichino le guardie di menu o modali.
 - `ButtonPrompts` esclude i segnaposto fatti solo di forme, comprese varianti come `capsule.portrait.fill`, e usa in quel caso i simboli della marca riconosciuta; conserva i glifi significativi come `circle.circle` e `square.circle`.
 - `HoldDetector` e i modelli di focus rendono verificabili mapping e navigazione.
 - `SoundEffectService` risolve i cue tramite `SeleneImporter` e applica volume e attivazione.
 - `SeleneAnnouncer` (sopra `SeleneAnnouncementDispatcher` in `NXLibraryCore`) invia gli annunci di stato a VoiceOver tramite `NSAccessibility.post` (`.announcementRequested`) con tre livelli di priorità (`.high`, `.medium`, `.low`), deduplicazione per chiave, debounce per ricerca/filtri e filtro su `NSApp.isActive`, senza spostare il focus. *Perché:* gli avvisi temporanei (`SeleneSuccessNotice`, `SessionCard`), gli stati di lancio (`GameLaunchStatusPanel`, `UnifiedHubSpotlightInfo`, `WindowsGamesConsoleView`), gli errori inline (`SavesPanel`, `CheatsPanel`, `ModsPanel`) e i conteggi filtrati (`FindGameView`, `SettingsSearchSection`, `ConsoleView`) restano leggibili senza interrompere il focus tastiera/controller.
+- `SeleneLogRow`, `SeleneStatusIndicator` e `SeleneStepProgressView` (sopra `LogLevel` in `ConsoleLogStore.swift`) abbinano sempre colore semantico (`SeleneTheme`), SF Symbol distinti, etichette VoiceOver esplicite e rinforzi per `accessibilityDifferentiateWithoutColor` in Console, log di porting, fasi di lancio (`GameLaunchStatusPanel`) e badge delle tile hub (`UnifiedHubSpotlightInfo`). *Perché:* nessuno stato dipende dal solo colore (WCAG 2.2 SC 1.4.1).
 
 ## Dati su disco
 

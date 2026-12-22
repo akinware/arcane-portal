@@ -22,7 +22,6 @@ struct FindGameView: View {
     @State private var query = ""
     /// nil while the field has focus; otherwise the result under focus.
     @State private var focused: Int?
-    @State private var keyMonitor: Any?
     @FocusState private var fieldFocused: Bool
 
     init(router: AppRouter,
@@ -102,13 +101,19 @@ struct FindGameView: View {
         }
         .onAppear {
             fieldFocused = true
-            installKeyMonitor()
         }
         .onDisappear {
-            removeKeyMonitor()
             SeleneAnnouncer.shared.cancel(key: "search.findGame")
             SeleneAnnouncer.shared.reset(key: "search.findGame")
         }
+        .onLocalKeyDown(
+            isEnabled: {
+                router.isSearchPresented && !router.isMenuPresented &&
+                viewModel.allowsScreenInput && !viewModel.isGameOptionsOpen
+            },
+            textFieldPolicy: .allowCustomHandler,
+            perform: handleKeyDown
+        )
         .onChange(of: query) {
             focused = nil
             announceSearchResults()
@@ -265,41 +270,15 @@ struct FindGameView: View {
         router.isSearchPresented = false
     }
 
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard router.isSearchPresented, !router.isMenuPresented,
-                  viewModel.allowsScreenInput, !viewModel.isGameOptionsOpen else { return event }
-            let typing = fieldFocused
-            switch event.keyCode {
-            case 53:                                   // Esc
-                handle(.cancel)
-            case 125:                                  // Down
-                handle(.navigateDown)
-            case 126:                                  // Up
-                if typing { return event }
-                handle(.navigateUp)
-            case 123:                                  // Left
-                if typing { return event }
-                handle(.navigateLeft)
-            case 124:                                  // Right
-                if typing { return event }
-                handle(.navigateRight)
-            case 36, 76:                               // Return
-                if typing { return event }
-                handle(.confirm)
-            case 49:                                   // Space
-                if typing { return event }
-                handle(.confirm)
-            default:
-                return event
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        let typing = fieldFocused
+        guard let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
+            if typing {
+                return (mapped == .cancel || mapped == .navigateDown) ? mapped : nil
             }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+            return mapped
+        }) else { return event }
+        handle(action)
+        return nil
     }
 }
