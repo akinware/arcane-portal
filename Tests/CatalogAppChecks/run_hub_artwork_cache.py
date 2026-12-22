@@ -5,12 +5,12 @@ Compiles the real GameArtLoader, TileArtMemo, SeleneHeroArt, and UnifiedHubTileA
 windows, network, or player data. Includes a 12-tile local artwork benchmark comparing synchronous
 NSImage(contentsOf:) against warm TileArtMemo redraws and off-thread hero decoding.
 """
-from pathlib import Path
 import os
 import struct
 import subprocess
 import tempfile
 import zlib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -116,7 +116,11 @@ struct Image: View {
 
 enum SeleneTheme {
     static var success: Color { .green }
+    static var danger: Color { .red }
+    static var untested: Color { .orange }
     static var ink: Color { .white }
+    static var ink60: Color { .white.opacity(0.60) }
+    static var ink25: Color { .white.opacity(0.25) }
 }
 
 @MainActor enum AppViewModel {
@@ -292,6 +296,8 @@ struct UnifiedHubGame: Identifiable, Equatable {
                 str(host),
                 str(scratch / 'TileArtMemo.swift'),
                 str(ROOT / 'Sources/NXLibrary/Views/Components/BoundedRemoteImage.swift'),
+                str(ROOT / 'Sources/NXLibrary/Views/Theme/SeleneCanvasEnvironment.swift'),
+                str(ROOT / 'Sources/NXLibrary/Views/Components/SeleneStatusIndicator.swift'),
                 str(scratch / 'UnifiedHubTileArtwork.swift'),
                 str(scratch / 'SeleneHeroArt.swift'),
                 str(ROOT / 'Sources/NXLibrary/Views/Spotlight/GameArtLoader.swift'),
@@ -303,6 +309,7 @@ struct UnifiedHubGame: Identifiable, Equatable {
         )
         result = subprocess.run(
             [str(executable), str(scratch)],
+            check=False,
             env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)),
         )
         raise SystemExit(result.returncode)

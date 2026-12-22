@@ -83,8 +83,9 @@ extension AppViewModel {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard let waitForExit = try? process.runWithExitWait() else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let data = try? pipe.fileHandleForReading.readToEnd()
         waitForExit()
+        guard let data else { return nil }
         let out = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return process.terminationStatus == 0 && out?.isEmpty == false ? out : nil

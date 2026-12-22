@@ -9,7 +9,7 @@ import SwiftUI
 struct UnifiedHubSpotlightInfo: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
 
     let game: UnifiedHubGame
     var releaseYear: String? = nil
@@ -305,6 +305,7 @@ extension HubPlayRoute {
 /// The player's pick comes first, then instant local Steam `librarycache` images, then Steam CDN / store art.
 /// A Steam game without a library cover falls back to its store header, then to its name.
 struct UnifiedHubTileArtwork: View {
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     let game: UnifiedHubGame
     let width: CGFloat
     let height: CGFloat
@@ -395,18 +396,34 @@ struct UnifiedHubTileArtwork: View {
                     .frame(width: width, height: height)
                     .allowsHitTesting(false)
 
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(game.isReady ? SeleneTheme.success : SeleneTheme.ink.opacity(0.45))
-                        .frame(width: max(5, side * 0.045), height: max(5, side * 0.045))
-                    Text(game.supportsMacOS ? "Mac" : (game.storeBadge == "Steam" ? game.runnerBadge : game.storeBadge))
-                        .font(.system(size: max(9, side * 0.068), weight: .semibold))
-                        .foregroundColor(.white.opacity(0.92))
-                        .lineLimit(1)
-                }
+                let platformLabel = game.supportsMacOS ? "Mac" : (game.storeBadge == "Steam" ? game.runnerBadge : game.storeBadge)
+                let badgeFontSize = max(9, side * 0.068)
+                let badgeIconSize = max(8, side * 0.062)
+                SeleneStatusIndicator(
+                    symbol: game.isReady ? "checkmark.circle.fill" : "arrow.down.circle",
+                    label: platformLabel,
+                    stateText: game.isReady ? L10n.text("Ready") : L10n.text("Not installed"),
+                    tone: game.isReady ? .success : .muted,
+                    labelColor: .white.opacity(0.92),
+                    labelWeight: .semibold,
+                    explicitFontSize: badgeFontSize,
+                    explicitIconSize: badgeIconSize,
+                    explicitSpacing: 4,
+                    showsStateTextWhenDifferentiating: false,
+                    accessibilityMode: .combinedLabel
+                )
                 .padding(.horizontal, max(6, side * 0.05))
                 .padding(.vertical, max(3, side * 0.025))
                 .background(.black.opacity(0.55), in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(
+                            differentiateWithoutColor
+                                ? (game.isReady ? SeleneTheme.success.opacity(0.9) : Color.white.opacity(0.65))
+                                : Color.clear,
+                            lineWidth: differentiateWithoutColor ? 1.25 : 0
+                        )
+                )
                 .padding(max(6, side * 0.05))
             }
         }

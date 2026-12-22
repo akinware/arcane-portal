@@ -56,9 +56,14 @@ extension AppShellView {
             if viewModel.showSetupCheck {
                 Group {
                     if viewModel.firstRunSetup.page == .found {
-                        FoundGamesSetupView(viewModel: viewModel, steamRoot: sources.discoveryRoot) { importPorted in
-                            finishFromFound(importPorted: importPorted)
-                        }
+                        FoundGamesSetupView(viewModel: viewModel,
+                                            steamRoot: sources.discoveryRoot,
+                                            onOpenLibrary: { importPorted in
+                                                finishFromFound(importPorted: importPorted)
+                                            },
+                                            onOpenWindowsGames: { importPorted in
+                                                finishFromFound(importPorted: importPorted, openWindowsGames: true)
+                                            })
                     } else if viewModel.firstRunSetup.page == .games {
                         YourGamesSetupView(viewModel: viewModel,
                                            onChooseFiles: { chooseFirstGame(usingFolder: false) },
@@ -235,6 +240,7 @@ extension AppShellView {
         .animation(reduceMotion ? nil : SeleneTheme.screen, value: viewModel.showSetupCheck)
         .animation(reduceMotion ? nil : SeleneTheme.screen, value: viewModel.firstRunSetup.page)
         .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .addGame)
+        .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .windowsGames)
         .animation(reduceMotion ? nil : SeleneTheme.screen, value: router.route == .console)
         .animation(reduceMotion ? nil : SeleneTheme.quick,
                    value: viewModel.gameToClose?.id)
@@ -259,6 +265,12 @@ extension AppShellView {
         .preferredColorScheme(.dark)
         .frame(minWidth: 1100, minHeight: 700)
         .onAppear(perform: startRuntime)
+        .onLocalKeyDown(
+            isEnabled: { !nativeDialogOwnsInput },
+            textFieldPolicy: .allowCustomHandler,
+            allowModifierKeys: true,
+            perform: handleGestureKeyDown
+        )
         .onReceive(settings.$loadError) { error in
             guard error != nil else { return }
             let writing = settings.errorKind == .writing
@@ -275,7 +287,6 @@ extension AppShellView {
             SteamPlaytimeCoordinator.shared.stop()
             SteamAchievementsStore.shared.stop()
             steamWatcher.stop()
-            removeGestureKeyMonitor()
         }
         .onChange(of: viewModel.libraryGames) { _, games in
             runningGames.setGames(games)

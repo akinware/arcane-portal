@@ -13,7 +13,6 @@ extension SpotlightView {
     }
 
     func appear() {
-        installKeyMonitor()
         router.isSearchPresented = false
         store.preloadCachedStoreMetadata()
         if !viewModel.spotlight.startingTabApplied {

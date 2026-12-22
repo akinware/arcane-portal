@@ -5,10 +5,9 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
-
+from pathlib import Path
 
 PRIVATE_ROOTS = {"output", "reports", "research_notes", ".superpowers", ".aws"}
 # Directories that hold private notes or artwork and must never be published.

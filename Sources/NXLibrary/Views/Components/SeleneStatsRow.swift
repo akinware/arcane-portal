@@ -65,7 +65,7 @@ struct SeleneStatsRow: View {
             // Line boxes of Selene's Segoe UI 12 / 21 (16 and 28), so the strip lands 34 below.
             Text(L10n.text(item.label))
                 .seleneFont(12, .semibold)
-                .foregroundColor(SeleneTheme.ink60)
+                .foregroundStyle(SeleneTheme.ink60)
                 .frame(height: canvas.u(16), alignment: .leading)
             Group {
                 switch item.value {
@@ -76,7 +76,7 @@ struct SeleneStatsRow: View {
                 case .platform(let console):
                     HStack(spacing: canvas.u(9)) {
                         SwitchPlatformIcon()
-                            .foregroundColor(SeleneTheme.ink)
+                            .foregroundStyle(SeleneTheme.ink)
                             .frame(width: canvas.u(27), height: canvas.u(27))
                         value(console)
                     }
@@ -97,7 +97,7 @@ struct SeleneStatsRow: View {
     }
 
     private func value(_ text: String) -> some View {
-        Text(text).seleneFont(21, .semibold).foregroundColor(SeleneTheme.ink)
+        Text(text).seleneFont(21, .semibold).foregroundStyle(SeleneTheme.ink)
     }
 
     /// 1u ink25 rule, inset 4 top and bottom.

@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ImageIO
-import UniformTypeIdentifiers
 import NXLibraryCore
 import ArcanePorting
 
@@ -54,7 +53,6 @@ struct ChangeArtworkView: View {
     @State var automaticIconPreview: NSImage?
     @State var automaticIconChecked = false
     @State var message: String?
-    @State var keyMonitor: Any?
 
     // Browsing a source
     @State var browsing: ArtworkBrowseSource?
@@ -167,8 +165,10 @@ struct ChangeArtworkView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(
+            isEnabled: { viewModel.optionsGameID == subject.id && viewModel.allowsScreenInput && !viewModel.isEditingSteamGridDBKey },
+            perform: handleArtworkKeyDown
+        )
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)

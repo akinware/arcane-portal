@@ -23,59 +23,16 @@ public enum ArtworkKind: String, Codable {
     }
 }
 
-public protocol ArtworkHTTPClient {
-    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
-    func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse)
-}
+public typealias ArtworkHTTPClient = HTTPClient
+public typealias URLSessionArtworkClient = URLSessionHTTPClient
 
-public extension ArtworkHTTPClient {
-    func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
-        let (data, http) = try await data(for: request)
-        guard data.count <= maxBytes else {
-            throw URLError(.dataLengthExceedsMaximum)
-        }
-        return (data, http)
-    }
-}
-
-public struct URLSessionArtworkClient: ArtworkHTTPClient, Sendable {
-    public static let defaultMaxBytes = 16 * 1024 * 1024
-    public static let defaultMaxRedirects = 3
-
-    /// Shared default client enforcing `RemoteMediaURL.isPublicHTTPS`, 16 MiB cap, and 3 redirects.
-    public static let shared = URLSessionArtworkClient()
-
+public extension URLSessionArtworkClient {
     /// Shared Steam CDN client restricting initial URLs and redirect hops to Steam CDN domains.
-    public static let steamCDN = URLSessionArtworkClient(validateURL: RemoteMediaURL.isSteamCDN)
-
-    private let session: URLSession
-    private let maxBytes: Int
-    private let maxRedirects: Int
-    private let validateURL: @Sendable (URL) -> Bool
-
-    public init(session: URLSession = .shared,
-                maxBytes: Int = URLSessionArtworkClient.defaultMaxBytes,
-                maxRedirects: Int = URLSessionArtworkClient.defaultMaxRedirects,
-                validateURL: @escaping @Sendable (URL) -> Bool = RemoteMediaURL.isPublicHTTPS) {
-        self.session = session
-        self.maxBytes = maxBytes
-        self.maxRedirects = maxRedirects
-        self.validateURL = validateURL
-    }
-
-    public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        try await BoundedDownload.data(for: request, session: session, limit: maxBytes,
-                                       maxRedirects: maxRedirects, validateURL: validateURL)
-    }
-
-    public func data(for request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
-        try await BoundedDownload.data(for: request, session: session, limit: maxBytes,
-                                       maxRedirects: maxRedirects, validateURL: validateURL)
-    }
+    static let steamCDN = URLSessionHTTPClient(validateURL: RemoteMediaURL.isSteamCDN)
 
     /// Fetches raw artwork bytes from `url` through `BoundedDownload`, returning `nil` on invalid URLs,
     /// unsafe redirects, responses over `maxBytes`, non-2xx status codes, cancellation, or transport errors.
-    public func fetchImageData(from url: URL, timeout: TimeInterval = 15) async -> Data? {
+    func fetchImageData(from url: URL, timeout: TimeInterval = 15) async -> Data? {
         guard !Task.isCancelled else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout
@@ -200,9 +157,46 @@ public final class ArtworkStore: ObservableObject {
 
     /// True when `data` contains at least one decodable image frame.
     public static func isValidImageData(_ data: Data) -> Bool {
+        isValidImage(data)
+    }
+
+    /// True when `data` has a valid image header with positive pixel dimensions.
+    public static func isValidImage(_ data: Data) -> Bool {
         guard !data.isEmpty,
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-        return CGImageSourceGetCount(source) > 0
+        return hasValidImageHeader(source)
+    }
+
+    /// True when `url` is a regular file within `maximumBytes` whose header reports a valid image.
+    public static func isValidImage(at url: URL, maximumBytes: Int) -> Bool {
+        guard maximumBytes > 0, maximumBytes < Int.max, url.isFileURL else { return false }
+        guard let handle = try? InstallationFileSnapshot.openReadOnly(url) else { return false }
+        defer { try? handle.close() }
+        guard let observation = try? InstallationFileObservation.capture(fileDescriptor: handle.fileDescriptor, url: url),
+              observation.byteCount > 0,
+              observation.byteCount <= Int64(maximumBytes) else {
+            return false
+        }
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary),
+              hasValidImageHeader(source) else {
+            return false
+        }
+        return (try? observation.verifyUnchanged()) != nil
+    }
+
+    private static func hasValidImageHeader(_ source: CGImageSource) -> Bool {
+        guard CGImageSourceGetCount(source) > 0,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else {
+            return false
+        }
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options as CFDictionary) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue else {
+            return false
+        }
+        return width > 0 && height > 0
     }
 
     private func downsampleAndWrite(_ data: Data, titleID: String, kind: ArtworkKind) async throws -> URL? {

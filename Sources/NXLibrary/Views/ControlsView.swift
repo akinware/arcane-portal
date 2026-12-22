@@ -15,7 +15,6 @@ struct ControlsView: View {
     @Environment(\.seleneReduceMotion) private var reduceMotion
     @State private var inGame = false
     @State private var focus = 0
-    @State private var keyMonitor: Any?
 
     init(canHandleInput: @escaping () -> Bool, onClose: @escaping () -> Void) {
         self.canHandleInput = canHandleInput
@@ -99,10 +98,10 @@ struct ControlsView: View {
         }
         .background(SeleneBackdrop())
         .environment(\.seleneMinimumFont, 12)
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear {
-            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-            keyMonitor = nil
+        .onLocalKeyDown(isEnabled: canHandleInput) { event in
+            guard let action = KeyDownActionMapper.action(for: event, includeTabShortcuts: true) else { return event }
+            handle(action)
+            return nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .nxControlsGamepadAction)) { note in
             if let action = note.object as? GamepadAction { handle(action) }
@@ -119,25 +118,6 @@ struct ControlsView: View {
         case .navigateDown: focus = min(rows.count, focus + 1)
         case .confirm: if focus == 0 { controller.refreshControllers() }
         default: break
-        }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard canHandleInput(), let window = event.window, !window.isSheet,
-                  window.attachedSheet == nil, NSApp.modalWindow == nil,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 53: handle(.cancel)
-            case 126: handle(.navigateUp)
-            case 125: handle(.navigateDown)
-            case 123, 12: handle(.tabPrevious)
-            case 124, 14: handle(.tabNext)
-            case 36, 76, 49: handle(.confirm)
-            default: return event
-            }
-            return nil
         }
     }
 }

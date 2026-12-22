@@ -87,6 +87,7 @@ struct SettingsChangedSection: View {
     /// The engine folder (`SetupModel`), so the Changed list follows it.
     @ObservedObject var setup: SetupModel
     @ObservedObject private var controller = GameControllerService.shared
+    var gp = GamePortConsoleModel.shared
     let onOpenGroup: (SettingsSection) -> Void
     let onActions: ([SettingsRowAction]) -> Void
     @Environment(\.seleneCanvas) private var canvas
@@ -103,6 +104,11 @@ struct SettingsChangedSection: View {
         if URL(fileURLWithPath: setup.nxnativePath).standardizedFileURL != root.appendingPathComponent("nxnative").standardizedFileURL {
             external.insert("engineFolder")
         }
+        external.formUnion(SettingsCatalog.windowsExternalChanges(
+            hasCustomStorage: (gp.storageInfo?.isCustom ?? false) || gp.storageOffline != nil,
+            gptkAccepted: gp.gptkAccepted,
+            telemetryEnabled: gp.telemetryEnabled
+        ))
         return SettingsCatalog.changed(in: settings.settings, externalChanges: external)
     }
 

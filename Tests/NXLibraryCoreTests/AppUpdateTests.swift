@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import NXLibraryCore
 
@@ -252,6 +253,25 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertEqual(AppUpdate.checkDigest(file, expected: "sha256:" + String(repeating: "0", count: 64)), .mismatch)
         XCTAssertEqual(AppUpdate.checkDigest(file, expected: nil), .missing)
         XCTAssertEqual(AppUpdate.checkDigest(file, expected: "md5:abc"), .missing)
+    }
+
+    func testSHA256HandlesEmptyMultiChunkAndUnreadableInputs() throws {
+        let empty = dir.appendingPathComponent("empty.bin")
+        try Data().write(to: empty)
+        let emptyDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        XCTAssertEqual(AppUpdate.sha256(of: empty), emptyDigest)
+        XCTAssertEqual(AppUpdate.checkDigest(empty, expected: "sha256:" + emptyDigest), .match)
+
+        let large = dir.appendingPathComponent("multi-chunk.bin")
+        var payload = Data(repeating: 0xab, count: 1 << 20)
+        payload.append(Data(repeating: 0xcd, count: 4096))
+        try payload.write(to: large)
+        let expected = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(AppUpdate.sha256(of: large), expected)
+        XCTAssertEqual(AppUpdate.checkDigest(large, expected: "sha256:" + expected), .match)
+
+        XCTAssertNil(AppUpdate.sha256(of: dir), "reading a directory throws instead of crashing")
+        XCTAssertNil(AppUpdate.sha256(of: dir.appendingPathComponent("missing.bin")))
     }
 
     func testBundleChecks() throws {

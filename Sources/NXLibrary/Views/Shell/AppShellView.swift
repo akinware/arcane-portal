@@ -21,7 +21,6 @@ struct AppShellView: View {
     @StateObject var nativeMenus = NativeMenuCommands.shared
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject var localization = AppLocalization.shared
-    @State var gestureKeyMonitor: Any?
     /// Rescans the Steam source when Steam rewrites a manifest (a download finishing, a game installed or removed).
     @State var steamWatcher = SteamManifestWatcher()
     @State var setupSourceEntryID: UUID?

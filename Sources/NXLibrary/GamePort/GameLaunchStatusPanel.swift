@@ -7,7 +7,7 @@ import SwiftUI
 /// taken, and what to do when Steam waits on a hidden prompt or stops progressing.
 struct GameLaunchStatusPanel: View {
     @Environment(\.seleneCanvas) private var canvas
-    @ObservedObject var gp = GamePortConsoleModel.shared
+    var gp = GamePortConsoleModel.shared
     let profile: Profile
     let recipe: Recipe?
 
@@ -175,25 +175,11 @@ struct GameLaunchStatusPanel: View {
         if [.updatingGame, .syncingCloud].contains(current), let i = shown.firstIndex(of: .preparingGame) {
             shown.insert(current, at: i)
         }
-        return HStack(spacing: canvas.u(6)) {
-            ForEach(Array(shown.enumerated()), id: \.element) { index, step in
-                let done = step < current
-                let active = step == current
-                HStack(spacing: canvas.u(5)) {
-                    Circle()
-                        .fill(done ? SeleneTheme.success : (active ? SeleneTheme.focus : SeleneTheme.ink25))
-                        .frame(width: canvas.u(8), height: canvas.u(8))
-                    Text(step.shortTitle)
-                        .seleneFont(12, active ? .semibold : .regular)
-                        .foregroundColor(active ? SeleneTheme.ink : (done ? SeleneTheme.ink75 : SeleneTheme.ink60))
-                }
-                if index < shown.count - 1 {
-                    Rectangle()
-                        .fill(done ? SeleneTheme.success.opacity(0.6) : SeleneTheme.ink15)
-                        .frame(width: canvas.u(18), height: max(1, canvas.u(1.5)))
-                }
-            }
+        let items = shown.map { step in
+            let state: SeleneStepState = step < current ? .completed : (step == current ? .active : .pending)
+            return SeleneStepItem(id: step.shortTitle, title: step.shortTitle, state: state)
         }
+        return SeleneStepProgressView(steps: items)
     }
 
     // MARK: Running / attention

@@ -5,17 +5,18 @@ Compiles the actual artwork views and task bodies. An Image value records its
 input instead of rendering; no window, screenshot or UI automation. Uses real
 decoding and generated files, isolated picks and no network/player data.
 """
-from pathlib import Path
+import argparse
 import os
 import plistlib
 import struct
 import subprocess
 import tempfile
 import zlib
-import argparse
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--source-root', type=Path, default=ROOT,
                     help='Optional source snapshot for regression checks; Core stays in the main checkout.')
@@ -195,7 +196,7 @@ extension EnvironmentValues {
                     str(ROOT / 'Sources/NXLibrary/Views/Spotlight/GameArtLoader.swift'),
                     str(ROOT / 'Sources/NXLibrary/Views/Theme/CatalogPersonalizationsEnvironment.swift'),
                     str(BIN / 'NXLibraryCore.o'), str(BIN / 'ArcanePorting.o'), '-o', str(executable)], check=True)
-    view_result = subprocess.run([str(executable), str(scratch)],
+    view_result = subprocess.run([str(executable), str(scratch)], check=False,
                                  env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)))
 
     mods = scratch / 'ModsCheck.swift'
@@ -368,6 +369,6 @@ enum CoverReadGate {
                     str(controlled_host),
                     str(ROOT / 'Sources/NXLibrary/Models/GamepadType.swift'),
                     str(BIN / 'NXLibraryCore.o'), str(BIN / 'ArcanePorting.o'), '-o', str(mods_executable)], check=True)
-    mods_result = subprocess.run([str(mods_executable), str(scratch)],
+    mods_result = subprocess.run([str(mods_executable), str(scratch)], check=False,
                                  env=dict(os.environ, PACKAGE_RESOURCE_BUNDLE_PATH=str(BIN)))
     raise SystemExit(view_result.returncode or mods_result.returncode)

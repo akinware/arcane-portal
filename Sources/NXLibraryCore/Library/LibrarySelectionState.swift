@@ -62,3 +62,27 @@ public struct LibrarySelectionState: Equatable {
         return selectedGameID
     }
 }
+
+/// Interactive buttons shown on the empty-library state, in horizontal order.
+public enum EmptyLibraryAction: Int, CaseIterable, Equatable, Sendable {
+    case addGame
+    case importBuilds
+    case windowsGames
+
+    public static let initial: Self = .addGame
+
+    public func moved(_ direction: MoveDirection) -> Self {
+        switch direction {
+        case .left:
+            return Self(rawValue: max(0, rawValue - 1)) ?? self
+        case .right:
+            return Self(rawValue: min(Self.allCases.count - 1, rawValue + 1)) ?? self
+        case .up, .down:
+            return self
+        }
+    }
+
+    public func jumped(toEnd: Bool) -> Self {
+        toEnd ? .windowsGames : .addGame
+    }
+}

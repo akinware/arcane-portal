@@ -19,12 +19,12 @@ struct SeleneOptionRow<Trailing: View>: View {
         HStack(spacing: canvas.u(18)) {
             if let icon {
                 MaterialIconView(icon, size: 24)
-                    .foregroundColor(destructive ? SeleneTheme.danger : (enabled ? SeleneTheme.rowIcon : SeleneTheme.ink60))
+                    .foregroundStyle(destructive ? SeleneTheme.danger : (enabled ? SeleneTheme.rowIcon : SeleneTheme.ink60))
             }
             VStack(alignment: .leading, spacing: canvas.u(3)) {
                 Text(title)
                     .seleneFont(21, .medium)
-                    .foregroundColor(destructive ? SeleneTheme.danger : (enabled ? SeleneTheme.ink : SeleneTheme.ink60))
+                    .foregroundStyle(destructive ? SeleneTheme.danger : (enabled ? SeleneTheme.ink : SeleneTheme.ink60))
                 if let about {
                     Group {
                         if let aboutPreview {
@@ -34,7 +34,7 @@ struct SeleneOptionRow<Trailing: View>: View {
                         }
                     }
                         .seleneFont(15)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

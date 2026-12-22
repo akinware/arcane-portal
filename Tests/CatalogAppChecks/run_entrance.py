@@ -4,10 +4,10 @@
 Compile the actual receiver, input prelude and render/reveal methods. Only their
 surrounding view state and Metal submission/presentation boundary are substituted.
 """
-from pathlib import Path
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from products import BIN
@@ -108,6 +108,7 @@ final class StoreHostStub {
 enum ModsBandHost {
     static func panelAction(keyCode: UInt16) -> GamepadAction? { nil }
 }
+// ACTUAL_KEY_DOWN_MAPPER
 final class InputHost {
     let viewModel = InputState()
     let canvas = CanvasStub()
@@ -281,11 +282,13 @@ func makeScrollEvent(deltaY: Int32) -> NSEvent {
 entrance = 'Sources/NXLibrary/Views/Spotlight/SpotlightView+Entrance.swift'
 renderer = 'Sources/NXLibrary/Views/Theme/MoonlightRenderer.swift'
 input_source = 'Sources/NXLibrary/Views/Spotlight/SpotlightView+Input.swift'
+monitor_source = 'Sources/NXLibrary/Views/Components/LocalKeyDownMonitor.swift'
 for marker, path, signature in (
     ('// ACTUAL_OVERLAID', entrance, '    var isOverlaid:'),
     ('// ACTUAL_COVERED', entrance, '    var isCovered:'),
     ('// ACTUAL_RENDER', renderer, '    private func renderFrame('),
     ('// ACTUAL_READY', renderer, '    private static func announceFirstFrame('),
+    ('// ACTUAL_KEY_DOWN_MAPPER', monitor_source, 'enum KeyDownActionMapper'),
     ('// ACTUAL_MONITOR_EVENT', input_source, '    func handleSpotlightMonitorEvent('),
 ):
     host = host.replace(marker, declaration(path, signature))
