@@ -7,7 +7,6 @@ enum ConsoleFilter: String, CaseIterable, Identifiable {
     case errors
     case build
     case launch
-    case gamePort
 
     var id: String { rawValue }
 
@@ -17,7 +16,6 @@ enum ConsoleFilter: String, CaseIterable, Identifiable {
         case .errors: return L10n.text("Errors")
         case .build: return "Build"
         case .launch: return L10n.text("Launch")
-        case .gamePort: return L10n.text("GamePort")
         }
     }
 }
@@ -49,7 +47,6 @@ struct ConsoleView: View {
     @Environment(\.seleneReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var router: AppRouter
-    var gp = GamePortConsoleModel.shared
     private let showsHints: Bool
 
     @State private var filter: ConsoleFilter = .all
@@ -74,40 +71,16 @@ struct ConsoleView: View {
         self.showsHints = showsHints
     }
 
-    private var gamePortLogs: [LogEntry] {
-        gp.statusLogEntries.map { entry in
-            let level: LogLevel
-            if entry.message.hasPrefix("✗") {
-                level = .error
-            } else if entry.message.hasPrefix("✓") {
-                level = .success
-            } else if entry.message.hasPrefix("▶") {
-                level = .step
-            } else {
-                level = .info
-            }
-            return LogEntry(id: entry.id, timestamp: entry.timestamp, level: level, message: entry.message)
-        }
-    }
-
-    private var allLogs: [LogEntry] {
-        let gpEntries = gamePortLogs
-        guard !gpEntries.isEmpty else { return viewModel.logs }
-        guard !viewModel.logs.isEmpty else { return gpEntries }
-        return (viewModel.logs + gpEntries).sorted { $0.timestamp < $1.timestamp }
-    }
-
     private var filteredLogs: [LogEntry] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let source = filter == .gamePort ? gamePortLogs : allLogs
-        return source.filter { entry in
+        return viewModel.logs.filter { entry in
             matchesFilter(entry) && (query.isEmpty || entry.message.localizedCaseInsensitiveContains(query))
         }
     }
 
     private func matchesFilter(_ entry: LogEntry) -> Bool {
         switch filter {
-        case .all, .gamePort:
+        case .all:
             return true
         case .errors:
             return entry.level == .error
@@ -204,9 +177,8 @@ struct ConsoleView: View {
     }
 
     private func countLine(_ logs: [LogEntry]) -> String {
-        let source = filter == .gamePort ? gamePortLogs : allLogs
-        let errors = source.filter { $0.level == .error }.count
-        let lines = logs.count == source.count ? L10n.count("%lld lines", logs.count) : L10n.format("Visible lines: %@ / %@", [String(describing: logs.count), String(describing: source.count)])
+        let errors = viewModel.logs.filter { $0.level == .error }.count
+        let lines = logs.count == viewModel.logs.count ? L10n.count("%lld lines", logs.count) : L10n.format("Visible lines: %@ / %@", [String(describing: logs.count), String(describing: viewModel.logs.count)])
         return errors == 0 ? lines : "\(lines) · \(errors) \(errors == 1 ? "error" : "errors")"
     }
 
@@ -214,13 +186,13 @@ struct ConsoleView: View {
         HStack(spacing: canvas.u(6)) {
             ForEach(ConsoleFilter.allCases) { item in
                 pill(.filter(item)) {
-                    Text(item.title)
+                    Text(L10n.text(item.title))
                         .seleneFont(15, filter == item ? .semibold : .regular)
                         .foregroundColor(filter == item ? SeleneTheme.ink : SeleneTheme.ink60)
                 }
                 .background(Capsule().fill(filter == item ? SeleneTheme.glassLight : Color.clear))
             }
-            Spacer(minLength: canvas.u(12))
+            Spacer(minLength: canvas.u(20))
             pill(.search) {
                 HStack(spacing: canvas.u(8)) {
                     MaterialIconView(.search, size: 16)
@@ -240,7 +212,7 @@ struct ConsoleView: View {
                         Spacer(minLength: 0)
                     }
                 }
-                .frame(width: canvas.u(170), alignment: .leading)
+                .frame(width: canvas.u(200), alignment: .leading)
             }
             .background(Capsule().fill(SeleneTheme.glassLight))
             pill(.follow) {
@@ -322,9 +294,6 @@ struct ConsoleView: View {
             .onChange(of: viewModel.logs.count) {
                 if follow { scrollToEnd(proxy, animated: false) }
             }
-            .onChange(of: gp.statusLogEntries.count) {
-                if follow { scrollToEnd(proxy, animated: false) }
-            }
             .onChange(of: filter) { resetScroll(proxy) }
             .onChange(of: searchText) { resetScroll(proxy) }
             .onChange(of: scrollTick) {
@@ -359,17 +328,14 @@ struct ConsoleView: View {
     }
 
     private var emptyState: some View {
-        let sourceEmpty = (filter == .gamePort ? gamePortLogs : allLogs).isEmpty
-        return VStack(spacing: canvas.u(8)) {
+        VStack(spacing: canvas.u(8)) {
             MaterialIconView(.terminal, size: 30)
                 .foregroundColor(SeleneTheme.ink60)
-            Text(sourceEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match"))
+            Text(viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match"))
                 .seleneFont(19, .medium)
                 .foregroundColor(SeleneTheme.ink82)
-            Text(sourceEmpty
-                 ? (filter == .gamePort
-                    ? "GamePort activity and Windows game launches write here."
-                    : L10n.text("Portings and launches write here."))
+            Text(viewModel.logs.isEmpty
+                 ? L10n.text("Portings and launches write here.")
                  : L10n.text("Try another filter or search."))
                 .seleneFont(14)
                 .foregroundColor(SeleneTheme.ink60)
@@ -480,13 +446,8 @@ struct ConsoleView: View {
             SeleneAnnouncer.shared.announce(L10n.text("Copied"), priority: .medium)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { didCopyDiagnostics = false }
         case .reveal:
-            if filter == .gamePort {
-                let revealed = gp.revealProfileLogsInFinder(profileID: nil)
-                SoundEffectService.shared.play(revealed ? .click : .error)
-            } else {
-                SoundEffectService.shared.play(.click)
-                viewModel.porting.openBuildLog()
-            }
+            SoundEffectService.shared.play(.click)
+            viewModel.porting.openBuildLog()
         case .clear:
             confirmFocus = .cancel
             confirmClear = true
@@ -514,26 +475,16 @@ struct ConsoleView: View {
 
     private func clear() {
         dismissClear()
-        switch filter {
-        case .gamePort:
-            gp.clearStatusLog()
-        case .all:
-            viewModel.logs.removeAll()
-            gp.clearStatusLog()
-        default:
-            viewModel.logs.removeAll()
-        }
+        viewModel.logs.removeAll()
         didCopy = false
     }
 
-    /// The last 200 console log lines plus the tail of the latest build log, for a bug report.
+    /// The last 200 app log lines plus the tail of the latest build log, for a bug report.
     private func copyLog() {
-        let sourceEntries = filter == .gamePort ? filteredLogs : allLogs
-        var text = sourceEntries.suffix(200)
+        var text = viewModel.logs.suffix(200)
             .map { "[\($0.formattedTimestamp)] \($0.message)" }
             .joined(separator: "\n")
-        if filter != .gamePort,
-           let url = viewModel.buildLogURL,
+        if let url = viewModel.buildLogURL,
            let build = try? String(contentsOf: url, encoding: .utf8) {
             let tail = build.split(separator: "\n", omittingEmptySubsequences: false).suffix(400)
             text += L10n.format("\n\n--- Build log: %@ ---\n", [String(describing: url.lastPathComponent)]) + tail.joined(separator: "\n")
@@ -552,12 +503,11 @@ struct ConsoleView: View {
 
     private func announceFilteredCount(debounce: TimeInterval) {
         let logs = filteredLogs
-        let sourceEmpty = (filter == .gamePort ? gamePortLogs : allLogs).isEmpty
         let message: String
         if logs.isEmpty {
-            message = sourceEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match")
+            message = viewModel.logs.isEmpty ? L10n.text("Nothing yet") : L10n.text("No lines match")
         } else {
-            message = "\(filter.title), \(countLine(logs))"
+            message = countLine(logs)
         }
         SeleneAnnouncer.shared.announce(
             message,
@@ -585,7 +535,6 @@ struct ConsoleView: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard router.route == .console,
                   viewModel.allowsScreenInput,
-                  gp.logViewerRequest == nil,
                   !NativeMenuCommands.shared.isTracking,
                   !router.isMenuPresented,
                   let window = event.window,
@@ -610,8 +559,6 @@ struct ConsoleView: View {
             case 125: action = .navigateDown
             case 123: action = .navigateLeft
             case 124: action = .navigateRight
-            case 12: action = .tabPrevious
-            case 14: action = .tabNext
             case 36, 76, 49: action = .confirm
             case 53: action = .cancel
             default: return event
@@ -655,21 +602,10 @@ struct ConsoleView: View {
         case .navigateRight: move(by: 1)
         case .navigateUp: scroll(by: -1)
         case .navigateDown: scroll(by: 1)
-        case .tabPrevious: shiftFilter(by: -1)
-        case .tabNext: shiftFilter(by: 1)
         case .confirm: activate(focus)
         case .cancel: leave()
         case .menu: router.isMenuPresented = true
         default: break
         }
-    }
-
-    private func shiftFilter(by delta: Int) {
-        let all = ConsoleFilter.allCases
-        guard let idx = all.firstIndex(of: filter) else { return }
-        let next = all[(idx + delta + all.count) % all.count]
-        filter = next
-        focus = .filter(next)
-        SoundEffectService.shared.play(.key)
     }
 }

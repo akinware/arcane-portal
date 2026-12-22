@@ -180,7 +180,7 @@ final class GamePortConsoleModel {
     @ObservationIgnored var storageMoveErrorHandler: GamePortSettingsErrorHandler?
     /// Diagnostic console log for Windows Games inspection (never surfaced directly as a Spotlight error).
     var statusLog: [String] = []
-    /// Timestamped mirror of `statusLog` for `ConsoleView` and `GamePortLogViewerView`.
+    /// Timestamped mirror of `statusLog` for `GamePortLogViewerView`.
     var statusLogEntries: [GamePortStatusEntry] = []
     /// Active per-game log viewer overlay request, presented above Spotlight, Options, or Windows Games.
     var logViewerRequest: GamePortLogViewerRequest?
@@ -774,11 +774,6 @@ final class GamePortConsoleModel {
         if statusLogEntries.count > 200 { statusLogEntries.removeFirst(statusLogEntries.count - 200) }
     }
 
-    func clearStatusLog() {
-        statusLog.removeAll()
-        statusLogEntries.removeAll()
-    }
-
     // MARK: - Per-game log viewer and bounded log reader
 
     func openLogViewer(profileID: String?, title: String, initialSource: GamePortLogSourceKind = .latest) {
@@ -804,20 +799,24 @@ final class GamePortConsoleModel {
         try? gameport.steam(for: profileID).logs
     }
 
-    /// Discovers and reads bounded tails of per-profile Wine, Bridge, and Steam log files off `@MainActor`.
+    /// Discovers bounded log metadata and reads only the selected per-profile log file off `@MainActor`.
     func readProfileLogs(
         profileID: String,
-        maxBytes: Int = GamePortLogReader.defaultMaxBytes,
-        maxLines: Int = GamePortLogReader.defaultMaxLines
+        source: GamePortLogSourceKind = .latest,
+        selectedFileID: String? = nil,
+        previousTail: GamePortLogTail? = nil,
+        budget: GamePortLogBudget = .default
     ) async -> GamePortLogSnapshot {
         let profileLogs = profileLogsDirectory(for: profileID)
         let steamLogs = steamLogsDirectory(for: profileID)
         return await Task.detached(priority: .utility) {
-            GamePortLogReader.loadSnapshot(
+            GamePortLogReader.loadSelectedSnapshot(
                 profileLogsDirectory: profileLogs,
                 steamLogsDirectory: steamLogs,
-                maxBytes: maxBytes,
-                maxLines: maxLines
+                source: source,
+                selectedFileID: selectedFileID,
+                previousTail: previousTail,
+                budget: budget
             )
         }.value
     }

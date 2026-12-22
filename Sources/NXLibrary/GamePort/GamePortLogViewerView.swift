@@ -34,20 +34,21 @@ private struct GamePortLogDisplayLine: Identifiable, Equatable {
 /// Controls in the single horizontal toolbar of `GamePortLogViewerView`.
 private enum GamePortLogViewerControl: Hashable {
     case source(GamePortLogSourceKind)
+    case file
     case search
     case liveTail
     case copy
     case reveal
-
-    static let all: [GamePortLogViewerControl] =
-        GamePortLogSourceKind.allCases.map { .source($0) } + [.search, .liveTail, .copy, .reveal]
 }
 
 /// Selene-styled per-game Wine, Bridge, Steam, and GamePort status log viewer overlay.
 ///
+/// Starts with the single selected file and defaults `Live tail` off. When `Live tail` is
+/// explicitly enabled, only the selected file is polled incrementally off `@MainActor`.
+///
 /// Input: Left/Right move across controls, LB/RB (or Q/E) switch source tabs, A activates,
-/// Up/Down scroll 8 lines at a time (scrolling up pauses Live tail; reaching the end resumes),
-/// Cmd+F starts search, B or Esc leaves search first and then closes the viewer.
+/// Up/Down scroll 8 lines at a time (scrolling up pauses Live tail), Cmd+F starts search,
+/// B or Esc leaves search first and then closes the viewer.
 struct GamePortLogViewerView: View {
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -60,8 +61,10 @@ struct GamePortLogViewerView: View {
 
     @State private var source: GamePortLogSourceKind
     @State private var snapshot: GamePortLogSnapshot?
+    @State private var selectedFileID: String?
+    @State private var activeTail: GamePortLogTail?
     @State private var isLoading = false
-    @State private var liveTail = true
+    @State private var liveTail = false
     @State private var searchText = ""
     @State private var searching = false
     @FocusState private var searchFocused: Bool
@@ -92,6 +95,29 @@ struct GamePortLogViewerView: View {
         _focus = State(initialValue: .source(request.initialSource))
     }
 
+    private var sourceFiles: [GamePortLogFile] {
+        guard source != .status, let snapshot else { return [] }
+        return snapshot.files(for: source)
+    }
+
+    private var activeFile: GamePortLogFile? {
+        guard source != .status else { return nil }
+        let candidates = sourceFiles
+        if let selectedFileID, let match = candidates.first(where: { $0.id == selectedFileID }) {
+            return match
+        }
+        return candidates.first
+    }
+
+    private var visibleControls: [GamePortLogViewerControl] {
+        var list: [GamePortLogViewerControl] = GamePortLogSourceKind.allCases.map { .source($0) }
+        if sourceFiles.count > 1 {
+            list.append(.file)
+        }
+        list.append(contentsOf: [.search, .liveTail, .copy, .reveal])
+        return list
+    }
+
     private var rawLines: [GamePortLogDisplayLine] {
         switch source {
         case .status:
@@ -104,11 +130,11 @@ struct GamePortLogViewerView: View {
                 )
             }
         case .latest, .bridge, .steam:
-            guard let snapshot else { return [] }
-            let lines = snapshot.lines(for: source)
-            return lines.enumerated().map { idx, line in
+            guard let tail = activeTail else { return [] }
+            let fileKey = activeFile?.id ?? source.rawValue
+            return tail.lines.enumerated().map { idx, line in
                 GamePortLogDisplayLine(
-                    id: "\(source.rawValue)-\(idx)",
+                    id: "\(fileKey)-\(idx)",
                     timestamp: nil,
                     text: line,
                     level: Self.inferredLevel(for: line)
@@ -124,14 +150,17 @@ struct GamePortLogViewerView: View {
         return lines.filter { $0.text.localizedCaseInsensitiveContains(query) }
     }
 
-    private var activeFile: GamePortLogFile? {
-        guard let snapshot else { return nil }
-        return snapshot.files(for: source).first
+    private var isTruncated: Bool {
+        guard source != .status else { return false }
+        return activeTail?.wasTruncated ?? false
     }
 
-    private var isTruncated: Bool {
-        guard source != .status, let snapshot else { return false }
-        return snapshot.wasTruncated(for: source)
+    private var loadTaskID: String {
+        "\(request.profileID ?? "")|\(source.rawValue)|\(selectedFileID ?? "")"
+    }
+
+    private var liveTailTaskID: String {
+        "\(loadTaskID)|\(liveTail)"
     }
 
     private var headerSubtitle: String {
@@ -139,8 +168,11 @@ struct GamePortLogViewerView: View {
         let total = rawLines.count
         var parts: [String] = []
         if let file = activeFile, source != .status {
-            let extraCount = max(0, (snapshot?.files(for: source).count ?? 1) - 1)
-            parts.append(extraCount > 0 ? "\(file.name) (+\(extraCount))" : file.name)
+            if sourceFiles.count > 1, let idx = sourceFiles.firstIndex(of: file) {
+                parts.append("\(file.name) (\(idx + 1)/\(sourceFiles.count))")
+            } else {
+                parts.append(file.name)
+            }
         } else if source == .status {
             parts.append("GamePort statusLog")
         }
@@ -151,6 +183,9 @@ struct GamePortLogViewerView: View {
         }
         if isTruncated {
             parts.append("Tail capped")
+        }
+        if let omitted = snapshot?.omittedFileCount, omitted > 0, source != .status {
+            parts.append("+\(omitted) older files omitted")
         }
         return parts.joined(separator: " · ")
     }
@@ -196,18 +231,21 @@ struct GamePortLogViewerView: View {
             SeleneAnnouncer.shared.reset(key: "gameport.logViewer.filter")
             SeleneAnnouncer.shared.reset(key: "gameport.logViewer.open")
         }
-        .task(id: request.profileID ?? "") {
-            await loadSnapshot(showSpinner: true)
+        .task(id: loadTaskID) {
+            await loadSelectedLog(showSpinner: true, incremental: false)
         }
-        .task(id: "\(request.profileID ?? "")|\(liveTail)") {
-            guard liveTail, request.profileID != nil else { return }
+        .task(id: liveTailTaskID) {
+            guard liveTail, source != .status, request.profileID != nil else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 guard !Task.isCancelled else { break }
-                await loadSnapshot(showSpinner: false)
+                await loadSelectedLog(showSpinner: false, incremental: true)
             }
         }
         .onChange(of: source) { _, _ in
+            if focus == .file && sourceFiles.count <= 1 {
+                focus = .source(source)
+            }
             announceCount(debounce: 0)
         }
         .onChange(of: searchText) { _, _ in
@@ -249,7 +287,12 @@ struct GamePortLogViewerView: View {
 
             controls
                 .padding(.top, canvas.u(14))
-                .padding(.bottom, canvas.u(16))
+                .padding(.bottom, sourceFiles.count > 1 ? canvas.u(8) : canvas.u(16))
+
+            if sourceFiles.count > 1 {
+                fileStrip
+                    .padding(.bottom, canvas.u(12))
+            }
 
             logPanel(lines)
         }
@@ -272,7 +315,18 @@ struct GamePortLogViewerView: View {
                 .background(Capsule().fill(source == kind ? SeleneTheme.glassLight : Color.clear))
             }
 
-            Spacer(minLength: canvas.u(16))
+            if sourceFiles.count > 1, let file = activeFile {
+                let idx = (sourceFiles.firstIndex(of: file) ?? 0) + 1
+                pill(.file) {
+                    Text("File \(idx)/\(sourceFiles.count)")
+                        .seleneFont(14)
+                        .monospacedDigit()
+                        .foregroundColor(SeleneTheme.ink)
+                }
+                .background(Capsule().fill(SeleneTheme.glassLight))
+            }
+
+            Spacer(minLength: canvas.u(12))
 
             pill(.search) {
                 HStack(spacing: canvas.u(8)) {
@@ -293,7 +347,7 @@ struct GamePortLogViewerView: View {
                         Spacer(minLength: 0)
                     }
                 }
-                .frame(width: canvas.u(190), alignment: .leading)
+                .frame(width: canvas.u(180), alignment: .leading)
             }
             .background(Capsule().fill(SeleneTheme.glassLight))
 
@@ -321,6 +375,31 @@ struct GamePortLogViewerView: View {
             }
         }
         .padding(.horizontal, canvas.u(4))
+    }
+
+    private var fileStrip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: canvas.u(6)) {
+                ForEach(sourceFiles) { file in
+                    let isSelected = file.id == activeFile?.id
+                    Button {
+                        selectFile(file)
+                    } label: {
+                        Text(file.name)
+                            .seleneFont(13, isSelected ? .semibold : .regular, design: .monospaced)
+                            .foregroundColor(isSelected ? SeleneTheme.ink : SeleneTheme.ink60)
+                            .padding(.horizontal, canvas.u(12))
+                            .frame(height: canvas.u(28))
+                            .background(
+                                Capsule().fill(isSelected ? SeleneTheme.glassLight : Color.white.opacity(0.05))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, canvas.u(6))
+        }
+        .scrollIndicators(.hidden)
     }
 
     private func pill<Label: View>(_ control: GamePortLogViewerControl, @ViewBuilder label: () -> Label) -> some View {
@@ -368,6 +447,7 @@ struct GamePortLogViewerView: View {
                 if liveTail { scrollToEnd(proxy, animated: false) }
             }
             .onChange(of: source) { _, _ in resetScroll(proxy) }
+            .onChange(of: selectedFileID) { _, _ in resetScroll(proxy) }
             .onChange(of: searchText) { _, _ in resetScroll(proxy) }
             .onChange(of: scrollTick) { _, _ in
                 if let scrollTarget {
@@ -469,24 +549,58 @@ struct GamePortLogViewerView: View {
 
     // MARK: - Loading & Actions
 
-    private func loadSnapshot(showSpinner: Bool) async {
+    private func loadSelectedLog(showSpinner: Bool, incremental: Bool) async {
+        guard source != .status else {
+            isLoading = false
+            return
+        }
         guard let profileID = request.profileID else {
             snapshot = nil
+            activeTail = nil
             isLoading = false
             return
         }
         if showSpinner { isLoading = true }
-        let fresh = await gp.readProfileLogs(profileID: profileID)
+        let priorTail = incremental ? activeTail : nil
+        let fresh = await gp.readProfileLogs(
+            profileID: profileID,
+            source: source,
+            selectedFileID: selectedFileID,
+            previousTail: priorTail
+        )
         guard !Task.isCancelled else { return }
-        if snapshot != fresh {
+        let freshTail = fresh.selectedTail(for: source)
+        if snapshot?.files != fresh.files || snapshot?.totalDiscoveredFileCount != fresh.totalDiscoveredFileCount {
+            snapshot = fresh
+        } else if snapshot == nil {
             snapshot = fresh
         }
+        if !incremental || freshTail?.didChange == true || activeTail != freshTail {
+            activeTail = freshTail
+        }
         if showSpinner { isLoading = false }
+    }
+
+    private func selectFile(_ file: GamePortLogFile) {
+        guard activeFile?.id != file.id else { return }
+        selectedFileID = file.id
+        activeTail = nil
+        SoundEffectService.shared.play(.key)
+        SeleneAnnouncer.shared.announce(file.name, priority: .low, key: "gameport.logViewer.filter")
+    }
+
+    private func cycleSelectedFile() {
+        let candidates = sourceFiles
+        guard candidates.count > 1 else { return }
+        let currentIdx = activeFile.flatMap { candidates.firstIndex(of: $0) } ?? 0
+        let next = candidates[(currentIdx + 1) % candidates.count]
+        selectFile(next)
     }
 
     private var aLabel: String {
         switch focus {
         case .source(let kind): return kind.title
+        case .file: return activeFile?.name ?? "Next file"
         case .search: return searching ? L10n.text("Done") : L10n.text("Search")
         case .liveTail: return liveTail ? L10n.text("Stop following") : "Live tail"
         case .copy: return "Copy Log"
@@ -499,12 +613,14 @@ struct GamePortLogViewerView: View {
         guard let idx = all.firstIndex(of: source) else { return }
         let next = all[(idx + delta + all.count) % all.count]
         source = next
+        selectedFileID = nil
+        activeTail = nil
         focus = .source(next)
         SoundEffectService.shared.play(.key)
     }
 
     private func move(by delta: Int) {
-        let all = GamePortLogViewerControl.all
+        let all = visibleControls
         let current = all.firstIndex(of: focus) ?? 0
         let next = min(max(current + delta, 0), all.count - 1)
         guard next != current else { return }
@@ -517,7 +633,11 @@ struct GamePortLogViewerView: View {
         case .source(let kind):
             guard source != kind else { return }
             source = kind
+            selectedFileID = nil
+            activeTail = nil
             SoundEffectService.shared.play(.key)
+        case .file:
+            cycleSelectedFile()
         case .search:
             searching ? endSearch() : startSearch()
         case .liveTail:
@@ -611,7 +731,7 @@ struct GamePortLogViewerView: View {
 
     private func resetScroll(_ proxy: ScrollViewProxy) {
         scrollIndex = nil
-        liveTail = true
+        scrollTarget = nil
         scrollToEnd(proxy, animated: false)
     }
 
@@ -623,11 +743,12 @@ struct GamePortLogViewerView: View {
         if next >= lines.count - 1 {
             scrollIndex = nil
             scrollTarget = nil
-            liveTail = true
         } else {
             scrollIndex = next
             scrollTarget = lines[next].id
-            liveTail = false
+            if liveTail {
+                liveTail = false
+            }
         }
         scrollTick += 1
     }
