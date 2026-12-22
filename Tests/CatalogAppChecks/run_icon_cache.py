@@ -30,6 +30,8 @@ def check_static_invariants():
     for token in (
         'import ImageIO',
         'CGImageSourceCreateThumbnailAtIndex',
+        'static func generation(for game: PortedGame) -> UInt64',
+        'commitIfCurrent(',
         'static func cachedIcon(for game: PortedGame)',
         'static func cachedSquareArt(for game: PortedGame)',
         'static func loadIcon(for game: PortedGame',
@@ -42,20 +44,25 @@ def check_static_invariants():
 
     for rel_path, expected in (
         ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'GameIconProvider.cachedSquareArt(for:'),
+        ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'GameIconProvider.generation(for:'),
         ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'loadedAutomaticKey'),
-        ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'guard !Task.isCancelled else { return }'),
+        ('Sources/NXLibrary/Views/Components/SpotlightTileArtwork.swift', 'guard !Task.isCancelled'),
         ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'GameIconProvider.cachedIcon(for:'),
+        ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'GameIconProvider.generation(for:'),
         ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'loadedIconKey'),
-        ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'guard !Task.isCancelled else { return }'),
+        ('Sources/NXLibrary/Views/Components/SwitchBoxArtCover.swift', 'guard !Task.isCancelled'),
         ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'GameIconProvider.cachedIcon(for:'),
+        ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'GameIconProvider.generation(for:'),
         ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'fallbackIconKey'),
-        ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'guard !Task.isCancelled else { return }'),
+        ('Sources/NXLibrary/Views/Detail/GameDetailView.swift', 'guard !Task.isCancelled'),
         ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'GameIconProvider.loadSquareArt(for:'),
+        ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'GameIconProvider.generation(for:'),
         ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'loadedArtKey'),
-        ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'guard !Task.isCancelled else { return }'),
+        ('Sources/NXLibrary/Views/Theme/ThemePreview.swift', 'guard !Task.isCancelled'),
         ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'GameIconProvider.loadSquareArt(for:'),
+        ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'GameIconProvider.generation(for:'),
         ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'fallbackTileKey'),
-        ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'guard !Task.isCancelled else { return }'),
+        ('Sources/NXLibrary/Views/AddGame/AddGameStepThreeView.swift', 'guard !Task.isCancelled'),
     ):
         text = (ROOT / rel_path).read_text()
         assert expected in text, f'{rel_path} missing expected async/cache-only call: {expected}'
@@ -145,7 +152,7 @@ final class DetailSelectionHost {
     }
 
     func key(for game: PortedGame) -> String {
-        "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")"
+        "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(GameIconProvider.generation(for: game))"
     }
 
     var resolvedFallbackIcon: NSImage? {
@@ -163,18 +170,61 @@ final class DetailSelectionHost {
         loadTask?.cancel()
         selectedGame = game
         let taskKey = key(for: game)
+        let expectedGeneration = GameIconProvider.generation(for: game)
         let task = Task { @MainActor [weak self] in
             let loadedIcon = await GameIconProvider.loadIcon(for: game)
-            guard !Task.isCancelled, let self, self.key(for: self.selectedGame) == taskKey else { return }
+            guard !Task.isCancelled, let self,
+                  GameIconProvider.generation(for: game) == expectedGeneration,
+                  self.key(for: self.selectedGame) == taskKey,
+                  let loadedIcon else { return }
             self.fallbackIcon = loadedIcon
             self.fallbackIconKey = taskKey
             let loadedSquare = await GameIconProvider.loadSquareArt(for: game)
-            guard !Task.isCancelled, self.key(for: self.selectedGame) == taskKey else { return }
+            guard !Task.isCancelled,
+                  GameIconProvider.generation(for: game) == expectedGeneration,
+                  self.key(for: self.selectedGame) == taskKey else { return }
             self.squareArt = loadedSquare
             self.squareArtKey = taskKey
         }
         loadTask = task
         return task
+    }
+}
+
+@MainActor
+final class SameGameReplacementHost {
+    var publishedIcon: NSImage?
+    var publishedSquareArt: NSImage?
+    var lastOldIconResult: NSImage?
+    var lastOldSquareResult: NSImage?
+    var oldIconPublished = false
+    var oldSquarePublished = false
+
+    func startIconLoad(for game: PortedGame, isOld: Bool) -> Task<Void, Never> {
+        let expectedGeneration = GameIconProvider.generation(for: game)
+        return Task { @MainActor [weak self] in
+            let loaded = await GameIconProvider.loadIcon(for: game)
+            guard let self else { return }
+            if isOld { self.lastOldIconResult = loaded }
+            guard !Task.isCancelled,
+                  GameIconProvider.generation(for: game) == expectedGeneration,
+                  let loaded else { return }
+            self.publishedIcon = loaded
+            if isOld { self.oldIconPublished = true }
+        }
+    }
+
+    func startSquareLoad(for game: PortedGame, isOld: Bool) -> Task<Void, Never> {
+        let expectedGeneration = GameIconProvider.generation(for: game)
+        return Task { @MainActor [weak self] in
+            let loaded = await GameIconProvider.loadSquareArt(for: game)
+            guard let self else { return }
+            if isOld { self.lastOldSquareResult = loaded }
+            guard !Task.isCancelled,
+                  GameIconProvider.generation(for: game) == expectedGeneration else { return }
+            self.publishedSquareArt = loaded
+            if isOld { self.oldSquarePublished = true }
+        }
     }
 }
 
@@ -294,9 +344,13 @@ final class DetailSelectionHost {
         let iconProbe = probe.snapshot()
         require(iconProbe.background == 1 && iconProbe.main == 0,
                 "loadIcon decodes .app bundle icon off the main thread")
-        let iconRepMax = downsampledIcon.representations.first.map { max($0.pixelsWide, $0.pixelsHigh) } ?? 0
-        require(max(downsampledIcon.size.width, downsampledIcon.size.height) <= 256 && iconRepMax <= 256 && iconRepMax > 0,
-                "loadIcon respects explicit maxPixelSize (\(iconRepMax) px)")
+        if let downsampledIcon {
+            let iconRepMax = downsampledIcon.representations.first.map { max($0.pixelsWide, $0.pixelsHigh) } ?? 0
+            require(max(downsampledIcon.size.width, downsampledIcon.size.height) <= 256 && iconRepMax <= 256 && iconRepMax > 0,
+                    "loadIcon respects explicit maxPixelSize (\(iconRepMax) px)")
+        } else {
+            require(false, "loadIcon should decode .app bundle icon when not superseded")
+        }
         require(GameIconProvider.cachedIcon(for: largeGame) != nil,
                 "warm cachedIcon returns the decoded icon immediately")
         GameIconProvider.forget(largeGame)
@@ -416,19 +470,21 @@ final class DetailSelectionHost {
             gate.blockIfArmed()
         }
 
+        func waitForGate(_ gate: SelectionGate) async throws -> Bool {
+            let enteredDeadline = Date().addingTimeInterval(5)
+            while Date() < enteredDeadline {
+                if gate.entered.wait(timeout: .now()) == .success {
+                    return true
+                }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+            return false
+        }
+
         let selectionHost = DetailSelectionHost(game: selectA)
         gate.arm()
         let taskA = selectionHost.select(selectA)
-        let enteredDeadline = Date().addingTimeInterval(5)
-        var entered = false
-        while Date() < enteredDeadline {
-            if gate.entered.wait(timeout: .now()) == .success {
-                entered = true
-                break
-            }
-            try await Task.sleep(nanoseconds: 2_000_000)
-        }
-        require(entered, "Game A async decode entered background worker")
+        require(try await waitForGate(gate), "Game A async decode entered background worker")
 
         // Switch selection to Game B while Game A's decode is still in flight
         let taskB = selectionHost.select(selectB)
@@ -451,8 +507,138 @@ final class DetailSelectionHost {
                 && rgb(selectionHost.resolvedSquareArt) == expectedColorB,
                 "stale Game A completion does not publish Game A artwork over Game B")
 
+        // 7. Overlapping old decode vs same-game icon replacement (Change Artwork return)
+        // 7a. loadIcon: old decode holds RED pixels while icon is replaced with BLUE + forget(_:)
+        let replaceIconApp = root.appendingPathComponent("ReplaceIcon.app")
+        try FileManager.default.createDirectory(
+            at: replaceIconApp.appendingPathComponent("Contents/Resources"),
+            withIntermediateDirectories: true
+        )
+        let replacePlist = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleIconFile": "AppIcon"],
+            format: .xml,
+            options: 0
+        )
+        try replacePlist.write(to: replaceIconApp.appendingPathComponent("Contents/Info.plist"))
+        let replaceIconURL = replaceIconApp.appendingPathComponent("Contents/Resources/AppIcon.icns")
+        try smallPNG.write(to: replaceIconURL)
+        let replaceIconGame = PortedGame(name: "Replace Icon", url: replaceIconApp,
+                                         platform: .macApp, sizeBytes: 0, modificationDate: Date(),
+                                         titleId: "0100660000000001")
+
+        let replaceHost = SameGameReplacementHost()
+        gate.arm()
+        let oldIconTask = replaceHost.startIconLoad(for: replaceIconGame, isOld: true)
+        require(try await waitForGate(gate), "old loadIcon decoded RED icon and paused before publication")
+
+        try bluePNG.write(to: replaceIconURL)
+        GameIconProvider.forget(replaceIconGame)
+        let newIconTask = replaceHost.startIconLoad(for: replaceIconGame, isOld: false)
+        await newIconTask.value
+        let freshIconColor = rgb(replaceHost.publishedIcon)
+        require(freshIconColor == expectedColorB
+                && rgb(GameIconProvider.cachedIcon(for: replaceIconGame)) == expectedColorB,
+                "new loadIcon publishes BLUE icon to cache and UI after forget")
+
+        gate.release.signal()
+        await oldIconTask.value
+        require(replaceHost.lastOldIconResult == nil && !replaceHost.oldIconPublished,
+                "superseded old loadIcon is rejected before UI publication")
+        require(rgb(GameIconProvider.cachedIcon(for: replaceIconGame)) == expectedColorB
+                && rgb(replaceHost.publishedIcon) == expectedColorB,
+                "superseded old loadIcon does not overwrite fresh BLUE icon in cache or UI")
+
+        // 7b. loadSquareArt: old decode holds RED pixels while icon is replaced with BLUE + forget(_:)
+        let replaceSquareApp = root.appendingPathComponent("ReplaceSquare.app")
+        try FileManager.default.createDirectory(
+            at: replaceSquareApp.appendingPathComponent("Contents/Resources"),
+            withIntermediateDirectories: true
+        )
+        try replacePlist.write(to: replaceSquareApp.appendingPathComponent("Contents/Info.plist"))
+        let replaceSquareURL = replaceSquareApp.appendingPathComponent("Contents/Resources/AppIcon.icns")
+        try smallPNG.write(to: replaceSquareURL)
+        let replaceSquareGame = PortedGame(name: "Replace Square", url: replaceSquareApp,
+                                           platform: .macApp, sizeBytes: 0, modificationDate: Date(),
+                                           titleId: "0100660000000002")
+
+        let squareHost = SameGameReplacementHost()
+        gate.arm()
+        let oldSquareTask = squareHost.startSquareLoad(for: replaceSquareGame, isOld: true)
+        require(try await waitForGate(gate), "old loadSquareArt decoded RED icon and paused before publication")
+
+        try bluePNG.write(to: replaceSquareURL)
+        GameIconProvider.forget(replaceSquareGame)
+        let newSquareTask = squareHost.startSquareLoad(for: replaceSquareGame, isOld: false)
+        await newSquareTask.value
+        require(rgb(squareHost.publishedSquareArt) == expectedColorB
+                && rgb(GameIconProvider.cachedSquareArt(for: replaceSquareGame)) == expectedColorB,
+                "new loadSquareArt publishes BLUE icon to cache and UI after forget")
+
+        gate.release.signal()
+        await oldSquareTask.value
+        require(squareHost.lastOldSquareResult == nil && !squareHost.oldSquarePublished,
+                "superseded old loadSquareArt is rejected before UI publication")
+        require(rgb(GameIconProvider.cachedSquareArt(for: replaceSquareGame)) == expectedColorB
+                && rgb(squareHost.publishedSquareArt) == expectedColorB,
+                "superseded old loadSquareArt does not overwrite fresh BLUE icon in cache or UI")
+
+        // 7c. loadSquareArt miss-before-new-load: old miss completing after forget must not reinsert miss
+        let missReplaceID = "0100660000000003"
+        let missReplaceFolder = workspace.appendingPathComponent("\(missReplaceID)_build/extract/v0")
+        try FileManager.default.createDirectory(at: missReplaceFolder, withIntermediateDirectories: true)
+        var missReplaceGame = PortedGame(name: "Miss Replace", url: root.appendingPathComponent("miss-replace"),
+                                         platform: .macApp, sizeBytes: 0, modificationDate: Date(),
+                                         titleId: missReplaceID)
+        missReplaceGame.workspacePath = workspace.path
+
+        let missBeforeHost = SameGameReplacementHost()
+        gate.arm()
+        let oldMissTask = missBeforeHost.startSquareLoad(for: missReplaceGame, isOld: true)
+        require(try await waitForGate(gate), "old loadSquareArt miss paused before cache write")
+
+        try bluePNG.write(to: missReplaceFolder.appendingPathComponent("icon.jpg"))
+        GameIconProvider.forget(missReplaceGame)
+        gate.release.signal()
+        await oldMissTask.value
+        require(!missBeforeHost.oldSquarePublished,
+                "superseded old miss does not publish to UI")
+
+        let loadedAfterSupersededMiss = await GameIconProvider.loadSquareArt(for: missReplaceGame)
+        require(rgb(loadedAfterSupersededMiss) == expectedColorB
+                && rgb(GameIconProvider.cachedSquareArt(for: missReplaceGame)) == expectedColorB,
+                "superseded old miss does not poison artMisses after forget")
+
+        // 7d. loadSquareArt miss-after-new-load: old miss completing after fresh BLUE icon must not poison cache or UI
+        let missRaceID = "0100660000000004"
+        let missRaceFolder = workspace.appendingPathComponent("\(missRaceID)_build/extract/v0")
+        try FileManager.default.createDirectory(at: missRaceFolder, withIntermediateDirectories: true)
+        var missRaceGame = PortedGame(name: "Miss Race", url: root.appendingPathComponent("miss-race"),
+                                      platform: .macApp, sizeBytes: 0, modificationDate: Date(),
+                                      titleId: missRaceID)
+        missRaceGame.workspacePath = workspace.path
+
+        let missAfterHost = SameGameReplacementHost()
+        gate.arm()
+        let oldMissRaceTask = missAfterHost.startSquareLoad(for: missRaceGame, isOld: true)
+        require(try await waitForGate(gate), "old loadSquareArt miss (race) paused before cache write")
+
+        try bluePNG.write(to: missRaceFolder.appendingPathComponent("icon.jpg"))
+        GameIconProvider.forget(missRaceGame)
+        let newMissRaceTask = missAfterHost.startSquareLoad(for: missRaceGame, isOld: false)
+        await newMissRaceTask.value
+        require(rgb(missAfterHost.publishedSquareArt) == expectedColorB
+                && rgb(GameIconProvider.cachedSquareArt(for: missRaceGame)) == expectedColorB,
+                "new loadSquareArt publishes BLUE icon while old miss is still in flight")
+
+        gate.release.signal()
+        await oldMissRaceTask.value
+        require(!missAfterHost.oldSquarePublished
+                && rgb(missAfterHost.publishedSquareArt) == expectedColorB
+                && rgb(GameIconProvider.cachedSquareArt(for: missRaceGame)) == expectedColorB,
+                "late old miss does not overwrite fresh BLUE square art in cache or UI")
+
         if failures > 0 { exit(1) }
-        print("Icon cache checks passed: cache-only reads, off-main-thread 512 px decoding, bounded eviction, selection-switch safety, and benchmark verified.")
+        print("Icon cache checks passed: cache-only reads, off-main-thread 512 px decoding, bounded eviction, selection-switch safety, same-game generation invalidation, and benchmark verified.")
     }
 }
 '''

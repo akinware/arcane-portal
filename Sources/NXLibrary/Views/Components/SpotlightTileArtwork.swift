@@ -34,7 +34,7 @@ struct SpotlightTileArtwork: View {
     private var automaticKey: NSString { "nxnative|\(game.id)" as NSString }
 
     private var iconStateKey: String {
-        "\(game.uniqueKey)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)"
+        "\(game.uniqueKey)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)|\(GameIconProvider.generation(for: game))"
     }
 
     private func pickKey(_ url: URL) -> NSString {
@@ -90,9 +90,10 @@ struct SpotlightTileArtwork: View {
         .frame(width: side, height: side)
         .clipped()
         .preference(key: TileArtPendingKey.self, value: settled ? 0 : 1)
-        .task(id: "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)") {
+        .task(id: "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)|\(GameIconProvider.generation(for: game))") {
             defer { if !settled { settled = true } }
             let stateKey = iconStateKey
+            let expectedGeneration = GameIconProvider.generation(for: game)
             if let url = picks.url(titleID: personalizations.nxnativeKey(for: game), slot: .icon) {
                 let key = pickKey(url)
                 let decoded: NSImage?
@@ -108,7 +109,7 @@ struct SpotlightTileArtwork: View {
             loadedPickKey = nil
             if ownIconFirst {
                 let own = await GameIconProvider.loadSquareArt(for: game)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
                 ownArt = own
                 loadedOwnKey = stateKey
                 if own != nil { return }
@@ -123,7 +124,7 @@ struct SpotlightTileArtwork: View {
                 return
             }
             if let loaded = await loadIcon() {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
                 TileArtMemo.store(loaded, for: key)
                 withAnimation(.easeInOut(duration: 0.2)) {
                     better = loaded
@@ -131,11 +132,13 @@ struct SpotlightTileArtwork: View {
                 }
                 return
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
             better = nil
             loadedAutomaticKey = nil
             let fallback = await GameIconProvider.loadIcon(for: game)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled,
+                  GameIconProvider.generation(for: game) == expectedGeneration,
+                  let fallback else { return }
             fallbackIcon = fallback
             loadedFallbackKey = stateKey
         }

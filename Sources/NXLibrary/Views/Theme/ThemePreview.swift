@@ -26,7 +26,7 @@ struct ThemePreview: View {
     @State private var videoReady = false
 
     private var previewKey: [String] {
-        games.prefix(6).map { "\($0.uniqueKey)|\($0.url.path)|\($0.workspacePath ?? "")" }
+        games.prefix(6).map { "\($0.uniqueKey)|\($0.url.path)|\($0.workspacePath ?? "")|\(GameIconProvider.generation(for: $0))" }
     }
 
     var body: some View {
@@ -72,16 +72,20 @@ struct ThemePreview: View {
         .task(id: previewKey) {
             let key = previewKey
             let previewGames = Array(games.prefix(6))
+            let expectedGenerations = previewGames.map { GameIconProvider.generation(for: $0) }
             var loaded: [NSImage] = []
             loaded.reserveCapacity(previewGames.count)
-            for game in previewGames {
-                let image: NSImage
+            for (game, expectedGeneration) in zip(previewGames, expectedGenerations) {
+                let image: NSImage?
                 if let square = await GameIconProvider.loadSquareArt(for: game) {
                     image = square
                 } else {
+                    guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
                     image = await GameIconProvider.loadIcon(for: game)
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled,
+                      GameIconProvider.generation(for: game) == expectedGeneration,
+                      let image else { return }
                 loaded.append(image)
             }
             guard !Task.isCancelled else { return }

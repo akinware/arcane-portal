@@ -14,8 +14,46 @@ enum GameIconProvider {
     static let missCacheCountLimit = 500
     static let defaultMaxPixelSize = 512
 
-    /// Test hook invoked inside detached decode tasks so verification checks can assert `!Thread.isMainThread`.
+    /// Test hook invoked inside detached decode tasks after decoding and before publication so verification
+    /// checks can assert `!Thread.isMainThread` and deterministically gate overlapping old/new decodes.
     static var onBackgroundDecode: (@Sendable () -> Void)?
+
+    private final class GenerationState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var generations: [String: UInt64] = [:]
+
+        func generation(for key: String) -> UInt64 {
+            lock.lock()
+            defer { lock.unlock() }
+            return generations[key, default: 0]
+        }
+
+        func read<T>(for key: String, lookup: () -> T?) -> (value: T?, generation: UInt64) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (lookup(), generations[key, default: 0])
+        }
+
+        @discardableResult
+        func invalidate(key: String, cleanup: () -> Void) -> UInt64 {
+            lock.lock()
+            defer { lock.unlock() }
+            let next = generations[key, default: 0] &+ 1
+            generations[key] = next
+            cleanup()
+            return next
+        }
+
+        func commitIfCurrent(generation: UInt64, for key: String, write: () -> Void) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard generations[key, default: 0] == generation else { return false }
+            write()
+            return true
+        }
+    }
+
+    private static let state = GenerationState()
 
     private static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
@@ -52,6 +90,12 @@ enum GameIconProvider {
         return width * height * 4
     }
 
+    /// Monotonic per-game generation bumped by `forget(_:)` so superseded in-flight decodes cannot publish
+    /// stale icons or misses to the shared caches or UI.
+    static func generation(for game: PortedGame) -> UInt64 {
+        state.generation(for: game.uniqueKey)
+    }
+
     /// Zero-I/O in-memory lookup for the game's cached fallback icon.
     static func cachedIcon(for game: PortedGame) -> NSImage? {
         cache.object(forKey: game.uniqueKey as NSString)
@@ -62,18 +106,28 @@ enum GameIconProvider {
         artCache.object(forKey: game.uniqueKey as NSString)
     }
 
-    /// The app's icon changed (`AppIconWriter`): read it again.
+    /// The app's icon changed (`AppIconWriter`): advance the key's generation so any in-flight
+    /// detached decodes are rejected, and drop current cached icons and misses.
     static func forget(_ game: PortedGame) {
-        cache.removeObject(forKey: game.uniqueKey as NSString)
-        artCache.removeObject(forKey: game.uniqueKey as NSString)
-        artMisses.removeObject(forKey: missKey(game))
+        let cacheKey = game.uniqueKey
+        let nsKey = cacheKey as NSString
+        let miss = missKey(game)
+        state.invalidate(key: cacheKey) {
+            cache.removeObject(forKey: nsKey)
+            artCache.removeObject(forKey: nsKey)
+            artMisses.removeObject(forKey: miss)
+        }
     }
 
     /// Loads the game's icon off the main thread: `.app` bundle via `Contents/Info.plist`,
     /// then extracted `icon.jpg`, then `NSWorkspace.shared.icon(forFile:)`.
-    static func loadIcon(for game: PortedGame, maxPixelSize: Int = defaultMaxPixelSize) async -> NSImage {
-        let key = game.uniqueKey as NSString
-        if let cached = cache.object(forKey: key) { return cached }
+    /// Returns `nil` if `forget(_:)` invalidated this game while decoding was in flight.
+    static func loadIcon(for game: PortedGame, maxPixelSize: Int = defaultMaxPixelSize) async -> NSImage? {
+        let cacheKey = game.uniqueKey
+        let nsKey = cacheKey as NSString
+        let initial = state.read(for: cacheKey) { cache.object(forKey: nsKey) }
+        if let cached = initial.value { return cached }
+        let expectedGeneration = initial.generation
 
         let appURL = game.url
         let workspacePath = game.workspacePath
@@ -81,32 +135,52 @@ enum GameIconProvider {
         let hook = onBackgroundDecode
 
         let resolved: NSImage = await Task.detached(priority: .utility) {
-            hook?()
+            let image: NSImage
             if let cgImage = Self.decodeAppBundleIcon(at: appURL, requireInfoPlist: true, maxPixelSize: maxPixelSize) {
-                return Self.makeImage(from: cgImage)
+                image = Self.makeImage(from: cgImage)
+            } else if let workspacePath, let titleId, !titleId.isEmpty,
+                      let cgImage = Self.decodeThumbnail(
+                          at: URL(fileURLWithPath: workspacePath)
+                              .appendingPathComponent("\(titleId)_build/extract/v0/icon.jpg"),
+                          maxPixelSize: maxPixelSize
+                      ) {
+                image = Self.makeImage(from: cgImage)
+            } else {
+                image = NSWorkspace.shared.icon(forFile: appURL.path)
             }
-            if let workspacePath, let titleId, !titleId.isEmpty {
-                let extracted = URL(fileURLWithPath: workspacePath)
-                    .appendingPathComponent("\(titleId)_build/extract/v0/icon.jpg")
-                if let cgImage = Self.decodeThumbnail(at: extracted, maxPixelSize: maxPixelSize) {
-                    return Self.makeImage(from: cgImage)
-                }
-            }
-            return NSWorkspace.shared.icon(forFile: appURL.path)
+            hook?()
+            return image
         }.value
 
-        cache.setObject(resolved, forKey: key, cost: imageCost(resolved))
-        return resolved
+        let committed = state.commitIfCurrent(generation: expectedGeneration, for: cacheKey) {
+            cache.setObject(resolved, forKey: nsKey, cost: imageCost(resolved))
+        }
+        return committed ? resolved : nil
     }
 
     /// Loads the game's own square icon art off the main thread, full bleed: the built app's
     /// icon file (`Contents/Info.plist` -> `CFBundleIconFile`, defaulting to `AppIcon.icns`),
-    /// else the icon nxnative extracted into the workspace. Nil when neither exists.
+    /// else the icon nxnative extracted into the workspace. Nil when neither exists or when
+    /// `forget(_:)` superseded this decode while in flight.
     static func loadSquareArt(for game: PortedGame, maxPixelSize: Int = defaultMaxPixelSize) async -> NSImage? {
-        let key = game.uniqueKey as NSString
-        if let cached = artCache.object(forKey: key) { return cached }
+        let cacheKey = game.uniqueKey
+        let nsKey = cacheKey as NSString
         let miss = missKey(game)
-        if artMisses.object(forKey: miss) != nil { return nil }
+        enum SquareCacheLookup {
+            case hit(NSImage)
+            case miss
+        }
+        let initial = state.read(for: cacheKey) { () -> SquareCacheLookup? in
+            if let cached = artCache.object(forKey: nsKey) { return .hit(cached) }
+            if artMisses.object(forKey: miss) != nil { return .miss }
+            return nil
+        }
+        switch initial.value {
+        case .hit(let cached): return cached
+        case .miss: return nil
+        case nil: break
+        }
+        let expectedGeneration = initial.generation
 
         let appURL = game.url
         let workspacePath = game.workspacePath
@@ -114,26 +188,30 @@ enum GameIconProvider {
         let hook = onBackgroundDecode
 
         let decoded: CGImage? = await Task.detached(priority: .utility) {
-            hook?()
+            let image: CGImage?
             if let cgImage = Self.decodeAppBundleIcon(at: appURL, requireInfoPlist: false, maxPixelSize: maxPixelSize) {
-                return cgImage
-            }
-            if let workspacePath, let titleId, !titleId.isEmpty {
+                image = cgImage
+            } else if let workspacePath, let titleId, !titleId.isEmpty {
                 let extracted = URL(fileURLWithPath: workspacePath)
                     .appendingPathComponent("\(titleId)_build/extract/v0/icon.jpg")
-                if let cgImage = Self.decodeThumbnail(at: extracted, maxPixelSize: maxPixelSize) {
-                    return cgImage
-                }
+                image = Self.decodeThumbnail(at: extracted, maxPixelSize: maxPixelSize)
+            } else {
+                image = nil
             }
-            return nil
+            hook?()
+            return image
         }.value
 
         if let decoded {
             let image = makeImage(from: decoded)
-            artCache.setObject(image, forKey: key, cost: imageCost(image))
-            return image
+            let committed = state.commitIfCurrent(generation: expectedGeneration, for: cacheKey) {
+                artCache.setObject(image, forKey: nsKey, cost: imageCost(image))
+            }
+            return committed ? image : nil
         } else {
-            artMisses.setObject(NSNull(), forKey: miss)
+            _ = state.commitIfCurrent(generation: expectedGeneration, for: cacheKey) {
+                artMisses.setObject(NSNull(), forKey: miss)
+            }
             return nil
         }
     }

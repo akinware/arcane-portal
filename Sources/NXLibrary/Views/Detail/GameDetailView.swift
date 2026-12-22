@@ -138,7 +138,7 @@ struct GameDetailView: View {
     }
 
     private var fallbackIconTaskKey: String {
-        "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)"
+        "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)|\(GameIconProvider.generation(for: game))"
     }
 
     private var resolvedFallbackIcon: NSImage? {
@@ -213,8 +213,11 @@ struct GameDetailView: View {
         }
         .task(id: fallbackIconTaskKey) {
             let taskKey = fallbackIconTaskKey
+            let expectedGeneration = GameIconProvider.generation(for: game)
             let loaded = await GameIconProvider.loadIcon(for: game)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled,
+                  GameIconProvider.generation(for: game) == expectedGeneration,
+                  let loaded else { return }
             fallbackIcon = loaded
             fallbackIconKey = taskKey
         }

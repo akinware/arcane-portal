@@ -78,7 +78,8 @@ struct AddGameStepThreeView: View {
                     if let artwork {
                         SpotlightTileArtwork(game: game, side: side, artwork: artwork, ownIconFirst: true)
                     } else {
-                        let tileKey = "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")"
+                        let expectedGeneration = GameIconProvider.generation(for: game)
+                        let tileKey = "\(game.id)|\(game.url.path)|\(game.workspacePath ?? "")|\(expectedGeneration)"
                         let resolved = GameIconProvider.cachedSquareArt(for: game)
                             ?? GameIconProvider.cachedIcon(for: game)
                             ?? (fallbackTileKey == tileKey ? fallbackTileImage : nil)
@@ -91,13 +92,16 @@ struct AddGameStepThreeView: View {
                             }
                         }
                         .task(id: tileKey) {
-                            let image: NSImage
+                            let image: NSImage?
                             if let square = await GameIconProvider.loadSquareArt(for: game) {
                                 image = square
                             } else {
+                                guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
                                 image = await GameIconProvider.loadIcon(for: game)
                             }
-                            guard !Task.isCancelled else { return }
+                            guard !Task.isCancelled,
+                                  GameIconProvider.generation(for: game) == expectedGeneration,
+                                  let image else { return }
                             fallbackTileImage = image
                             fallbackTileKey = tileKey
                         }

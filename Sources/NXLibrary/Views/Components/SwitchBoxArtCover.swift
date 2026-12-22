@@ -107,7 +107,7 @@ struct SwitchBoxArtCover: View {
     private var coverCacheKey: NSString { "box|\(game.id)|\(picks.revision)" as NSString }
 
     private var composedArtKey: String {
-        "\(game.uniqueKey)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)"
+        "\(game.uniqueKey)|\(game.url.path)|\(game.workspacePath ?? "")|\(picks.revision)|\(GameIconProvider.generation(for: game))"
     }
 
     private func loadCover() async {
@@ -137,23 +137,27 @@ struct SwitchBoxArtCover: View {
     /// The banner and Title DB icon for the composed cover (both cached on disk).
     private func loadComposedArt() async {
         let artKey = composedArtKey
+        let expectedGeneration = GameIconProvider.generation(for: game)
         if let own = await GameIconProvider.loadSquareArt(for: game) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
             icon = own
             loadedIconKey = artKey
         } else {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
             if let titleId = game.titleId,
                let url = await artwork.automaticIcon(titleID: titleId, name: game.name),
                !Task.isCancelled,
+               GameIconProvider.generation(for: game) == expectedGeneration,
                let decoded = await GameArtLoader.decode(at: url, maxPixelSize: 512) {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
                 icon = decoded
                 loadedIconKey = artKey
             } else {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, GameIconProvider.generation(for: game) == expectedGeneration else { return }
                 let fallback = await GameIconProvider.loadIcon(for: game)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled,
+                      GameIconProvider.generation(for: game) == expectedGeneration,
+                      let fallback else { return }
                 icon = fallback
                 loadedIconKey = artKey
             }

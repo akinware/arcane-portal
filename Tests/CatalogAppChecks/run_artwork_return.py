@@ -96,10 +96,11 @@ extension EnvironmentValues {
 @MainActor enum GameIconProvider {
     static let generic = NSImage(size: NSSize(width: 32, height: 32))
     static var own: NSImage?
+    static func generation(for game: PortedGame) -> UInt64 { 0 }
     static func cachedSquareArt(for game: PortedGame) -> NSImage? { own }
     static func cachedIcon(for game: PortedGame) -> NSImage? { nil }
     static func loadSquareArt(for game: PortedGame, maxPixelSize: Int = 512) async -> NSImage? { own }
-    static func loadIcon(for game: PortedGame, maxPixelSize: Int = 512) async -> NSImage { generic }
+    static func loadIcon(for game: PortedGame, maxPixelSize: Int = 512) async -> NSImage? { generic }
 }
 @MainActor enum AppViewModel { static var automaticIconArtwork: ArtworkStore { Fixture.artwork } }
 @MainActor enum OnlineArtwork {
