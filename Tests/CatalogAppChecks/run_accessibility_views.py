@@ -132,8 +132,10 @@ struct SeleneShades: View {
 }
 
 enum GameIconProvider {
-    static func squareArt(for game: PortedGame) -> NSImage? { nil }
-    static func icon(for game: PortedGame) -> NSImage { NSImage(size: NSSize(width: 64, height: 64)) }
+    // The layout fixture supplies fixed artwork and does not invalidate it.
+    static func generation(for game: PortedGame) -> UInt64 { 0 }
+    static func loadSquareArt(for game: PortedGame) async -> NSImage? { nil }
+    static func loadIcon(for game: PortedGame) async -> NSImage? { NSImage(size: NSSize(width: 64, height: 64)) }
 }
 
 enum PromptButton { case a, b }

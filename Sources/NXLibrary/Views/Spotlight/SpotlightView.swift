@@ -345,8 +345,14 @@ struct SpotlightView: View {
         )
     }
 
-    /// The library, the filter, the selection and the page.
+    /// Keep each observer group a separate expression for the SwiftUI type checker.
     private func libraryChanges(on content: some View) -> some View {
+        let query = libraryQueryChanges(on: content)
+        let selection = librarySelectionChanges(on: query)
+        return libraryPageChanges(on: selection)
+    }
+
+    private func libraryQueryChanges(on content: some View) -> some View {
         content
         .onChange(of: viewModel.catalogGames) { gamesChanged() }
         .onChange(of: viewModel.catalogSourceConfigurations) { gamesChanged() }
@@ -361,6 +367,10 @@ struct SpotlightView: View {
         .onChange(of: sort) { reconcile() }
         .onChange(of: settings.settings.visibleSpotlightCards) { reconcile() }
         .onChange(of: settings.settings.spotlightOrder) { reconcile() }
+    }
+
+    private func librarySelectionChanges(on content: some View) -> some View {
+        content
         .onChange(of: viewModel.spotlight.selectedKey) {
             aboutExpanded = false
             selectionChanged()
@@ -372,6 +382,10 @@ struct SpotlightView: View {
             syncPage()
             startModsOnline(focus)
         }
+    }
+
+    private func libraryPageChanges(on content: some View) -> some View {
+        content
         // Game options (its Mods panel) closing, or Arcane coming back from Finder, re-reads the mods.
         .onChange(of: !viewModel.isGameOptionsOpen) { _, closed in if closed { reloadMods() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reloadMods() }
