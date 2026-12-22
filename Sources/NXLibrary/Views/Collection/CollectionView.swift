@@ -11,6 +11,8 @@ import ArcanePorting
 /// The art and the row reach the window edges.
 struct CollectionView: View {
     @ObservedObject var viewModel: AppViewModel
+    /// Collection selection and shared library filter (`LibrarySelectionStore`), isolated from `AppViewModel`.
+    @ObservedObject var librarySelection: LibrarySelectionStore
     /// The Nintendo store's data (`StoreMetadataModel`): descriptions, screenshots and names shown here.
     @ObservedObject var store: StoreMetadataModel
     @ObservedObject var router: AppRouter
@@ -34,6 +36,7 @@ struct CollectionView: View {
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
                 playSessions: PlaySessionStore, artwork: ArtworkStore) {
         self.viewModel = viewModel
+        self.librarySelection = viewModel.librarySelectionStore
         self.store = viewModel.store
         self.router = router
         self.settings = settings
@@ -44,16 +47,15 @@ struct CollectionView: View {
     // MARK: - Model
 
     /// The filter is shared with Spotlight.
-    var filter: LibraryFilter { viewModel.librarySelection.query.filter }
+    var filter: LibraryFilter { librarySelection.state.query.filter }
 
     var games: [CatalogGame] {
-        viewModel.librarySelection.query.applyCatalog(to: viewModel.visibleCatalogGames, history: playSessions)
+        viewModel.filteredCatalogGames(query: librarySelection.state.query, playSessions: playSessions)
     }
 
     /// The Windows games this tab shows, besides Steam games the library already has.
     var hubGames: [UnifiedHubGame] {
-        let existing = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existing,
+        viewModel.filteredHubGames(hub: hub, filter: filter,
                                    uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
@@ -169,13 +171,14 @@ struct CollectionView: View {
                 CollectionCoverRow(
                     games: games,
                     hubGames: hubGames,
-                    selectedID: viewModel.librarySelection.selectedGameID,
+                    selectedID: librarySelection.state.selectedGameID,
                     artwork: artwork,
                     boxArt: viewModel.boxArt,
                     boxArtIndexVersion: viewModel.boxArtIndexVersion,
                     officialName: { store.storeMetadata[$0.id]?.name },
                     needsMetadata: { store.loadStoreMetadata(for: $0) },
-                    tileLook: viewModel.portingTileLook,
+                    portingGameID: viewModel.portingGameID,
+                    portingProgress: viewModel.portingProgressStore,
                     onSelect: { select($0) },
                     onActivate: { id in select(id); activate(id) })
                     .offset(y: canvas.u(576))

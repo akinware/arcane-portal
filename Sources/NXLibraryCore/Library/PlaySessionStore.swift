@@ -15,6 +15,8 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
     public static let maxSessions = 200
     /// Each game whose session just started (not a duplicate start).
     public let starts = PassthroughSubject<UUID, Never>()
+    /// Monotonically incremented whenever sessions, carried totals, or external playtimes change.
+    public private(set) var historyRevision: UInt64 = 0
     public private(set) var loadError: String?
 
     /// Recent sessions, a bare `[PlaySession]` array as in every earlier version,
@@ -55,6 +57,7 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
         sessions.append(session)
         gameIndex[gameID, default: GameSessionIndex()].append(session)
         let folded = trim()
+        historyRevision &+= 1
         save(totals: folded)
         if announces { starts.send(gameID) }
         return true
@@ -82,7 +85,10 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
             ended.append(updated)
             gameIndex[gameID]?.markEnded(updated)
         }
-        if !ended.isEmpty { save() }
+        if !ended.isEmpty {
+            historyRevision &+= 1
+            save()
+        }
         return ended
     }
 
@@ -100,7 +106,10 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
             ended.append(updated)
             gameIndex[updated.gameID]?.markEnded(updated)
         }
-        if !ended.isEmpty { save() }
+        if !ended.isEmpty {
+            historyRevision &+= 1
+            save()
+        }
         return ended
     }
 
@@ -119,12 +128,18 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
                 changed = true
             }
         }
-        if changed { save() }
+        if changed {
+            historyRevision &+= 1
+            save()
+        }
     }
 
     /// Sets the external totals; publishes only a change.
     public func setExternal(_ values: [UUID: ExternalPlaytime]) {
-        if values != external { external = values }
+        if values != external {
+            external = values
+            historyRevision &+= 1
+        }
     }
 
     public func setTrimReferences(_ values: [UUID: Date]) { trimReferences = values }
@@ -260,15 +275,18 @@ public final class PlaySessionStore: ObservableObject, PlayHistory {
             }
         }
         rebuildIndex()
+        historyRevision &+= 1
         // No totals file: nothing was trimmed since carried totals began.
         guard fileManager.fileExists(atPath: totalsURL.path) else { return }
         do {
             let entries = try JSONDecoder().decode([CarriedEntry].self, from: Data(contentsOf: totalsURL))
             carried = Dictionary(entries.map { ($0.gameID, $0.playtime) },
                                  uniquingKeysWith: { first, _ in first })
+            historyRevision &+= 1
         } catch {
             carried = [:]
             loadError = error.localizedDescription
+            historyRevision &+= 1
         }
     }
 

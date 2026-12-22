@@ -16,6 +16,10 @@ import ArcanePorting
 /// rises to the top) and keeps going section by section; Up comes back.
 struct SpotlightView: View {
     @ObservedObject var viewModel: AppViewModel
+    /// Spotlight selection and page focus (`SpotlightSelectionStore`), isolated from `AppViewModel`.
+    @ObservedObject var spotlightSelection: SpotlightSelectionStore
+    /// Shared library filter (`LibrarySelectionStore`), isolated from `AppViewModel`.
+    @ObservedObject var librarySelection: LibrarySelectionStore
     /// The Setup (`SetupModel`): Rebuild follows the Metal gate.
     @ObservedObject var setup: SetupModel
     /// The Nintendo store's data (`StoreMetadataModel`): descriptions, screenshots and names shown here.
@@ -115,6 +119,8 @@ struct SpotlightView: View {
          playSessions: PlaySessionStore, runningGames: RunningGameMonitor,
          artwork: ArtworkStore, storeHost: ModStoreHost) {
         self.viewModel = viewModel
+        self.spotlightSelection = viewModel.spotlightStore
+        self.librarySelection = viewModel.librarySelectionStore
         self.setup = viewModel.setup
         self.store = viewModel.store
         self.router = router
@@ -130,7 +136,7 @@ struct SpotlightView: View {
 
     // MARK: - Model
 
-    var filter: LibraryFilter { viewModel.librarySelection.query.filter }
+    var filter: LibraryFilter { librarySelection.state.query.filter }
 
     /// The filtered, visible games, most recently played first.
     var games: [PortedGame] {
@@ -138,18 +144,17 @@ struct SpotlightView: View {
     }
 
     var rowGames: [CatalogGame] {
-        LibraryQuery(filter: filter).applyCatalog(to: viewModel.visibleCatalogGames, history: playSessions)
+        viewModel.filteredCatalogGames(query: LibraryQuery(filter: filter), playSessions: playSessions)
     }
 
     var filteredHubGames: [UnifiedHubGame] {
-        let existingSteamAppIDs = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existingSteamAppIDs,
+        viewModel.filteredHubGames(hub: hub, filter: filter,
                                    uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
     var selectedCatalogGame: CatalogGame? {
         guard case .game(let id) = selectedItem else { return nil }
-        return viewModel.visibleCatalogGames.first { $0.id == id }
+        return viewModel.visibleCatalogGamesByID[id]
     }
 
     var selectedHubGame: UnifiedHubGame? {
@@ -163,16 +168,16 @@ struct SpotlightView: View {
         let ids = games.map(\.id) + hubGames.map(\.id)
         return SpotlightRow.build(gameIDs: ids,
                                   enabledCards: settings.settings.visibleSpotlightCards,
-                                  order: viewModel.spotlight.lift?.order ?? settings.settings.spotlightOrder,
+                                  order: spotlightSelection.state.lift?.order ?? settings.settings.spotlightOrder,
                                   front: SpotlightRow.leaders(porting: viewModel.frontGameID,
                                                               downloads: viewModel.sessionDownloads.ids, row: ids))
     }
 
-    var selectedItem: SpotlightItem? { viewModel.spotlight.selectedItem(in: items) }
+    var selectedItem: SpotlightItem? { spotlightSelection.state.selectedItem(in: items) }
 
     var selectedGame: PortedGame? {
         guard case .game(let id) = selectedItem else { return nil }
-        return viewModel.libraryGames.first { $0.id == id }
+        return viewModel.libraryGamesByID[id]
     }
 
     /// Everything one render needs, computed once per body.
@@ -189,13 +194,12 @@ struct SpotlightView: View {
     }
 
     private func snapshot() -> Snapshot {
-        let visible = viewModel.visibleCatalogGames
-        let rowGames = LibraryQuery(filter: filter).applyCatalog(to: visible, history: playSessions)
+        let rowGames = viewModel.filteredCatalogGames(query: LibraryQuery(filter: filter), playSessions: playSessions)
         let hubGames = filteredHubGames
         let items = rowItems(for: rowGames, hubGames: hubGames)
-        let gamesByID = Dictionary(viewModel.libraryGames.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let item = viewModel.spotlight.selectedItem(in: items)
-        let catalog = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let gamesByID = viewModel.libraryGamesByID
+        let item = spotlightSelection.state.selectedItem(in: items)
+        let catalog = viewModel.visibleCatalogGamesByID
         let hubMap = hub.unifiedGamesByID
         let id: UUID?
         if case .game(let selected) = item { id = selected } else { id = nil }
@@ -228,7 +232,7 @@ struct SpotlightView: View {
     // The body is split in steps: one chain of every modifier is more than the type checker can solve in time.
     var body: some View {
         let model = snapshot()
-        tasks(model, on: events(on: libraryChanges(on: lifecycle(on: chrome(model, state: viewModel.spotlight)))))
+        tasks(model, on: events(on: libraryChanges(on: lifecycle(on: chrome(model, state: spotlightSelection.state)))))
     }
 
     private func chrome(_ model: Snapshot, state: SpotlightState) -> some View {

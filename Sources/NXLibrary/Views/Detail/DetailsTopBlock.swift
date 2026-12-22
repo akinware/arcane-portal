@@ -32,6 +32,9 @@ struct DetailsTopBlock: View {
     /// The pills follow the porting (`PortingPills`); any pill press goes to `onPill`.
     var pillSet: PortingPills = .normal
     var etaText: String? = nil
+    var portingProgress: PortingProgressStore? = nil
+    var isBuilding: Bool = false
+    var lastPortingFinishSeconds: TimeInterval? = nil
     var onPill: (Int) -> Void = { _ in }
     var onOpenLog: () -> Void = {}
 
@@ -111,7 +114,11 @@ struct DetailsTopBlock: View {
     @ViewBuilder private var note: some View {
         switch pillSet {
         case .porting:
-            if let etaText {
+            if let portingProgress {
+                PortingETAText(progressStore: portingProgress,
+                               isBuilding: isBuilding,
+                               lastFinishingSeconds: lastPortingFinishSeconds)
+            } else if let etaText {
                 Text(etaText).seleneFont(16).foregroundColor(SeleneTheme.ink75)
             }
         case .normalAfterFailure(let failure):

@@ -81,8 +81,19 @@ final class AppViewModel: ObservableObject {
 
     // MARK: - Library
     @Published private(set) var libraryGames: [PortedGame] = []
+    /// Cached lookup map kept in sync with `libraryGames` inside `applyCatalog`.
+    private(set) var libraryGamesByID: [UUID: PortedGame] = [:]
     @Published private(set) var catalogGames: [CatalogGame] = []
     @Published private(set) var catalogSourceConfigurations: [CatalogSourceConfiguration] = []
+    /// Memoized visible catalog games, lookup maps, and filtered rows.
+    let catalogProjection = CatalogProjectionCache()
+    struct HubProjectionKey: Equatable {
+        let hubRevision: UInt64
+        let catalogRevision: UInt64
+        let filter: LibraryFilter
+        let uninstalledSteam: Bool
+    }
+    var cachedHubProjection: (key: HubProjectionKey, games: [UnifiedHubGame])?
     @Published private(set) var personalizations = CatalogPersonalizations.empty
     /// Finished file operations whose catalog save must still be retried.
     @Published var catalogBuildRecoveries = CatalogBuildRecoveries()
@@ -166,8 +177,9 @@ final class AppViewModel: ObservableObject {
     /// that show it.
     private(set) lazy var store = StoreMetadataModel(app: self)
     @Published var isBuilding: Bool = false
-    /// The running (or just finished) porting folded into one overall fraction for the home.
-    @Published var portingProgress: PortingProgress? = nil
+    /// Live porting progress observed only by porting tile and ETA subviews.
+    let portingProgressStore = PortingProgressStore()
+    var portingProgress: PortingProgress? { portingProgressStore.progress }
     /// The game ported last in this session leads Spotlight's row until quit.
     @Published var frontGameID: UUID? = nil
     /// The Steam games seen downloading this session lead the row after it, until quit.
@@ -175,7 +187,8 @@ final class AppViewModel: ObservableObject {
     /// Spotlight's Delete on a failed porting asks first.
     @Published var gameToRemove: PortedGame? = nil
     @Published var removeGameFocus: SeleneConfirmButton = .cancel
-    @Published var logs: [LogEntry] = []
+    /// Bounded console log store observed only by ConsoleView and PortingLogBox.
+    let logs = ConsoleLogStore()
     /// The existing Selene dialog offers retrying the ready app, or closing it.
     @Published var gameWithInstallFailure: PortedGame? = nil
     @Published var installFailureFocus: SeleneConfirmButton = .cancel
@@ -193,9 +206,18 @@ final class AppViewModel: ObservableObject {
     }
 
     // MARK: - Navigation
-    @Published var librarySelection = LibrarySelectionState()
-    /// Spotlight's row selection and focus; lives here so it survives Details and back.
-    @Published var spotlight = SpotlightState()
+    /// Collection selection and shared library filter, observed only by home screens.
+    let librarySelectionStore = LibrarySelectionStore()
+    var librarySelection: LibrarySelectionState {
+        get { librarySelectionStore.state }
+        set { if librarySelectionStore.state != newValue { librarySelectionStore.state = newValue } }
+    }
+    /// Spotlight's row selection and focus; lives in its own store so cursor moves do not broadcast `AppViewModel.objectWillChange`.
+    let spotlightStore = SpotlightSelectionStore()
+    var spotlight: SpotlightState {
+        get { spotlightStore.state }
+        set { if spotlightStore.state != newValue { spotlightStore.state = newValue } }
+    }
     var router: AppRouter?
     /// GameTDB box covers for Collection and More like this.
     lazy var boxArt = BoxArtService(artwork: ArtworkStore(),
@@ -460,10 +482,13 @@ final class AppViewModel: ObservableObject {
         var downloads = sessionDownloads
         if downloads.note(document.games) { sessionDownloads = downloads }
         catalogSourceConfigurations = document.sources
+        catalogProjection.update(games: document.games, sources: document.sources)
         personalizations = CatalogPersonalizations(document: document)
-        libraryGames = document.nxnativeGames.sorted {
+        let sorted = document.nxnativeGames.sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
+        libraryGames = sorted
+        libraryGamesByID = Dictionary(sorted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     var cloudSavesPreferences = CloudSavesPreferences()

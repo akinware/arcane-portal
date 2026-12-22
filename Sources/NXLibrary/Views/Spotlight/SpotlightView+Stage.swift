@@ -81,7 +81,8 @@ extension SpotlightView {
                         hasGames: items.contains { if case .game = $0 { return true } else { return false } },
                         isReadingLibrary: viewModel.isScanningLibrary) ? filter : nil,
                     artwork: artwork,
-                    tileLook: viewModel.portingTileLook,
+                    portingGameID: viewModel.portingGameID,
+                    portingProgress: viewModel.portingProgressStore,
                     modsCover: storeHost.cover,
                     entrance: entrance,
                     onEntranceEnd: { finishEntrance() },
@@ -182,7 +183,9 @@ extension SpotlightView {
                         mutate { $0.pillIndex = index }
                     },
                     pillSet: viewModel.portingPills(game),
-                    etaText: viewModel.portingETAText,
+                    portingProgress: viewModel.portingProgressStore,
+                    isBuilding: viewModel.isBuilding,
+                    lastPortingFinishSeconds: viewModel.porting.lastPortingFinishSeconds,
                     onOpenLog: { viewModel.revealLog(for: game) }
                 )
                 .id(game.id)
@@ -317,7 +320,7 @@ extension SpotlightView {
             SpotlightCardInfoView(
                 card: card,
                 gameCount: visible.count,
-                installedCount: LibraryQuery(filter: .installed).applyCatalog(to: visible, history: playSessions).count,
+                installedCount: viewModel.filteredCatalogGames(query: LibraryQuery(filter: .installed), playSessions: playSessions).count,
                 poolLabel: Self.poolLabel(settings.settings.surprisePool),
                 activity: summary,
                 topGames: top,

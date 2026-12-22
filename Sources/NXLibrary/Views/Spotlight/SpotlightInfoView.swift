@@ -22,8 +22,11 @@ struct SpotlightGameInfoView: View {
     let onHoverPill: (Int) -> Void
     /// The pills follow the porting (`PortingPills`).
     var pillSet: PortingPills = .normal
-    /// "About 8 min left" under the Porting pill.
+    /// "About 8 min left" under the Porting pill (fallback when no live progress store is passed).
     var etaText: String? = nil
+    var portingProgress: PortingProgressStore? = nil
+    var isBuilding: Bool = false
+    var lastPortingFinishSeconds: TimeInterval? = nil
     /// "Last porting failed · Open log".
     var onOpenLog: () -> Void = {}
 
@@ -84,7 +87,12 @@ struct SpotlightGameInfoView: View {
     @ViewBuilder private var note: some View {
         switch pillSet {
         case .porting:
-            if let etaText {
+            if let portingProgress {
+                PortingETAText(progressStore: portingProgress,
+                               isBuilding: isBuilding,
+                               lastFinishingSeconds: lastPortingFinishSeconds,
+                               animated: true)
+            } else if let etaText {
                 Text(etaText)
                     .seleneFont(16)
                     .foregroundColor(SeleneTheme.ink75)

@@ -7,10 +7,9 @@ extension AppViewModel {
     /// Returns nil when a Spotlight card is selected, a filter is empty, or no game matches the selection.
     @MainActor
     var currentFocusedPlayedGame: PlayedGame? {
-        let existingSteamAppIDs = Set(visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        let visibleWindows = GamePortConsoleModel.shared.visibleHubGames(
+        let visibleWindows = filteredHubGames(
+            hub: GamePortConsoleModel.shared,
             filter: librarySelection.query.filter,
-            besidesSteamAppIDs: existingSteamAppIDs,
             uninstalledSteam: settingsStore?.settings.showsUninstalledSteamGames ?? true
         )
         let windowsByID = Dictionary(visibleWindows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

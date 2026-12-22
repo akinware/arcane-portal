@@ -20,8 +20,11 @@ struct SpotlightRowView: View {
     var liftedKey: String? = nil
     let isEmptyFilter: LibraryFilter?
     let artwork: ArtworkStore
-    /// The porting look of a game's tile (`PortingTileLook`).
+    /// The porting look of a game's tile (`PortingTileLook`), used when no live progress store is passed.
     var tileLook: (PortedGame) -> PortingTileLook = { _ in .normal }
+    /// The game currently being ported, paired with `portingProgress` so only that tile observes progress updates.
+    var portingGameID: UUID? = nil
+    var portingProgress: PortingProgressStore? = nil
     /// Mods' art for the Mods card's face (up to four); empty draws Selene's own face.
     var modsCover: [URL] = []
     /// Spotlight's entrance (`SpotlightView+Entrance`): the tiles fly in from the centre while it plays.
@@ -202,9 +205,7 @@ struct SpotlightRowView: View {
                 switch item {
                 case .game(let id):
                     if let game = gamesByID[id] {
-                        SpotlightTileArtwork(game: game, side: side,
-                                             artwork: artwork, ownIconFirst: true)
-                            .portingLook(tileLook(game), cornerRadius: canvas.u(12))
+                        tileArtwork(for: game, side: side)
                             .frame(width: side, height: side)
                             .clipShape(face)
                     } else if let game = catalogGamesByID[id] {
@@ -240,6 +241,24 @@ struct SpotlightRowView: View {
         }
         .frame(width: side, height: side)
         .shadow(color: .black.opacity(0.55), radius: canvas.u(9))
+    }
+
+    @ViewBuilder
+    private func tileArtwork(for game: PortedGame, side: CGFloat) -> some View {
+        let base = SpotlightTileArtwork(game: game, side: side, artwork: artwork, ownIconFirst: true)
+        if let portingProgress, game.id == portingGameID {
+            base.modifier(PortingTileLookObserver(
+                game: game,
+                portingGameID: portingGameID,
+                progressStore: portingProgress,
+                cornerRadius: canvas.u(12)
+            ))
+        } else if portingProgress != nil {
+            base.portingLook(PortingTileLook.make(game: game, portingGameID: nil, progress: nil),
+                             cornerRadius: canvas.u(12))
+        } else {
+            base.portingLook(tileLook(game), cornerRadius: canvas.u(12))
+        }
     }
 
     private func title(of item: SpotlightItem) -> String {
