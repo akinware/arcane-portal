@@ -25,9 +25,11 @@ struct SeleneSwitch: View {
                         .frame(width: canvas.u(22), height: canvas.u(22))
                         .padding(canvas.u(4))
                 }
+                .frame(minWidth: 24, minHeight: 24)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(SeleneTheme.quick, value: isOn)
+        .seleneAnimation(SeleneTheme.quick, value: isOn)
         .accessibilityValue(isOn ? L10n.text("On", context: localization) : L10n.text("Off", context: localization))
         .accessibilityAddTraits(.isButton)
 
