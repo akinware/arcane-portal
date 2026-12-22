@@ -427,39 +427,84 @@ final class BoxArtServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(client.maxConcurrent, BoxArtService.secondaryBatchSize)
     }
 
-    func testLateRegionAndMissParallelBatchBenchmark() async throws {
-        let ms: UInt64 = 1_000_000
-        let zhURL = "https://art.gametdb.com/switch/coverHQ/ZH/AAAAA.jpg"
+    /// One controlled response wave per batch. A serial probe cannot pass the barrier,
+    /// and a request from any other batch is rejected before that wave can be released.
+    private actor BatchWaveClient: ArtworkHTTPClient {
+        let expected: [Set<String>]
+        let hit: String
+        let image: Data?
+        var completed: [Set<String>] = []
+        var unexpected: [String] = []
+        private var waiting: [String: CheckedContinuation<Bool, Never>] = [:]
+        private var stopped = false
 
-        // Late-region hit (ZH = 10th region): 100 ms per response -> 1000 ms serial baseline vs ~300 ms in 3 rounds.
-        let hitClient = DelayedRoutedClient()
-        hitClient.defaultDelay = 100 * ms
-        hitClient.routes[zhURL] = jpeg(width: 200, height: 320, color: .blue)
-        let (hitService, _, hitIndex) = try service(hitClient)
-        try hitIndex.save([zelda])
+        init(expected: [Set<String>], hit: String, image: Data?) {
+            self.expected = expected
+            self.hit = hit
+            self.image = image
+        }
 
-        let hitStart = Date()
-        let hitURL = await hitService.boxArt(titleID: "01007EF00011E000", names: [zelda.title])
-        let hitElapsed = Date().timeIntervalSince(hitStart)
-        XCTAssertNotNil(hitURL)
-        XCTAssertEqual(hitClient.requested.count, GameTDB.coverRegions.count)
-        XCTAssertLessThanOrEqual(hitClient.maxConcurrent, BoxArtService.secondaryBatchSize)
-        // Serial baseline for ZH (10 regions * 100 ms) is 1.0 s; 3 parallel rounds should finish well under 0.6 s.
-        XCTAssertLessThan(hitElapsed, 0.6, "expected 3 parallel rounds (~0.3s) instead of 10 serial hops (~1.0s), took \(hitElapsed)s")
+        func unblock() {
+            stopped = true
+            let pending = waiting
+            waiting = [:]
+            for continuation in pending.values { continuation.resume(returning: false) }
+        }
 
-        // Complete GameTDB miss + TheGamesDB search miss: 11 * 100 ms = 1.1 s serial vs ~0.4 s parallel.
-        let missClient = DelayedRoutedClient()
-        missClient.defaultDelay = 100 * ms
-        let (missService, _, missIndex) = try service(missClient)
-        try missIndex.save([zelda])
+        func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let url = request.url!
+            let key = url.host == "thegamesdb.net" && url.path == "/search.php" ? "fallback-search" : url.absoluteString
+            let released = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                guard !stopped else { continuation.resume(returning: false); return }
+                guard completed.count < expected.count, expected[completed.count].contains(key), waiting[key] == nil else {
+                    unexpected.append(key)
+                    unblock()
+                    continuation.resume(returning: false)
+                    return
+                }
+                waiting[key] = continuation
+                guard Set(waiting.keys) == expected[completed.count] else { return }
+                let wave = waiting
+                waiting = [:]
+                completed.append(Set(wave.keys))
+                for member in wave.values { member.resume(returning: true) }
+            }
+            let body = released && key == hit ? image : nil
+            return (body ?? Data(), HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200,
+                                                    httpVersion: nil, headerFields: nil)!)
+        }
+    }
 
-        let missStart = Date()
-        let missURL = await missService.boxArt(titleID: "01007EF00011E000", names: [zelda.title])
-        let missElapsed = Date().timeIntervalSince(missStart)
-        XCTAssertNil(missURL)
-        XCTAssertEqual(missClient.requested.count, GameTDB.coverRegions.count + 1)
-        XCTAssertLessThanOrEqual(missClient.maxConcurrent, BoxArtService.secondaryBatchSize)
-        XCTAssertLessThan(missElapsed, 0.7, "expected 3 GameTDB rounds + TheGamesDB search (~0.4s) instead of 11 serial hops (~1.1s), took \(missElapsed)s")
+    func testLateRegionAndMissCompleteInBoundedParallelWaves() async throws {
+        func cover(_ region: String) -> String { "https://art.gametdb.com/switch/coverHQ/\(region)/AAAAA.jpg" }
+        let gameTDB = [["US", "EN"], ["FR", "DE", "IT", "ES"], ["NL", "JA", "KO", "ZH"]]
+            .map { Set($0.map(cover)) }
+        let zh = cover("ZH")
+        for hasHit in [true, false] {
+            // Three GameTDB response waves (not ten serial trips), plus exactly
+            // one TheGamesDB search wave on a miss. The wait timeout is only a
+            // deadlock guard for a serial implementation, not a runner benchmark.
+            let expected = hasHit ? gameTDB : gameTDB + [Set(["fallback-search"])]
+            let client = BatchWaveClient(expected: expected, hit: zh,
+                                         image: hasHit ? jpeg(width: 200, height: 320, color: .blue) : nil)
+            let (boxArt, _, index) = try service(client)
+            try index.save([zelda])
+            let finished = expectation(description: "Box art finishes all \(expected.count) response waves")
+            let title = zelda.title
+            let work = Task {
+                let found = await boxArt.boxArt(titleID: "01007EF00011E000", names: [title])
+                finished.fulfill()
+                return found
+            }
+            await fulfillment(of: [finished], timeout: 8)
+            await client.unblock()
+            let url = await work.value
+            let observed = await client.completed
+            let unexpected = await client.unexpected
+            XCTAssertEqual(observed, expected)
+            XCTAssertTrue(unexpected.isEmpty, "Requests outside the active wave: \(unexpected)")
+            XCTAssertEqual(url != nil, hasHit)
+        }
     }
 
     func testConcurrentCallsForSameTitleDeduplicateInFlightRequests() async throws {
