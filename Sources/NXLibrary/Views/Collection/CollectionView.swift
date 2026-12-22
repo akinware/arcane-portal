@@ -26,11 +26,12 @@ struct CollectionView: View {
     /// Steam Play phases drive the A hint.
     @ObservedObject var steamPlayer = SteamPlayCoordinator.shared
     /// GamePort's Windows games, after the library's own (as on Spotlight).
-    @ObservedObject var hub = GamePortConsoleModel.shared
+    var hub = GamePortConsoleModel.shared
     /// A pick redraws a Windows game's backdrop.
     @ObservedObject var steamPicks = SteamPersonalizations.shared.artwork
     @State var keyMonitor: Any?
     @State var filterMenu: LibraryFilterMenuState?
+    @State var emptyActionFocus: EmptyLibraryAction = .initial
 
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
                 playSessions: PlaySessionStore, artwork: ArtworkStore) {
@@ -108,6 +109,8 @@ struct CollectionView: View {
     var hasAnyGame: Bool {
         !viewModel.visibleCatalogGames.isEmpty || !hub.visibleHubGames(besidesSteamAppIDs: []).isEmpty
     }
+
+    var isEmptyLibrary: Bool { !hasAnyGame && !viewModel.isScanningLibrary }
 
     var selectedHubGame: UnifiedHubGame? {
         guard let id = viewModel.librarySelection.selectedGameID else { return nil }
@@ -321,10 +324,18 @@ struct CollectionView: View {
                 Text(L10n.text("Choose game files or find your existing apps."))
                     .seleneFont(19).foregroundColor(SeleneTheme.ink60)
                 HStack(spacing: canvas.u(14)) {
-                    SelenePillButton(title: L10n.text("Add game"), focused: true) { router.openAddGame() }
-                    SelenePillButton(title: L10n.text("Import existing builds"), minWidth: 0, focused: false) {
-                        viewModel.importExistingBuilds()
+                    SelenePillButton(title: L10n.text("Add game"), focused: emptyActionFocus == .addGame) {
+                        activateEmptyAction(.addGame)
                     }
+                    .onHover { if $0 { moveEmptyAction(to: .addGame) } }
+                    SelenePillButton(title: L10n.text("Import existing builds"), minWidth: 0, focused: emptyActionFocus == .importBuilds) {
+                        activateEmptyAction(.importBuilds)
+                    }
+                    .onHover { if $0 { moveEmptyAction(to: .importBuilds) } }
+                    SelenePillButton(title: L10n.text("Windows games"), minWidth: 0, focused: emptyActionFocus == .windowsGames) {
+                        activateEmptyAction(.windowsGames)
+                    }
+                    .onHover { if $0 { moveEmptyAction(to: .windowsGames) } }
                 }
                 .padding(.top, canvas.u(18))
             }
@@ -350,7 +361,7 @@ struct CollectionView: View {
         }
         guard let game else {
             if viewModel.isScanningLibrary { return [] }
-            return hasAnyGame ? [filterHint] : [HintItem(.a, L10n.text("Add game"))]
+            return hasAnyGame ? [filterHint] : [HintItem(.a, emptyActionHintTitle)]
         }
         if game.isPlayableLocally {
             return [HintItem(.a, L10n.text("Play")), HintItem(.x, L10n.text("Details")), HintItem(.y, L10n.text("Game options")), filterHint]
@@ -362,6 +373,7 @@ struct CollectionView: View {
 
     func appear() {
         installKeyMonitor()
+        emptyActionFocus = .initial
         router.isSearchPresented = false
         store.preloadCachedStoreMetadata()
         // The starting tab, platform filter and sort order are applied once per session, on the first visit to either screen.

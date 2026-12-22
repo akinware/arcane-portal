@@ -35,7 +35,7 @@ struct AddGameView: View {
     @State var windowsDraft: WindowsGameDraft?
     /// The job adding it, while GamePort runs it and after it failed.
     @State var windowsJob: String?
-    @ObservedObject var hub = GamePortConsoleModel.shared
+    var hub = GamePortConsoleModel.shared
     @State var focusedID: String?
     @State private var keyMonitor: Any?
     @State private var dropTargeted = false
@@ -145,7 +145,7 @@ struct AddGameView: View {
                 }
                 .scrollIndicators(.hidden)
                 // Rows fade under the title and into the hints instead of being cut.
-                .mask(
+                .mask {
                     VStack(spacing: 0) {
                         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
                             .frame(height: canvas.u(10))
@@ -153,7 +153,7 @@ struct AddGameView: View {
                         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                             .frame(height: canvas.u(28))
                     }
-                )
+                }
                 .onChange(of: focused?.id) { _, id in
                     guard let id else { return }
                     withAnimation(reduceMotion ? nil : SeleneTheme.quick) {

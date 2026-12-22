@@ -89,7 +89,7 @@ struct ModDetailPanel: View {
                     .offset(y: -state.offset)
             }
             // Where there is more, the edge fades; the sides leave room for a row's focus ring.
-            .mask(
+            .mask {
                 VStack(spacing: 0) {
                     edge(fade, toward: .top, shown: !state.atTop)
                     Color.black
@@ -98,7 +98,7 @@ struct ModDetailPanel: View {
                 .padding(.horizontal, canvas.u(-12))
                 .animation(.easeOut(duration: 0.2), value: state.atTop)
                 .animation(.easeOut(duration: 0.2), value: state.atBottom)
-            )
+            }
             .overlay(alignment: .topTrailing) { indicator(window: window, state: state) }
             .onPreferenceChange(ContentHeightKey.self) { height in
                 if abs(height - contentHeight) > 0.5 { contentHeight = height }
@@ -213,12 +213,12 @@ struct ModDetailPanel: View {
                     })
             }
             // Collapsed, the text fades out where it is cut.
-            .mask(
+            .mask {
                 VStack(spacing: 0) {
                     Color.black
                     edge(min(canvas.u(40), height / 4), toward: .bottom, shown: cut)
                 }
-            )
+            }
             .background(alignment: .topLeading) {
                 // One line, to measure.
                 Text(L10n.text("Ag")).seleneFont(16).hidden()

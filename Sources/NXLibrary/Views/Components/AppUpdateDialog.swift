@@ -59,7 +59,7 @@ struct AppUpdateDialog: View {
                 if let release = updater.dialogRelease, !release.notes.isEmpty {
                     Text(L10n.format("Release notes · %@", [String(describing: release.version)]))
                         .seleneFont(14, .semibold)
-                        .foregroundColor(SeleneTheme.ink60)
+                        .foregroundStyle(SeleneTheme.ink60)
                         .padding(.top, 18)
                     SeleneDialogNotes(detail: release.notes, scrollRequest: updater.notesScroll)
                 }

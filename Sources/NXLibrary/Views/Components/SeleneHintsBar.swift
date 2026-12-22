@@ -109,10 +109,10 @@ struct SeleneHintsBar: View {
                     ForEach(reserve, id: \.self) { Text(L10n.text($0, context: localization)).seleneFont(19).hidden() }
                     Text(L10n.text(item.label, context: localization))
                         .seleneFont(19)
-                        .foregroundColor(SeleneTheme.ink90)
+                        .foregroundStyle(SeleneTheme.ink90)
                 }
                 if let hold = item.hold {
-                    Text(hold).seleneFont(13).foregroundColor(SeleneTheme.ink60)
+                    Text(hold).seleneFont(13).foregroundStyle(SeleneTheme.ink60)
                 }
             }
         }
@@ -121,7 +121,7 @@ struct SeleneHintsBar: View {
 
     private func badge<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
-            .foregroundColor(SeleneTheme.scrim)
+            .foregroundStyle(SeleneTheme.scrim)
             .padding(.horizontal, canvas.u(8))
             .frame(minWidth: canvas.u(30), minHeight: canvas.u(30))
             .background(RoundedRectangle(cornerRadius: canvas.u(15), style: .continuous).fill(SeleneTheme.ink))

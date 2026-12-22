@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import NXLibraryCore
 
 /// The background step: its tabs, the background and source tiles, their previews, credits and labels.
@@ -52,10 +51,12 @@ extension ThemePickerView {
                         }
                         .scrollIndicators(.hidden)
                         .frame(width: canvas.u(3 * 226), height: canvas.u(500))
-                        .mask(LinearGradient(stops: [.init(color: .black, location: 0),
-                                                     .init(color: .black, location: 1 - 150 / 500),
-                                                     .init(color: .clear, location: 1)],
-                                             startPoint: .top, endPoint: .bottom))
+                        .mask {
+                            LinearGradient(stops: [.init(color: .black, location: 0),
+                                                   .init(color: .black, location: 1 - 150 / 500),
+                                                   .init(color: .clear, location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
                         .onChange(of: state.backgroundIndex) { _, index in
                             withAnimation(reduceMotion ? nil : SeleneTheme.quick) {
                                 proxy.scrollTo(index - index % ThemePickerState.backgroundColumns, anchor: .center)

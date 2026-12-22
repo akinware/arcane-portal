@@ -33,7 +33,7 @@ struct SteamPlatformLogo: View {
             } else {
                 Text(Self.platformName)
                     .seleneFont(21, .semibold)
-                    .foregroundColor(SeleneTheme.ink)
+                    .foregroundStyle(SeleneTheme.ink)
             }
         }
     }

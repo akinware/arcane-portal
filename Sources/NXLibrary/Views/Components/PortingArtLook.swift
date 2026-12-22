@@ -107,7 +107,7 @@ struct PortingArtLook: ViewModifier {
                 }
                 if stage == .lock {
                     MaterialIconView(.lock, size: side * 0.22)
-                        .foregroundColor(.white.opacity(0.88))
+                        .foregroundStyle(.white.opacity(0.88))
                         .shadow(color: .black.opacity(0.55), radius: side * 0.04)
                         .transition(.opacity)
                 }
@@ -131,7 +131,7 @@ struct PortingArtLook: ViewModifier {
                 Text(count > 0 ? "\(step)/\(count)" : "…")
                     .font(.system(size: side * 0.085, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundColor(.white.opacity(0.92))
+                    .foregroundStyle(.white.opacity(0.92))
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.22))
                     Capsule().fill(Color.white.opacity(0.88))
@@ -142,11 +142,11 @@ struct PortingArtLook: ViewModifier {
                 VStack(spacing: side * 0.008) {
                     Text(title)
                         .font(.system(size: side * 0.06, weight: .medium))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundStyle(.white.opacity(0.85))
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.system(size: side * 0.05))
-                            .foregroundColor(.white.opacity(0.6))
+                            .foregroundStyle(.white.opacity(0.6))
                     }
                 }
                 .lineLimit(1)
@@ -178,7 +178,7 @@ struct PortingArtLook: ViewModifier {
     private func downloadMark(side: CGFloat) -> some View {
         Text(L10n.text("Downloading"))
             .font(.system(size: side * 0.06, weight: .medium))
-            .foregroundColor(.white.opacity(0.85))
+            .foregroundStyle(.white.opacity(0.85))
             .lineLimit(1)
             .frame(width: side * 0.84)
             .shadow(color: .black.opacity(0.55), radius: side * 0.04)
@@ -198,12 +198,12 @@ struct PortingArtLook: ViewModifier {
         let stops = [Color.white] + Self.pastels + [Color.white]
         let shift = CGFloat(phase) * 3 - 1.5
         return text
-            .foregroundColor(.white)
+            .foregroundStyle(.white)
             .overlay(
                 LinearGradient(colors: stops,
                                startPoint: UnitPoint(x: -0.5 + shift, y: 0.3),
                                endPoint: UnitPoint(x: 1.5 + shift, y: 0.7))
-                    .mask(text)
+                    .mask { text }
                     .opacity(0.55)
             )
             .padding(.horizontal, side * 0.05)

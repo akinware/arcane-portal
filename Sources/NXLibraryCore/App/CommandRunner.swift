@@ -35,8 +35,17 @@ public final class SystemCommandRunner: CommandRunning, Sendable {
         process.standardOutput = out
         process.standardError = err
         let waitForExit = try process.runWithExitWait()
-        let outData = out.fileHandleForReading.readDataToEndOfFile()
-        let errData = err.fileHandleForReading.readDataToEndOfFile()
+        let outData: Data
+        let errData: Data
+        do {
+            outData = (try out.fileHandleForReading.readToEnd()) ?? Data()
+            errData = (try err.fileHandleForReading.readToEnd()) ?? Data()
+        } catch {
+            try? out.fileHandleForReading.close()
+            try? err.fileHandleForReading.close()
+            waitForExit()
+            throw error
+        }
         waitForExit()
         return CommandResult(
             status: process.terminationStatus,
