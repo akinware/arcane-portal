@@ -11,6 +11,8 @@ import ArcanePorting
 /// The art and the row reach the window edges.
 struct CollectionView: View {
     @ObservedObject var viewModel: AppViewModel
+    /// Collection selection and shared library filter (`LibrarySelectionStore`), isolated from `AppViewModel`.
+    @ObservedObject var librarySelection: LibrarySelectionStore
     /// The Nintendo store's data (`StoreMetadataModel`): descriptions, screenshots and names shown here.
     @ObservedObject var store: StoreMetadataModel
     @ObservedObject var router: AppRouter
@@ -35,6 +37,7 @@ struct CollectionView: View {
     init(viewModel: AppViewModel, router: AppRouter, settings: AppSettingsStore,
                 playSessions: PlaySessionStore, artwork: ArtworkStore) {
         self.viewModel = viewModel
+        self.librarySelection = viewModel.librarySelectionStore
         self.store = viewModel.store
         self.router = router
         self.settings = settings
@@ -45,19 +48,18 @@ struct CollectionView: View {
     // MARK: - Model
 
     /// The filter, platform filter and sort order are shared with Spotlight.
-    var filter: LibraryFilter { viewModel.librarySelection.query.filter }
-    var platform: LibraryPlatformFilter { viewModel.librarySelection.query.platform }
-    var sort: LibrarySortOrder { viewModel.librarySelection.query.sort }
+    var filter: LibraryFilter { librarySelection.state.query.filter }
+    var platform: LibraryPlatformFilter { librarySelection.state.query.platform }
+    var sort: LibrarySortOrder { librarySelection.state.query.sort }
 
     var games: [CatalogGame] {
-        viewModel.librarySelection.query.applyCatalog(to: viewModel.visibleCatalogGames, history: playSessions)
+        viewModel.filteredCatalogGames(query: librarySelection.state.query, playSessions: playSessions)
     }
 
     /// The Windows games this tab shows, besides Steam games the library already has.
     var hubGames: [UnifiedHubGame] {
         guard platform == .all || platform == .windows else { return [] }
-        let existing = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existing,
+        return viewModel.filteredHubGames(hub: hub, filter: filter,
                                    uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
@@ -91,7 +93,7 @@ struct CollectionView: View {
                 playtimeSeconds: playtime
             )
         }
-        return viewModel.librarySelection.query.orderUnified(sortEntries).compactMap { entry in
+        return librarySelection.state.query.orderUnified(sortEntries).compactMap { entry in
             if let game = catalogByID[entry.id] { return .catalog(game) }
             if let hubGame = hubByID[entry.id] { return .hub(hubGame) }
             return nil
@@ -264,13 +266,14 @@ struct CollectionView: View {
         } else {
             CollectionCoverRow(
                 entries: entries,
-                selectedID: viewModel.librarySelection.selectedGameID,
+                selectedID: librarySelection.state.selectedGameID,
                 artwork: artwork,
                 boxArt: viewModel.boxArt,
                 boxArtIndexVersion: viewModel.boxArtIndexVersion,
                 officialName: { store.storeMetadata[$0.id]?.name },
                 needsMetadata: { store.loadStoreMetadata(for: $0) },
-                tileLook: viewModel.portingTileLook,
+                portingGameID: viewModel.portingGameID,
+                portingProgress: viewModel.portingProgressStore,
                 onSelect: { select($0) },
                 onActivate: { id in select(id); activate(id) })
                 .offset(y: canvas.u(576))
@@ -296,24 +299,56 @@ struct CollectionView: View {
 
     // MARK: - Empty state
 
-    private var emptyFilterLabel: String {
-        if platform == .all { return L10n.text(filter.rawValue) }
-        if filter == .all { return L10n.text(platform.rawValue) }
-        return "\(L10n.text(platform.rawValue)) · \(L10n.text(filter.rawValue))"
+    var hasActiveLibraryFilter: Bool { filter != .all || platform != .all }
+
+    func clearLibraryFilters() {
+        guard hasActiveLibraryFilter else { return }
+        var state = viewModel.librarySelection
+        state.query.filter = .all
+        state.query.platform = .all
+        viewModel.librarySelection = state
+        if settings.settings.libraryPlatformFilter != .all { settings.settings.libraryPlatformFilter = .all }
+        reconcile()
+        SoundEffectService.shared.play(.tabSwitch)
     }
 
-    /// No games at all: the Add game prompt. A filter with no games: its name.
+    /// No games at all: the Add game / Import prompt. A filter with no games: Spotlight's per-filter guidance and recovery action.
     @ViewBuilder
     private var emptyState: some View {
         if viewModel.isScanningLibrary {
-            EmptyView()
+            VStack(spacing: canvas.u(14)) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(SeleneTheme.ink)
+                Text(L10n.text("Scanning game apps…"))
+                    .seleneFont(34)
+                    .foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(L10n.text("Looking for existing game apps…"))
+                    .seleneFont(19)
+                    .foregroundColor(SeleneTheme.ink60)
+            }
+            .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
         } else if hasAnyGame {
-            Text(L10n.format("No games in %@", [emptyFilterLabel]))
-                .seleneFont(34)
-                .foregroundColor(SeleneTheme.ink)
-                .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
-                .allowsHitTesting(false)
-                .accessibilityAddTraits(.isHeader)
+            let guidance = SpotlightRowView.emptyGuidance(for: filter, platform: platform)
+            VStack(spacing: canvas.u(14)) {
+                Text(guidance.title)
+                    .seleneFont(34)
+                    .foregroundColor(SeleneTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(guidance.hint)
+                    .seleneFont(19)
+                    .foregroundColor(SeleneTheme.ink60)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: canvas.u(640))
+                if hasActiveLibraryFilter {
+                    SelenePillButton(title: L10n.text("Show all games"), minWidth: 0, focused: true) {
+                        clearLibraryFilters()
+                    }
+                    .padding(.top, canvas.u(18))
+                }
+            }
+            .shadow(color: .black.opacity(0.45), radius: canvas.u(6))
         } else {
             VStack(spacing: canvas.u(14)) {
                 Text(L10n.text("Add your first game")).seleneFont(34).foregroundColor(SeleneTheme.ink)
@@ -350,15 +385,26 @@ struct CollectionView: View {
         if let hubGame = selectedHubGame {
             let play = hub.playRoute(for: hubGame)
             return [HintItem(.a, play.isPlayable ? L10n.text("Play") : play.title),
-                    HintItem(.y, L10n.text("Game options")), filterHint]
+                    HintItem(.x, L10n.text("Details")),
+                    HintItem(.y, L10n.text("Game options")),
+                    filterHint]
         }
         if let steam = selectedCatalogGame, steam.integration == .steam {
             return SteamPlayCoordinator.shared.hint(for: steam)
-                + [HintItem(.y, L10n.text("Game options")), filterHint]
+                + [HintItem(.x, L10n.text("Details")),
+                   HintItem(.y, L10n.text("Game options")),
+                   filterHint]
         }
         guard let game else {
-            if viewModel.isScanningLibrary { return [] }
-            return hasAnyGame ? [filterHint] : [HintItem(.a, emptyActionHintTitle)]
+            if viewModel.isScanningLibrary {
+                return [HintItem(nil, L10n.text("Scanning game apps…"))]
+            }
+            if hasAnyGame {
+                return hasActiveLibraryFilter
+                    ? [HintItem(.a, L10n.text("Show all games")), filterHint]
+                    : [filterHint]
+            }
+            return [HintItem(.a, emptyActionHintTitle)]
         }
         if game.isPlayableLocally {
             return [HintItem(.a, L10n.text("Play")), HintItem(.x, L10n.text("Details")), HintItem(.y, L10n.text("Game options")), filterHint]

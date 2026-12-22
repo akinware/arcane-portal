@@ -24,7 +24,7 @@ public enum LibraryFilter: String, CaseIterable, Identifiable, Equatable {
     public var id: String { rawValue }
 }
 
-public enum LibraryPlatformFilter: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+public enum LibraryPlatformFilter: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case all = "All platforms"
     case `switch` = "Switch"
     case macSteam = "Mac Steam"
@@ -46,7 +46,7 @@ public enum LibraryPlatformFilter: String, Codable, CaseIterable, Identifiable, 
     }
 }
 
-public enum LibrarySortOrder: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+public enum LibrarySortOrder: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case recentlyPlayed = "Recently played"
     case nameAscending = "Name A-Z"
     case nameDescending = "Name Z-A"
@@ -149,7 +149,7 @@ public struct LibraryFilterMenuState: Equatable, Sendable {
     }
 }
 
-public struct LibraryQuery: Equatable {
+public struct LibraryQuery: Equatable, Hashable {
     public var filter: LibraryFilter
     public var platform: LibraryPlatformFilter
     public var sort: LibrarySortOrder

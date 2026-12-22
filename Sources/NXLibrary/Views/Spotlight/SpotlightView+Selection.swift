@@ -28,6 +28,7 @@ extension SpotlightView {
         pillVisible = filter != .all || platform != .all
         consumePendingMove()
         consumePendingSelect()
+        consumePendingDetails()
     }
 
     /// Shows the pill for any non-default filter; returning to All games + All platforms flashes it for 1.2 s.

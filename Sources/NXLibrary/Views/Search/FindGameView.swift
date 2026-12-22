@@ -61,9 +61,11 @@ struct FindGameView: View {
 
     private var results: [Result] {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        let catalog = LibraryQuery(filter: .all, searchText: query)
-            .applyCatalog(to: viewModel.visibleCatalogGames, history: playSessions)
-        let steamAppIDs = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
+        let catalog = viewModel.filteredCatalogGames(
+            query: LibraryQuery(filter: .all, searchText: query),
+            playSessions: playSessions
+        )
+        let steamAppIDs = viewModel.visibleCatalogSteamAppIDs
         let needle = Self.normalized(query)
         let windows = hub.visibleHubGames(besidesSteamAppIDs: steamAppIDs)
             .filter { Self.normalized($0.title).contains(needle) }

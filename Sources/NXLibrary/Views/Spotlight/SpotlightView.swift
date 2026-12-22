@@ -16,6 +16,10 @@ import ArcanePorting
 /// rises to the top) and keeps going section by section; Up comes back.
 struct SpotlightView: View {
     @ObservedObject var viewModel: AppViewModel
+    /// Spotlight selection and page focus (`SpotlightSelectionStore`), isolated from `AppViewModel`.
+    @ObservedObject var spotlightSelection: SpotlightSelectionStore
+    /// Shared library filter (`LibrarySelectionStore`), isolated from `AppViewModel`.
+    @ObservedObject var librarySelection: LibrarySelectionStore
     /// The Setup (`SetupModel`): Rebuild follows the Metal gate.
     @ObservedObject var setup: SetupModel
     /// The Nintendo store's data (`StoreMetadataModel`): descriptions, screenshots and names shown here.
@@ -115,6 +119,8 @@ struct SpotlightView: View {
          playSessions: PlaySessionStore, runningGames: RunningGameMonitor,
          artwork: ArtworkStore, storeHost: ModStoreHost) {
         self.viewModel = viewModel
+        self.spotlightSelection = viewModel.spotlightStore
+        self.librarySelection = viewModel.librarySelectionStore
         self.setup = viewModel.setup
         self.store = viewModel.store
         self.router = router
@@ -130,9 +136,9 @@ struct SpotlightView: View {
 
     // MARK: - Model
 
-    var filter: LibraryFilter { viewModel.librarySelection.query.filter }
-    var platform: LibraryPlatformFilter { viewModel.librarySelection.query.platform }
-    var sort: LibrarySortOrder { viewModel.librarySelection.query.sort }
+    var filter: LibraryFilter { librarySelection.state.query.filter }
+    var platform: LibraryPlatformFilter { librarySelection.state.query.platform }
+    var sort: LibrarySortOrder { librarySelection.state.query.sort }
 
     /// The filtered, visible games, ordered by the active LibraryQuery.
     var games: [PortedGame] {
@@ -140,19 +146,18 @@ struct SpotlightView: View {
     }
 
     var rowGames: [CatalogGame] {
-        viewModel.librarySelection.query.applyCatalog(to: viewModel.visibleCatalogGames, history: playSessions)
+        viewModel.filteredCatalogGames(query: librarySelection.state.query, playSessions: playSessions)
     }
 
     var filteredHubGames: [UnifiedHubGame] {
         guard platform == .all || platform == .windows else { return [] }
-        let existingSteamAppIDs = Set(viewModel.visibleCatalogGames.compactMap { $0.steamGame.map { Int($0.appID) } })
-        return hub.visibleHubGames(filter: filter, besidesSteamAppIDs: existingSteamAppIDs,
+        return viewModel.filteredHubGames(hub: hub, filter: filter,
                                    uninstalledSteam: settings.settings.showsUninstalledSteamGames)
     }
 
     var selectedCatalogGame: CatalogGame? {
         guard case .game(let id) = selectedItem else { return nil }
-        return viewModel.visibleCatalogGames.first { $0.id == id }
+        return viewModel.visibleCatalogGamesByID[id]
     }
 
     var selectedHubGame: UnifiedHubGame? {
@@ -189,10 +194,10 @@ struct SpotlightView: View {
                 playtimeSeconds: playtime
             )
         }
-        let ids = viewModel.librarySelection.query.orderUnified(sortEntries).map(\.id)
+        let ids = librarySelection.state.query.orderUnified(sortEntries).map(\.id)
         let effectiveOrder = SpotlightRow.effectiveOrder(
             saved: settings.settings.spotlightOrder,
-            liftOrder: viewModel.spotlight.lift?.order,
+            liftOrder: spotlightSelection.state.lift?.order,
             sort: sort
         )
         return SpotlightRow.build(gameIDs: ids,
@@ -202,11 +207,11 @@ struct SpotlightView: View {
                                                               downloads: viewModel.sessionDownloads.ids, row: ids))
     }
 
-    var selectedItem: SpotlightItem? { viewModel.spotlight.selectedItem(in: items) }
+    var selectedItem: SpotlightItem? { spotlightSelection.state.selectedItem(in: items) }
 
     var selectedGame: PortedGame? {
         guard case .game(let id) = selectedItem else { return nil }
-        return viewModel.libraryGames.first { $0.id == id }
+        return viewModel.libraryGamesByID[id]
     }
 
     /// Everything one render needs, computed once per body.
@@ -223,13 +228,12 @@ struct SpotlightView: View {
     }
 
     private func snapshot() -> Snapshot {
-        let visible = viewModel.visibleCatalogGames
-        let rowGames = viewModel.librarySelection.query.applyCatalog(to: visible, history: playSessions)
+        let rowGames = viewModel.filteredCatalogGames(query: librarySelection.state.query, playSessions: playSessions)
         let hubGames = filteredHubGames
         let items = rowItems(for: rowGames, hubGames: hubGames)
-        let gamesByID = Dictionary(viewModel.libraryGames.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let item = viewModel.spotlight.selectedItem(in: items)
-        let catalog = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let gamesByID = viewModel.libraryGamesByID
+        let item = spotlightSelection.state.selectedItem(in: items)
+        let catalog = viewModel.visibleCatalogGamesByID
         let hubMap = hub.unifiedGamesByID
         let id: UUID?
         if case .game(let selected) = item { id = selected } else { id = nil }
@@ -262,7 +266,7 @@ struct SpotlightView: View {
     // The body is split in steps: one chain of every modifier is more than the type checker can solve in time.
     var body: some View {
         let model = snapshot()
-        tasks(model, on: events(on: libraryChanges(on: lifecycle(on: chrome(model, state: viewModel.spotlight)))))
+        tasks(model, on: events(on: libraryChanges(on: lifecycle(on: chrome(model, state: spotlightSelection.state)))))
     }
 
     private func chrome(_ model: Snapshot, state: SpotlightState) -> some View {
@@ -362,6 +366,9 @@ struct SpotlightView: View {
             selectionChanged()
         }
         .onChange(of: viewModel.spotlight.focus) { _, focus in
+            if focus == .row, router.pendingSpotlightDetails == nil {
+                router.spotlightDetailsReturnsToPreviousRoute = false
+            }
             syncPage()
             startModsOnline(focus)
         }
@@ -375,6 +382,7 @@ struct SpotlightView: View {
         // The viewer and the Achievements screen both keep the shell's own buttons away.
         .onChange(of: viewer != nil || achievementsScreen != nil) { router.isScreenshotViewerOpen = $1 }
         .onChange(of: router.pendingSpotlightMove) { consumePendingMove() }
+        .onChange(of: router.pendingSpotlightDetails) { consumePendingDetails() }
     }
 
     /// Find a game and the controller.

@@ -60,7 +60,7 @@ extension AppViewModel {
         if let lastLog, let text = try? String(contentsOf: lastLog, encoding: .utf8) {
             i.log = text.split(separator: "\n", omittingEmptySubsequences: false).suffix(60).map(String.init)
         } else {
-            i.log = logs.suffix(60).map(\.message)
+            i.log = logs.entries.suffix(60).map(\.message)
         }
         return i
     }

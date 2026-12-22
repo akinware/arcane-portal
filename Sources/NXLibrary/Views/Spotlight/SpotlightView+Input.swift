@@ -68,7 +68,14 @@ extension SpotlightView {
             confirm()
         case .cancel:
             if router.isSearchPresented { router.isSearchPresented = false }
-            mutate { if $0.focus != .row { $0.focus = .row; moved = true } }
+            if viewModel.spotlight.focus != .row {
+                if router.spotlightDetailsReturnsToPreviousRoute {
+                    mutate { $0.focus = .row }
+                    router.back()
+                } else {
+                    mutate { $0.focus = .row; moved = true }
+                }
+            }
         case .secondaryAction:
             // X scrolls to the game's page (the pills), like Down from the row.
             if selectedGame != nil || selectedCatalogGame?.integration == .steam || selectedHubGame != nil {
@@ -478,6 +485,15 @@ extension SpotlightView {
         guard let id = router.pendingSpotlightSelect else { return }
         router.pendingSpotlightSelect = nil
         selectGame(id)
+    }
+
+    /// Collection asked Spotlight to select a Steam or Windows game and open its details section.
+    func consumePendingDetails() {
+        guard let id = router.pendingSpotlightDetails else { return }
+        router.pendingSpotlightDetails = nil
+        selectGame(id)
+        mutate { _ = $0.showGameDetails() }
+        syncPage()
     }
 
     /// Selects a game in the row, switching to All games / All platforms when the current

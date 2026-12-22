@@ -44,10 +44,21 @@ extension CollectionView {
                 activate(id)
             } else if isEmptyLibrary {
                 activateEmptyAction(emptyActionFocus)
+            } else if !viewModel.isScanningLibrary, hasAnyGame, hasActiveLibraryFilter {
+                clearLibraryFilters()
             }
         case .secondaryAction:
-            // A Steam game's details are its Spotlight page; Collection has no Details screen for it.
-            if let game = selectedCatalogGame, game.integration != .steam { router.showDetail(game.id) }
+            if let hubGame = selectedHubGame {
+                SoundEffectService.shared.play(.click)
+                router.openSpotlightDetails(hubGame.id)
+            } else if let game = selectedCatalogGame {
+                if game.integration == .steam {
+                    SoundEffectService.shared.play(.click)
+                    router.openSpotlightDetails(game.id)
+                } else {
+                    router.showDetail(game.id)
+                }
+            }
         case .contextAction:
             if let hubGame = selectedHubGame {
                 SoundEffectService.shared.play(.click)

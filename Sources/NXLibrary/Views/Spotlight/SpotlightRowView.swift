@@ -21,8 +21,11 @@ struct SpotlightRowView: View {
     let isEmptyFilter: LibraryFilter?
     var platform: LibraryPlatformFilter = .all
     let artwork: ArtworkStore
-    /// The porting look of a game's tile (`PortingTileLook`).
+    /// The porting look of a game's tile (`PortingTileLook`), used when no live progress store is passed.
     var tileLook: (PortedGame) -> PortingTileLook = { _ in .normal }
+    /// The game currently being ported, paired with `portingProgress` so only that tile observes progress updates.
+    var portingGameID: UUID? = nil
+    var portingProgress: PortingProgressStore? = nil
     /// Mods' art for the Mods card's face (up to four); empty draws Selene's own face.
     var modsCover: [URL] = []
     /// Spotlight's entrance (`SpotlightView+Entrance`): the tiles fly in from the centre while it plays.
@@ -203,9 +206,7 @@ struct SpotlightRowView: View {
                 switch item {
                 case .game(let id):
                     if let game = gamesByID[id] {
-                        SpotlightTileArtwork(game: game, side: side,
-                                             artwork: artwork, ownIconFirst: true)
-                            .portingLook(tileLook(game), cornerRadius: canvas.u(12))
+                        tileArtwork(for: game, side: side)
                             .frame(width: side, height: side)
                             .clipShape(face)
                     } else if let game = catalogGamesByID[id] {
@@ -243,6 +244,24 @@ struct SpotlightRowView: View {
         .shadow(color: .black.opacity(0.55), radius: canvas.u(9))
     }
 
+    @ViewBuilder
+    private func tileArtwork(for game: PortedGame, side: CGFloat) -> some View {
+        let base = SpotlightTileArtwork(game: game, side: side, artwork: artwork, ownIconFirst: true)
+        if let portingProgress, game.id == portingGameID {
+            base.modifier(PortingTileLookObserver(
+                game: game,
+                portingGameID: portingGameID,
+                progressStore: portingProgress,
+                cornerRadius: canvas.u(12)
+            ))
+        } else if portingProgress != nil {
+            base.portingLook(PortingTileLook.make(game: game, portingGameID: nil, progress: nil),
+                             cornerRadius: canvas.u(12))
+        } else {
+            base.portingLook(tileLook(game), cornerRadius: canvas.u(12))
+        }
+    }
+
     private func title(of item: SpotlightItem) -> String {
         switch item {
         case .card(let card): return card.title
@@ -263,26 +282,25 @@ struct SpotlightRowView: View {
         }
     }
 
+    static func emptyGuidance(for filter: LibraryFilter, platform: LibraryPlatformFilter = .all) -> (title: String, hint: String) {
+        if platform != .all {
+            let platformName = L10n.text(platform.rawValue)
+            let title = filter == .all
+                ? L10n.format("No %@ games", [platformName])
+                : L10n.format("No games in %@", ["\(platformName) · \(L10n.text(filter.rawValue))"])
+            return (title, L10n.text("Switch the platform filter or tab to see your other games."))
+        }
+        switch filter {
+        case .installed: return (L10n.text("Nothing installed"), L10n.text("Build a game and it shows up here."))
+        case .recentlyPlayed: return (L10n.text("Nothing played lately"), L10n.text("Games you play show up here."))
+        case .favorites: return (L10n.text("No favorites yet"), L10n.text("Choose the heart on a game to add it to your favorites."))
+        case .notPlayed: return (L10n.text("You've started everything"), L10n.text("Every game in your library has been played at least once."))
+        case .all: return (L10n.text("No games yet"), L10n.text("Add a game to start your collection."))
+        }
+    }
+
     private func emptyMessage(_ filter: LibraryFilter) -> some View {
-        let (title, hint): (String, String) = {
-            if platform != .all {
-                let title: String
-                if filter == .all {
-                    title = L10n.format("No %@ games", [L10n.text(platform.rawValue)])
-                } else {
-                    let combined = "\(L10n.text(platform.rawValue)) · \(L10n.text(filter.rawValue))"
-                    title = L10n.format("No games in %@", [combined])
-                }
-                return (title, L10n.text("Switch the platform filter or tab to see your other games."))
-            }
-            switch filter {
-            case .installed: return (L10n.text("Nothing installed"), L10n.text("Build a game and it shows up here."))
-            case .recentlyPlayed: return (L10n.text("Nothing played lately"), L10n.text("Games you play show up here."))
-            case .favorites: return (L10n.text("No favorites yet"), L10n.text("Choose the heart on a game to add it to your favorites."))
-            case .notPlayed: return (L10n.text("You've started everything"), L10n.text("Every game in your library has been played at least once."))
-            case .all: return (L10n.text("No games yet"), L10n.text("Add a game to start your collection."))
-            }
-        }()
+        let (title, hint) = Self.emptyGuidance(for: filter, platform: platform)
         return VStack(alignment: .leading, spacing: canvas.u(6)) {
             Text(title).seleneFont(22, .medium).foregroundColor(SeleneTheme.ink90)
             Text(hint).seleneFont(16).foregroundColor(SeleneTheme.ink60)

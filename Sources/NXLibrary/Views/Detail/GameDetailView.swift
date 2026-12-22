@@ -262,7 +262,9 @@ struct GameDetailView: View {
                             onFavorite: { pressPill(2) },
                             onHoverPill: { hoverPill($0) },
                             pillSet: viewModel.portingPills(game),
-                            etaText: viewModel.portingETAText,
+                            portingProgress: viewModel.portingProgressStore,
+                            isBuilding: viewModel.isBuilding,
+                            lastPortingFinishSeconds: viewModel.porting.lastPortingFinishSeconds,
                             onPill: { pressPill($0) },
                             onOpenLog: { viewModel.revealLog(for: game) })
                 .offset(x: canvas.u(110), y: canvas.u(96))

@@ -20,8 +20,11 @@ struct CollectionCoverRow: View {
     let officialName: (PortedGame) -> String?
     /// Asks for a game's store metadata (its official name) when its cover shows.
     let needsMetadata: (PortedGame) -> Void
-    /// The porting look of a game's cover (`PortingTileLook`).
+    /// The porting look of a game's cover (`PortingTileLook`), used when no live progress store is passed.
     var tileLook: (PortedGame) -> PortingTileLook = { _ in .normal }
+    /// The game currently being ported, paired with `portingProgress` so only that cover observes progress updates.
+    var portingGameID: UUID? = nil
+    var portingProgress: PortingProgressStore? = nil
     let onSelect: (UUID) -> Void
     let onActivate: (UUID) -> Void
 
@@ -119,15 +122,13 @@ struct CollectionCoverRow: View {
         ZStack {
             Group {
                 if let native = game.nxnativeGame {
-            SwitchBoxArtCover(game: native, width: w, height: h, officialName: officialName(native),
-                              boxArt: boxArt, artwork: artwork, indexVersion: boxArtIndexVersion)
-                .portingLook(tileLook(native), cornerRadius: canvas.u(12))
-                .frame(width: w, height: h)
-                .clipShape(face)
-                // One picture that grows and slides whole: a drawn cover's title, a lock or build progress would
-                // otherwise snap to the pixel grid on their own at every step and shake against the cover.
-                .drawingGroup()
-                .shadow(color: .black.opacity(0.55), radius: canvas.u(9))
+                    nativeCover(native, width: w, height: h)
+                        .frame(width: w, height: h)
+                        .clipShape(face)
+                        // One picture that grows and slides whole: a drawn cover's title, a lock or build progress would
+                        // otherwise snap to the pixel grid on their own at every step and shake against the cover.
+                        .drawingGroup()
+                        .shadow(color: .black.opacity(0.55), radius: canvas.u(9))
                 } else {
                     CatalogNativeArtwork(game: game, look: PortingTileLook.make(catalog: game))
                         .frame(width: w, height: h)
@@ -137,6 +138,25 @@ struct CollectionCoverRow: View {
             if game.nxnativeGame == nil {
                 PortingDownloadMark(look: PortingTileLook.make(catalog: game), width: w, height: h)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func nativeCover(_ native: PortedGame, width w: CGFloat, height h: CGFloat) -> some View {
+        let base = SwitchBoxArtCover(game: native, width: w, height: h, officialName: officialName(native),
+                                     boxArt: boxArt, artwork: artwork, indexVersion: boxArtIndexVersion)
+        if let portingProgress, native.id == portingGameID {
+            base.modifier(PortingTileLookObserver(
+                game: native,
+                portingGameID: portingGameID,
+                progressStore: portingProgress,
+                cornerRadius: canvas.u(12)
+            ))
+        } else if portingProgress != nil {
+            base.portingLook(PortingTileLook.make(game: native, portingGameID: nil, progress: nil),
+                             cornerRadius: canvas.u(12))
+        } else {
+            base.portingLook(tileLook(native), cornerRadius: canvas.u(12))
         }
     }
 }

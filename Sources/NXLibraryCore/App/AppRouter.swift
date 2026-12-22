@@ -52,6 +52,10 @@ public final class AppRouter: ObservableObject {
     @Published public var pendingSpotlightMove: String?
     /// A game id waiting for Spotlight to select it (Details' More like this).
     @Published public var pendingSpotlightSelect: UUID?
+    /// A game id waiting for Spotlight to select it and open its details section (Collection's X / Details on Steam and Windows).
+    @Published public var pendingSpotlightDetails: UUID?
+    /// True when Spotlight's open details section was entered from another screen (such as Collection), so Back returns there.
+    @Published public var spotlightDetailsReturnsToPreviousRoute = false
 
     private var history: [AppRoute] = []
 
@@ -69,6 +73,7 @@ public final class AppRouter: ObservableObject {
     /// Opens on `route` with nothing to go back to.
     public func setInitialRoute(_ route: AppRoute) {
         isReturningFromBack = false
+        spotlightDetailsReturnsToPreviousRoute = false
         history.removeAll()
         self.route = route
     }
@@ -93,6 +98,7 @@ public final class AppRouter: ObservableObject {
     public func navigate(to route: AppRoute) {
         guard route != self.route else { return }
         isReturningFromBack = false
+        if route != .library { spotlightDetailsReturnsToPreviousRoute = false }
         history.append(self.route)
         self.route = route
     }
@@ -104,6 +110,15 @@ public final class AppRouter: ObservableObject {
     /// Asks Spotlight to select this game, switching to All games when the
     /// current filter hides it (the same path as Surprise me).
     public func requestSpotlightSelect(_ id: UUID) { pendingSpotlightSelect = id }
+
+    /// Opens Spotlight for this game's details section while keeping the current route in history so Back returns to it.
+    public func openSpotlightDetails(_ id: UUID) {
+        pendingSpotlightDetails = id
+        if route != .library {
+            spotlightDetailsReturnsToPreviousRoute = true
+            navigate(to: .library)
+        }
+    }
 
     /// The screen under Add game or the console: the one they were opened from (Spotlight when unknown).
     public var underlyingRoute: AppRoute {
@@ -119,11 +134,13 @@ public final class AppRouter: ObservableObject {
 
     public func showLibrary() {
         isReturningFromBack = false
+        spotlightDetailsReturnsToPreviousRoute = false
         history.removeAll()
         route = .library
     }
 
     public func back() {
+        spotlightDetailsReturnsToPreviousRoute = false
         guard let previous = history.popLast() else {
             isReturningFromBack = false
             return
