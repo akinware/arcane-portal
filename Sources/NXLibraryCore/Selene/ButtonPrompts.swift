@@ -29,7 +29,8 @@ public enum ButtonPrompts {
 
     /// The key the screens' key monitors take for each prompt: Return confirms,
     /// Esc goes back, X and Y, Q/E for the shoulders (E also steps the filter),
-    /// Home/End for the triggers, Tab for View and ⌘K for Menu.
+    /// F for the library Filter & Sort picker (right-stick press), Home/End for the triggers,
+    /// Tab for View and ⌘K for Menu.
     public static func keyboardKey(_ button: PromptButton) -> KeyCap {
         switch button {
         case .a: return .symbol("return")
@@ -37,7 +38,8 @@ public enum ButtonPrompts {
         case .x: return .text("X")
         case .y: return .text("Y")
         case .lb: return .text("Q")
-        case .rb, .rs: return .text("E")
+        case .rb: return .text("E")
+        case .rs: return .text("F")
         case .lt: return .text(L10n.text("home"))
         case .rt: return .text(L10n.text("end"))
         case .view: return .text(L10n.text("tab"))

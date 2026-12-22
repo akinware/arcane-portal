@@ -114,4 +114,28 @@ final class ButtonPromptsTests: XCTestCase {
     func testGenericControllerUsesXboxGlyphs() {
         XCTAssertEqual(ButtonPrompts.symbol(.lb, style: .automatic, connected: .other), "lb.rectangle.roundedbottom")
     }
+    func testLibraryFilterSortPromptMatchesFNotShoulderE() {
+        let expected: [(PromptButton, KeyCap)] = [
+            (.a, .symbol("return")), (.b, .text(L10n.text("esc"))),
+            (.x, .text("X")), (.y, .text("Y")), (.lb, .text("Q")), (.rb, .text("E")),
+            (.lt, .text(L10n.text("home"))), (.rt, .text(L10n.text("end"))),
+            (.rs, .text("F")), (.view, .text(L10n.text("tab"))), (.menu, .text("⌘K"))
+        ]
+        for (button, key) in expected {
+            XCTAssertEqual(ButtonPrompts.keyboardKey(button), key)
+        }
+        XCTAssertTrue(ButtonPrompts.usesKeyboard(style: .automatic, connected: .none))
+        XCTAssertNil(ButtonPrompts.symbol(.rs, style: .automatic, connected: .none))
+        for (pad, label) in [(ConnectedPad.nintendo, "RS"), (.xbox, "RS"), (.playstation, "R3"), (.other, "RS")] {
+            XCTAssertFalse(ButtonPrompts.usesKeyboard(style: .automatic, connected: pad))
+            XCTAssertEqual(ButtonPrompts.label(.rs, style: .automatic, connected: pad), label)
+            XCTAssertEqual(ButtonPrompts.symbol(.rs, style: .automatic, connected: pad), "r.joystick.press.down")
+        }
+        for (style, label) in [(ButtonNameStyle.nintendo, "RS"), (.xbox, "RS"), (.playstation, "R3")] {
+            XCTAssertFalse(ButtonPrompts.usesKeyboard(style: style, connected: .none))
+            XCTAssertEqual(ButtonPrompts.label(.rs, style: style, connected: .none), label)
+            XCTAssertEqual(ButtonPrompts.symbol(.rs, style: style, connected: .none), "r.joystick.press.down")
+        }
+    }
+
 }

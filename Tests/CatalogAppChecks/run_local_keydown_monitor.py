@@ -13,6 +13,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 monitor_source = ROOT / 'Sources/NXLibrary/Views/Components/LocalKeyDownMonitor.swift'
 
+# Both right-stick hints open Filter & Sort with F, not the E shoulder shortcut.
+for screen, hints in [
+    ('Spotlight', 'SpotlightView+Hints.swift'),
+    ('Collection', 'CollectionView.swift'),
+]:
+    views = ROOT / 'Sources/NXLibrary/Views' / screen
+    if 'if keyCode == 3 { return .rightStickPress }' not in (views / f'{screen}View+Input.swift').read_text():
+        raise SystemExit(f'{screen} Filter & Sort route no longer uses F; verify its keyboard hint')
+    if 'HintItem(.rs, L10n.text("Filter & Sort"))' not in (views / hints).read_text():
+        raise SystemExit(f'{screen} Filter & Sort right-stick hint no longer matches its route')
+
 host = r'''
 import AppKit
 import SwiftUI
@@ -158,6 +169,16 @@ struct ScreenSwitchProbeView: View {
                 "Q maps to .tabPrevious when includeTabShortcuts is enabled")
         require(KeyDownActionMapper.action(for: 14, includeTabShortcuts: true) == .tabNext,
                 "E maps to .tabNext when includeTabShortcuts is enabled")
+        let filterSortF = KeyDownActionMapper.action(
+            for: makeKeyEvent(keyCode: 3), includeSecondaryShortcuts: true, includeTabShortcuts: true,
+            override: { keyCode, mapped in keyCode == 3 ? .rightStickPress : mapped }
+        )
+        let nextTabE = KeyDownActionMapper.action(
+            for: makeKeyEvent(keyCode: 14), includeSecondaryShortcuts: true, includeTabShortcuts: true,
+            override: { keyCode, mapped in keyCode == 3 ? .rightStickPress : mapped }
+        )
+        require(filterSortF == .rightStickPress, "F opens Filter & Sort in Spotlight and Collection")
+        require(nextTabE == .tabNext, "E still cycles the shoulder tab, not Filter & Sort")
         require(KeyDownActionMapper.action(for: 7, includeSecondaryShortcuts: false) == nil,
                 "X is ignored unless includeSecondaryShortcuts is enabled")
         require(KeyDownActionMapper.action(for: 7, includeSecondaryShortcuts: true) == .secondaryAction,
