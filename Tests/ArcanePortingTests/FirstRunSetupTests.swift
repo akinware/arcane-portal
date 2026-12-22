@@ -79,13 +79,32 @@ final class FirstRunSetupTests: XCTestCase {
         typealias F = FirstRunSetup.Focus
         XCTAssertEqual(F.initialOnFound, .openLibrary)
         XCTAssertEqual(F.openLibrary.movedOnFound(.up, hasSteam: true), .portingCard)
-        XCTAssertEqual(F.portingCard.movedOnFound(.up, hasSteam: true), .steamToggle)
-        XCTAssertEqual(F.portingCard.movedOnFound(.up, hasSteam: false), .portingCard)
-        XCTAssertEqual(F.steamToggle.movedOnFound(.down, hasSteam: true), .portingCard)
+        XCTAssertEqual(F.portingCard.movedOnFound(.up, hasSteam: true), .windowsCard)
+        XCTAssertEqual(F.windowsCard.movedOnFound(.up, hasSteam: true), .steamToggle)
+        XCTAssertEqual(F.portingCard.movedOnFound(.up, hasSteam: false), .windowsCard)
+        XCTAssertEqual(F.windowsCard.movedOnFound(.up, hasSteam: false), .windowsCard)
+        XCTAssertEqual(F.steamToggle.movedOnFound(.down, hasSteam: true), .windowsCard)
+        XCTAssertEqual(F.windowsCard.movedOnFound(.down, hasSteam: true), .portingCard)
+        XCTAssertEqual(F.windowsCard.movedOnFound(.down, hasSteam: false), .portingCard)
         XCTAssertEqual(F.portingCard.movedOnFound(.down, hasSteam: true), .openLibrary)
         XCTAssertEqual(F.openLibrary.movedOnFound(.down, hasSteam: true), .openLibrary)
         XCTAssertEqual(F.steamToggle.movedOnFound(.up, hasSteam: true), .steamToggle)
         XCTAssertEqual(F.steamToggle.movedOnFound(.left, hasSteam: true), .steamToggle)
+        XCTAssertEqual(F.windowsCard.movedOnFound(.right, hasSteam: false), .windowsCard)
+    }
+
+    func testEmptyLibraryActionNavigation() {
+        XCTAssertEqual(EmptyLibraryAction.initial, .addGame)
+        XCTAssertEqual(EmptyLibraryAction.addGame.moved(.left), .addGame)
+        XCTAssertEqual(EmptyLibraryAction.addGame.moved(.right), .importBuilds)
+        XCTAssertEqual(EmptyLibraryAction.importBuilds.moved(.right), .windowsGames)
+        XCTAssertEqual(EmptyLibraryAction.windowsGames.moved(.right), .windowsGames)
+        XCTAssertEqual(EmptyLibraryAction.windowsGames.moved(.left), .importBuilds)
+        XCTAssertEqual(EmptyLibraryAction.importBuilds.moved(.left), .addGame)
+        XCTAssertEqual(EmptyLibraryAction.importBuilds.moved(.up), .importBuilds)
+        XCTAssertEqual(EmptyLibraryAction.importBuilds.moved(.down), .importBuilds)
+        XCTAssertEqual(EmptyLibraryAction.addGame.jumped(toEnd: true), .windowsGames)
+        XCTAssertEqual(EmptyLibraryAction.windowsGames.jumped(toEnd: false), .addGame)
     }
 
     func testNewUserContinuesToGamesBeforeSetupIsCompleted() {
@@ -195,5 +214,35 @@ final class FirstRunSetupTests: XCTestCase {
         var setup = FirstRunSetup(completed: true)
         setup.chooseSteam(true)
         XCTAssertNil(setup.steamChoice)
+    }
+
+    func testInterruptedSetupOnFoundPreservesSteamChoiceUntilFinished() {
+        for choice in [true, false] {
+            var first = FirstRunSetup()
+            first.chooseSteam(choice)
+            let resumed = FirstRunSetup(completed: false, savedPage: first.pageToRemember,
+                                        savedSteamChoice: first.steamChoiceToRemember)
+            XCTAssertEqual(resumed.page, .found)
+            XCTAssertFalse(resumed.isCompleted)
+            XCTAssertEqual(resumed.steamChoice, choice)
+            XCTAssertEqual(resumed.steamChoiceToRemember, choice)
+            var finished = resumed
+            finished.finish()
+            XCTAssertTrue(finished.isCompleted)
+            XCTAssertEqual(finished.steamChoice, choice)
+            XCTAssertNil(finished.pageToRemember)
+            XCTAssertNil(finished.steamChoiceToRemember)
+        }
+    }
+
+    func testOpenWindowsGamesFromLibraryReturnsToLibraryOnBack() {
+        let router = AppRouter()
+        router.navigate(to: .library)
+        router.openWindowsGames()
+        XCTAssertEqual(router.route, .windowsGames)
+        XCTAssertEqual(router.underlyingRoute, .library)
+        router.back()
+        XCTAssertEqual(router.route, .library)
+        XCTAssertTrue(router.isReturningFromBack)
     }
 }

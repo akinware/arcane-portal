@@ -124,11 +124,11 @@ Il checkout nxnative fornisce estrattore, rewriter, shader, profili dei giochi e
 - La scoperta usa `CatalogSourcesModel.discoveryRoot`: cartella scelta nella fonte, anche spenta,
   altrimenti quella standard. Una lettura incompleta o fallita mostra Retry senza interruttore;
   non equivale a nessun gioco trovato. Retry ripete la lettura senza attivare la fonte.
-- La riga Steam pronta ha un interruttore acceso; le app portate sono una riga informativa;
+- La riga Steam pronta ha un interruttore acceso; la card **Windows games** è sempre visibile e interattiva (mostra il conteggio dei titoli trovati oppure l'invito alla configurazione) e chiude il primo avvio aprendo la console Windows games (`router.openWindowsGames()`); le app portate sono una riga informativa;
   Porting apre i requisiti. `FirstRunSetup.steamChoice` si salva in `NXLibrary_SetupSteamChoice`
   finché il Setup è incompleto, così resta anche dopo una chiusura durante Porting.
-  Quando il primo avvio finisce da Open library, Your games o Skip, la shell applica la scelta
-  con `CatalogSourcesModel.configure`. Open library completa il Setup; la fonte Switch si
+  Quando il primo avvio finisce da Open library, Windows games, Your games o Skip, la shell applica la scelta
+  con `CatalogSourcesModel.configure`. Open library e Windows games completano il Setup; la fonte Switch si
   accende solo se c'erano app portate, che entrano subito nella libreria.
 - Dalla card Porting il Setup prosegue in Get ready e Your games; B su Get ready torna a `found` durante il primo avvio. Skip for now completa l'introduzione anche con libreria vuota. La verifica prima di ogni porting resta obbligatoria, e i pannelli di build possono avviarla su richiesta. I risultati asincroni di un checkout precedente si scartano, e il porting registra la propria fotografia della toolchain.
 - `FirstRunSetup` tiene insieme pagina corrente e completamento. `NXLibrary_SetupPage` permette di riprendere una configurazione interrotta; `NXLibrary_SetupSteamChoice` conserva la scelta facoltativa (acceso, spento o mai scelta) e si elimina al completamento, dopo averla mantenuta nel modello per la shell; `NXLibrary_SetupCompleted` mantiene compatibili gli utenti già configurati e impedisce ripetizioni automatiche dopo Skip. Una configurazione completata non torna mai a `found`; Open Setup riapre manualmente Get ready e Your games senza rendere incompleta una configurazione precedente.
