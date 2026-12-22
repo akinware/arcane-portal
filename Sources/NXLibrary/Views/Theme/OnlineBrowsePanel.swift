@@ -278,14 +278,14 @@ struct OnlineBrowsePanel: View {
                 .frame(width: canvas.u(3 * 226), height: canvas.u(height))
                 .clipped()
                 .mask {
-                    if phase.isLoading {
-                        LinearGradient(stops: [.init(color: .black, location: 0),
-                                               .init(color: .black, location: 1 - 150 / height),
-                                               .init(color: .clear, location: 1)],
-                                       startPoint: .top, endPoint: .bottom)
-                    } else {
-                        Color.black
-                    }
+                        if phase.isLoading {
+                            LinearGradient(stops: [.init(color: .black, location: 0),
+                                                   .init(color: .black, location: 1 - 150 / height),
+                                                   .init(color: .clear, location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                        } else {
+                            Color.black
+                        }
                 }
             } else {
                 ScrollViewReader { proxy in
@@ -318,7 +318,7 @@ struct OnlineBrowsePanel: View {
                                         .lineLimit(2)
                                     Spacer()
                                     SelenePillButton(
-                                        title: "Retry",
+                                        title: L10n.text("Retry"),
                                         icon: .restartAlt,
                                         iconSize: 16,
                                         minWidth: 112,
@@ -348,9 +348,9 @@ struct OnlineBrowsePanel: View {
                     .frame(width: canvas.u(3 * 226), height: canvas.u(height))
                     .mask {
                         LinearGradient(stops: [.init(color: .black, location: 0),
-                                               .init(color: .black, location: 1 - 150 / height),
-                                               .init(color: .clear, location: 1)],
-                                       startPoint: .top, endPoint: .bottom)
+                                                 .init(color: .black, location: 1 - 150 / height),
+                                                 .init(color: .clear, location: 1)],
+                                         startPoint: .top, endPoint: .bottom)
                     }
                     .onChange(of: focusedIndex) { _, index in
                         guard let index else { return }
@@ -367,7 +367,7 @@ struct OnlineBrowsePanel: View {
         switch phase {
         case .failed:
             return SeleneAsyncStateAction(
-                title: "Retry",
+                title: L10n.text("Retry"),
                 icon: .restartAlt,
                 focused: !searchFocused.wrappedValue,
                 action: onRetry

@@ -21,7 +21,6 @@ struct SteamOptionsView: View {
     @State private var pickedRow: GameOptionsRow?
     @State private var artworkOpen = false
     @State private var metadataOpen = false
-    @State private var keyMonitor: Any?
 
     @Environment(\.seleneCanvas) private var canvas
     @Environment(\.seleneReduceMotion) private var reduceMotion
@@ -77,8 +76,26 @@ struct SteamOptionsView: View {
             }
         }
         .animation(reduceMotion ? nil : SeleneTheme.quick, value: panelOpen)
-        .onAppear(perform: installKeyMonitor)
-        .onDisappear(perform: removeKeyMonitor)
+        .onLocalKeyDown(isEnabled: {
+            viewModel.optionsGameID == game.id &&
+            viewModel.allowsScreenInput &&
+            !panelOpen
+        }) { event in
+            guard let action = KeyDownActionMapper.action(for: event, override: { _, mapped in
+                switch mapped {
+                case .navigateUp, .navigateDown, .confirm, .cancel: return mapped
+                default: return nil
+                }
+            }) else { return event }
+            switch action {
+            case .navigateUp: moveFocus(by: -1)
+            case .navigateDown: moveFocus(by: 1)
+            case .confirm: if let row = focusedRow { perform(row) }
+            case .cancel: back()
+            default: return event
+            }
+            return nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: .nxGameOptionsGamepadAction)) { note in
             guard let action = note.object as? GamepadAction else { return }
             handleGamepad(action)
@@ -246,31 +263,5 @@ struct SteamOptionsView: View {
         case .secondaryAction, .menu: onClose()
         default: break
         }
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard viewModel.optionsGameID == game.id,
-                  viewModel.allowsScreenInput,
-                  !NativeMenuCommands.shared.isTracking,
-                  !panelOpen,
-                  let window = event.window, !window.isSheet, window.attachedSheet == nil,
-                  NSApp.modalWindow == nil, !(window.firstResponder is NSText) else { return event }
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 126: moveFocus(by: -1)
-            case 125: moveFocus(by: 1)
-            case 36, 76, 49: if let row = focusedRow { perform(row) }
-            case 53: back()
-            default: return event
-            }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 }

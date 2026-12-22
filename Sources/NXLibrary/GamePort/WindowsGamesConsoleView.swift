@@ -45,7 +45,6 @@ struct WindowsGamesConsoleView: View {
     @State private var selectedEpicGogIndex = 0
     @State private var selectedCrossOverIndex = 0
     @State private var stageActionIndex = 0
-    @State private var keyMonitor: Any?
     @State private var showAddSteam = false
     @State private var steamSearch = ""
     @State private var steamResults: [SteamStore.SearchResult] = []
@@ -169,12 +168,23 @@ struct WindowsGamesConsoleView: View {
             if !applyFocus(), selectedRecipeID == nil { selectedRecipeID = selectedRecipe?.id }
             announceBanner()
             announceLaunchAttention()
-            installKeyMonitor()
         }
         .onDisappear {
             cancelSteamSearch()
             resetBannerAnnouncements()
-            removeKeyMonitor()
+        }
+        .onLocalKeyDown(isEnabled: {
+            router.route == .windowsGames &&
+            viewModel.allowsScreenInput &&
+            !viewModel.isGameOptionsOpen &&
+            !router.isMenuPresented &&
+            !showAddSteam &&
+            authPrompt == nil &&
+            !gp.steamDownloadPresented
+        }) { event in
+            guard let action = KeyDownActionMapper.action(for: event, includeTabShortcuts: true) else { return event }
+            handleGamepad(action)
+            return nil
         }
         .onChange(of: bannerAnnouncement) { _, _ in announceBanner() }
         .onChange(of: launchAttentionAnnouncement) { _, _ in announceLaunchAttention() }
@@ -534,43 +544,6 @@ struct WindowsGamesConsoleView: View {
         selectedRecipeID = list[next].id
         stageActionIndex = 0
         SoundEffectService.shared.play(.focus)
-    }
-
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard router.route == .windowsGames,
-                  viewModel.allowsScreenInput,
-                  !viewModel.isGameOptionsOpen,
-                  !router.isMenuPresented,
-                  !NativeMenuCommands.shared.isTracking,
-                  !showAddSteam,
-                  authPrompt == nil,
-                  !gp.steamDownloadPresented,
-                  let window = event.window,
-                  !window.isSheet,
-                  window.attachedSheet == nil,
-                  NSApp.modalWindow == nil,
-                  !(window.firstResponder is NSText) else { return event }
-            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            switch event.keyCode {
-            case 126: handleGamepad(.navigateUp)
-            case 125: handleGamepad(.navigateDown)
-            case 123: handleGamepad(.navigateLeft)
-            case 124: handleGamepad(.navigateRight)
-            case 12: handleGamepad(.tabPrevious)      // Q
-            case 14: handleGamepad(.tabNext)          // E
-            case 36, 76, 49: handleGamepad(.confirm)
-            case 53: handleGamepad(.cancel)
-            default: return event
-            }
-            return nil
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
     }
 
     private func recipeStageActions(for recipe: Recipe) -> [StageAction] {
