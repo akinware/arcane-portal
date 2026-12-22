@@ -30,7 +30,7 @@ extension AppShellView {
                 let systemModifier = !mods.intersection([.command, .control, .option]).isEmpty
                 return systemModifier ? event : nil
             }
-            // Keep Tab / Shift-Tab contained inside any active custom modal overlay.
+            // Keep Tab / Shift-Tab contained inside any active custom modal overlay that provides a Tab handler.
             if event.keyCode == 48, mods.isEmpty || mods == [.shift],
                SeleneModalFocusRegistry.shared.handleTab(reverse: mods.contains(.shift)) {
                 return nil
@@ -105,7 +105,7 @@ extension AppShellView {
             var action: GamepadAction?
             switch (event.keyCode, key, mods) {
             case (48, _, []):                       // Tab
-                if typing { return event }
+                if typing || SeleneModalFocusRegistry.shared.hasActiveModal { return event }
                 action = .view
             case (_, "f", [.command]):              // Cmd+F
                 if typing { return event }

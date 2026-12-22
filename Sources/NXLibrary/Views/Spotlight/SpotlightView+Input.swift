@@ -530,14 +530,14 @@ extension SpotlightView {
             return nil
         }
         if viewer != nil {
-            // The viewer owns the keyboard: arrows page, Esc closes, the rest is swallowed.
+            // The viewer owns paging and Escape; Tab/Return/Space pass through to native focus inside the modal.
             switch event.keyCode {
             case 123: handle(.navigateLeft)
             case 124: handle(.navigateRight)
             case 53: handle(.cancel)
             case 12: handle(.tabPrevious)
             case 14: handle(.tabNext)
-            case 36, 49, 125, 126, 7, 16, 48: break
+            case 125, 126, 7, 16: break
             default: return event
             }
             return nil

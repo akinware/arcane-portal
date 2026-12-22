@@ -212,7 +212,7 @@ struct WindowsOptionsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .seleneModalContainer()
+        .seleneModalContainer(onTabCycle: cycleFocus)
         .onAppear {
             if pickedRow == nil { pickedRow = items.first?.id }
             installKeyMonitor()
@@ -1094,6 +1094,15 @@ struct WindowsOptionsView: View {
         let currentIndex = focusedItem.flatMap { current in list.firstIndex { $0.id == current.id } } ?? 0
         let nextIndex = min(max(currentIndex + delta, 0), list.count - 1)
         guard nextIndex != currentIndex else { return }
+        pickedRow = list[nextIndex].id
+        SoundEffectService.shared.play(.focus)
+    }
+
+    private func cycleFocus(_ reverse: Bool) {
+        let list = items
+        guard !list.isEmpty else { return }
+        let currentIndex = focusedItem.flatMap { current in list.firstIndex { $0.id == current.id } } ?? (reverse ? 0 : list.count - 1)
+        let nextIndex = (currentIndex + (reverse ? list.count - 1 : 1)) % list.count
         pickedRow = list[nextIndex].id
         SoundEffectService.shared.play(.focus)
     }
