@@ -38,17 +38,17 @@ struct SteamGridDBKeyDialog: View {
                         .disabled(checking)
                     HStack(spacing: canvas.u(6)) {
                         Text(message ?? L10n.text("Free with a SteamGridDB account."))
-                            .foregroundColor(message == nil ? SeleneTheme.ink60 : SeleneTheme.danger)
+                            .foregroundStyle(message == nil ? SeleneTheme.ink60 : SeleneTheme.danger)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Button(L10n.text("Get a key")) { NSWorkspace.shared.open(SteamGridDBArt.keyPage) }
                             .buttonStyle(.plain)
-                            .foregroundColor(SeleneTheme.focus)
+                            .foregroundStyle(SeleneTheme.focus)
                     }
                     .seleneFont(14)
                 }
                 .seleneFont(17)
-                .foregroundColor(SeleneTheme.ink)
+                .foregroundStyle(SeleneTheme.ink)
                 .padding(canvas.u(16))
                 .background(RoundedRectangle(cornerRadius: canvas.u(12)).fill(SeleneTheme.glassLight))
                 .padding(.top, canvas.u(24))

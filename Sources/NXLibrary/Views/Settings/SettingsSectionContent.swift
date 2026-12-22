@@ -51,7 +51,11 @@ struct SettingsSectionContent: View {
         case .storage:
             SettingsStorageSection(viewModel: viewModel, artwork: artwork, onActions: onActions)
         case .gamePort:
-            SettingsGamePortSection(viewModel: viewModel, onActions: onActions)
+            SettingsGamePortSection(page: .engines, viewModel: viewModel, onActions: onActions)
+        case .gamePortStorefronts:
+            SettingsGamePortSection(page: .storefronts, viewModel: viewModel, onActions: onActions)
+        case .gamePortStorage:
+            SettingsGamePortSection(page: .storage, viewModel: viewModel, onActions: onActions)
         case .portingStorage:
             SettingsPortingStorageSection(viewModel: viewModel, onActions: onActions)
         case .engine:
